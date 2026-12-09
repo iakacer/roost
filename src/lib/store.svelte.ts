@@ -29,6 +29,8 @@ export type Run = {
   state: RunState;
   kind?: string; // why it is blocked: permission, question, auth
   since: number; // when the state last changed
+  /** Typed into and not sent yet: going to sleep (Ctrl+C) would throw that text away. */
+  draft?: boolean;
 };
 
 /** host: the label of another Rex host, for a terminal shown from there. sub: a sub-agent's
@@ -663,6 +665,14 @@ class Store {
     }
   }
 
+  /** Keys typed into a terminal: text without Enter is a draft, Enter sends it. */
+  typed(key: string, data: string) {
+    const r = this.runs[key];
+    if (!r) return;
+    if (data.includes("\r") || data === "\x03") r.draft = false; // Enter sends it, Ctrl+C clears it
+    else if (!data.startsWith("\x1b") && /[^\x00-\x1f\x7f]/.test(data)) r.draft = true;
+  }
+
   setState(key: string, state: RunState, kind?: string) {
     const r = this.runs[key];
     if (!r) return;
@@ -733,7 +743,7 @@ class Store {
     setInterval(() => {
       for (const r of Object.values(this.runs)) {
         // Another host's terminals stay: Roost couldn't start them again.
-        if (!r.server && !isShell(r.key) && !this.shown(r.key) && !this.keep[r.key] && (r.state === "idle" || r.state === "done") && this.dozed(r.since)) {
+        if (!r.server && !isShell(r.key) && !this.shown(r.key) && !this.keep[r.key] && !r.draft && (r.state === "idle" || r.state === "done") && this.dozed(r.since)) {
           this.sleep(r.key);
         }
       }

@@ -22,17 +22,33 @@ pub struct Chat {
 #[derive(Default)]
 pub struct Chats(Mutex<HashMap<String, Arc<Chat>>>);
 
+/// Ends Claude and everything it started (MCP servers, shells). Killing only the process leaves
+/// those running; with Claude installed by npm it is only the `cmd.exe` in front of node.
+fn end(child: &mut Child) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &child.id().to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .status();
+    }
+    let _ = child.kill();
+}
+
 impl Chats {
     pub fn kill_all(&self) {
         for c in self.0.lock().unwrap().values() {
-            let _ = c.child.lock().unwrap().kill();
+            end(&mut c.child.lock().unwrap());
         }
     }
 
     /// End every chat process and forget it at once, without an exit event (nothing shows it).
     pub fn reset(&self) {
         for (_, c) in self.0.lock().unwrap().drain() {
-            let _ = c.child.lock().unwrap().kill();
+            end(&mut c.child.lock().unwrap());
         }
     }
 }
@@ -207,13 +223,29 @@ pub fn chat_send(chats: State<'_, Chats>, key: String, line: String) -> Result<(
 #[tauri::command]
 pub fn chat_stop(chats: State<'_, Chats>, key: String) {
     if let Some(c) = chats.0.lock().unwrap().get(&key) {
-        let _ = c.child.lock().unwrap().kill();
+        end(&mut c.child.lock().unwrap());
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(windows)]
+    fn ends_the_whole_tree() {
+        // cmd.exe in front of the real program, as with Claude installed by npm.
+        let mut child = Command::new("cmd").args(["/c", "ping -n 30 127.0.0.1 >nul"]).spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        let pid = sysinfo::Pid::from_u32(child.id());
+        let kids = |sys: &sysinfo::System| sys.processes().values().filter(|p| p.parent() == Some(pid)).count();
+        let mut sys = sysinfo::System::new_all().unwrap();
+        assert_eq!(kids(&sys), 1, "ping runs under cmd");
+        end(&mut child);
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        assert_eq!(kids(&sys), 0, "ping ended with cmd");
+    }
 
     #[test]
     fn windows_walk_back_to_the_start() {

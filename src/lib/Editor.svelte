@@ -88,14 +88,18 @@
     view.focus();
   });
 
-  // The file was read again from disk: show the new text (still undoable).
+  // The file was read again from disk: show the new text (still undoable). Only the part that
+  // changed is replaced, so the cursor and the scroll stay where they were.
   $effect(() => {
     const t = tab, saved = t.saved, dirty = t.dirty;
     if (!view || shown !== t || dirty) return;
-    const doc = view.state.doc;
-    if (doc.length !== saved.length || doc.toString() !== saved) {
-      view.dispatch({ changes: { from: 0, to: doc.length, insert: saved } });
-    }
+    const old = view.state.doc.toString();
+    if (old === saved) return;
+    let from = 0;
+    while (from < old.length && from < saved.length && old[from] === saved[from]) from++;
+    let a = old.length, b = saved.length;
+    while (a > from && b > from && old[a - 1] === saved[b - 1]) (a--, b--);
+    view.dispatch({ changes: { from, to: a, insert: saved.slice(from, b) } });
   });
 
   // Diff on or off, or the last committed text changed. Turned on at the top of the file:

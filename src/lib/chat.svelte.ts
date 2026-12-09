@@ -11,7 +11,7 @@ export type Block =
 export type Msg = { role: "user" | "assistant" | "note"; blocks: Block[]; id?: string };
 
 /** A tool Claude wants to use and is waiting for the person to allow. */
-export type Ask = { requestId: string; tool: string; input: any; description?: string; suggestions?: any[] };
+export type Ask = { requestId: string; tool: string; name: string; input: any; description?: string; suggestions?: any[] };
 
 const resultText = (c: any): string =>
   typeof c === "string" ? c : Array.isArray(c) ? c.map((x) => (x.type === "text" ? x.text : `[${x.type}]`)).join("\n") : JSON.stringify(c);
@@ -127,7 +127,7 @@ export class Chat {
       this.apply(e);
     } else if (e.type === "control_request" && e.request?.subtype === "can_use_tool") {
       const r = e.request;
-      this.ask = { requestId: e.request_id, tool: r.display_name ?? r.tool_name, input: r.input, description: r.description, suggestions: r.permission_suggestions };
+      this.ask = { requestId: e.request_id, tool: r.display_name ?? r.tool_name, name: r.tool_name, input: r.input, description: r.description, suggestions: r.permission_suggestions };
     } else if (e.type === "result") {
       this.busy = false;
       this.draft = "";

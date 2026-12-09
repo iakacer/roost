@@ -128,6 +128,14 @@
   $effect(() => {
     if (isOpen() && box) box.focus();
   });
+  // The reply streaming in is markdown read again from its start: at most every 100 ms, not on
+  // every piece of text (a long reply would get slower and slower).
+  let draftHtml = $state("");
+  let draftTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    if (!chat.draft) return void (clearTimeout(draftTimer), (draftTimer = undefined), (draftHtml = ""));
+    draftTimer ??= setTimeout(() => ((draftTimer = undefined), (draftHtml = md(chat.draft))), 100);
+  });
 </script>
 
 <div class="chat">
@@ -187,7 +195,7 @@
       {/if}
     {/each}
     {#if chat.draft}
-      <div class="assistant"><div class="md">{@html md(chat.draft)}</div></div>
+      <div class="assistant"><div class="md">{@html draftHtml}</div></div>
     {:else if chat.busy && !chat.ask}
       <div class="working">{t("Claude is working…")}</div>
     {/if}
@@ -199,6 +207,16 @@
     <div class="ask">
       <div class="ask-title">{t("Claude wants to use")} <b>{a.tool}</b>{a.description ? `: ${a.description}` : ""}</div>
       <div class="pre ask-input">{clip(a.input?.command ?? a.input?.file_path ?? JSON.stringify(a.input, null, 2), 1500)}</div>
+      <!-- What a file tool would write: allowing it blind is how a bad edit gets in. -->
+      {#if a.name === "Write" && typeof a.input?.content === "string"}
+        <div class="pre ask-input">{clip(a.input.content, 3000)}</div>
+      {:else if (a.name === "Edit" || a.name === "MultiEdit") && a.input}
+        <div class="ask-edits">
+          {#each a.input.edits ?? [a.input] as ed}
+            <div class="diff"><div class="del">{clip(ed.old_string, 1500)}</div><div class="add">{clip(ed.new_string, 1500)}</div></div>
+          {/each}
+        </div>
+      {/if}
       <div class="ask-btns">
         <button class="btn primary" onclick={() => chat.answer(true)}>{t("Allow")}</button>
         {#if a.suggestions?.length}<button class="btn" onclick={() => chat.answer(true, true)}>{t("Allow for this conversation")}</button>{/if}
@@ -290,6 +308,7 @@
   .ask { margin: 0 16px 8px; border: 1px solid #f2a33a66; border-radius: var(--radius); padding: 12px; background: #f2a33a12; }
   .ask-title { color: #ffd08a; margin-bottom: 4px; }
   .ask-input { max-height: 160px; }
+  .ask-edits { max-height: 220px; overflow: auto; }
   .ask-btns { display: flex; gap: 8px; margin-top: 10px; }
   .ask-rule { margin-top: 6px; color: var(--fg-3); font-size: 12px; font-family: var(--mono); word-break: break-all; }
   .awaybar { margin: 0 16px 8px; padding: 7px 12px; border-radius: var(--r-sm);

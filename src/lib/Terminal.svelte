@@ -72,7 +72,7 @@
   }
 
   // A terminal in Rex is shown over Rex's connection; Roost's own one runs here.
-  const write = (d: string) => (run.rex ? rexWrite(run.key, d) : termWrite(run.key, d));
+  const write = (d: string) => (store.typed(run.key, d), run.rex ? rexWrite(run.key, d) : termWrite(run.key, d));
   const resize = () => (run.rex ? rexResize(run.key, term.cols, term.rows) : termResize(run.key, term.cols, term.rows));
 
   const refit = () => {
