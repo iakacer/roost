@@ -1,60 +1,97 @@
-<p align="center"><img src="static/logo.svg" width="200" alt="Roost logo"></p>
+<p align="center"><img src="static/logo.svg" width="180" alt="Roost logo"></p>
 
-# Roost
+<h1 align="center">Roost</h1>
 
-A small desktop app for working with Claude Code across projects, in the spirit of
-VS Code + Project Manager + the Claude Code extension. It works alongside Rex
-(Superlogical's terminal multiplexer) when Rex is installed.
+<p align="center">One window for all your Claude Code conversations, across every project.</p>
 
-- Left: workspaces (VS Code Project Manager's list plus every folder with Claude conversations),
-  each with its conversations from `~/.claude/projects`, newest first.
-- Each conversation opens as a chat (headless `claude -p`, stream-json) or a terminal
-  (`claude --resume <id>`); `+` starts a new one. Only one of them runs it at a time.
-- Status dots come from Claude itself (OSC 7501): working, waiting for you, done, idle, asleep.
-  Conversations running elsewhere on the machine (Rex, VS Code, another terminal) show their
-  status too, and their chat view follows along read-only.
-- Right: a file panel for the conversation's folder: git changes, the file tree, and a
-  CodeMirror editor with a diff against the last commit. Ctrl+S saves.
-- Conversations nobody is looking at are shut down after 15 idle minutes and resume on click,
-  so only the ones in use take memory. "保持运行" (keep running) exempts one.
+If you use Claude Code in a lot of folders, you know the mess: a dozen terminal tabs, no idea
+which one finished and which one is waiting for your answer, and old sessions you forgot about
+still holding memory in the background.
 
-## Rex
+Roost lists every project and every conversation in one sidebar. A dot next to each one tells you
+what Claude is doing right now. Conversations you stop looking at go to sleep and free their
+memory, and they pick up where they left off when you click them.
 
-The Rex bar at the bottom of the sidebar shows Rex's state. Roost looks for `rex` on PATH and
-where its installers put it; if it is somewhere else, paste its path into the bar. The bar can
-also start the Rex server. When Rex is installed, terminals run in the Rex server (one Rex
-session per workspace, one window per conversation) and Roost shows them itself over Rex's
-server API, so they keep running when Roost closes and Roost picks them up again when it
-opens. Each runs under `roost-hold`, a small helper (about 2 MB): when Claude quits, whether
-put to sleep after 15 idle minutes or with Ctrl+C twice, the tab stays in Rex with the
-conversation's name and a waiting screen ("按 Enter 恢复对话", q for a plain shell), so every Rex
-app still shows it and can resume it. "保持运行" (keep running) exempts one from sleeping. Roost
-names each of its tabs after the conversation and renames it when a new conversation gets its
-title. With a Rex app connected (Rex for Mac), "在 Rex 应用里显示" shows the same
-terminal there. The bar also adds "Open in Roost" to Rex's command palette, which shows the
-conversation of the focused terminal in Roost (via a `roost://open?pid=` link).
+## What you get
 
-Other Rex hosts this machine's Rex knows (`rex hosts`, such as a Mac's Rex server over
-Tailscale) are listed at the top of the sidebar with their sessions and terminals; Roost shows
-and drives those terminals too. Their conversations live on that machine, so there is no chat
-view or file panel for them, and Roost doesn't put them to sleep on its own. When the last
-terminal of a Rex session closes, Roost closes the empty session too.
-Details and what was tried: `ai/rex.md`.
+- Your projects in a sidebar, each with its conversations, newest first. Roost reads the list from
+  VS Code's Project Manager and adds every folder that has Claude Code conversations. You can
+  import any other folder.
+- A live status for each conversation, reported by Claude itself: working, waiting for you, done,
+  idle or asleep. Conversations running somewhere else (VS Code, another terminal) show up too.
+- Each conversation as a chat or as the real Claude Code terminal. Switch whenever you like.
+- Panes: split left and right or top and bottom, and maximize one when you need room.
+- Sleep: after 15 idle minutes (you can change that) a conversation's Claude process exits.
+  Click it to resume. Pin the ones that should keep running.
+- A files and Git panel next to the conversation: file tree, search, changed files, a diff against
+  the last commit, an editor (Ctrl+S saves), worktrees and recent commits.
+- Subagents listed under the conversation that started them, so you can read what they did.
+- Plain shells too (PowerShell, Command Prompt, Git Bash, zsh and so on) next to the conversations.
+- Five dark themes, accent colours, zoom, and the interface in 10 languages: English, 简体中文,
+  繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil) and Русский.
 
-Stack: Tauri 2 (Rust) + Svelte 5 + xterm.js + CodeMirror 6; terminals via portable-pty.
-On Windows a newer ConPTY is bundled (`src-tauri/conpty`, see its README).
+## Install
 
-## Develop
+Roost runs on Windows 11. The Mac build exists in the code but hasn't been tested yet.
+
+1. Install [Claude Code](https://code.claude.com/docs/en/overview) and sign in once.
+2. Download `Roost_<version>_x64-setup.exe` from the
+   [Releases](https://github.com/iakacer/roost/releases) page and run it. It installs for your
+   user only, without admin rights.
+3. The installer isn't code-signed, so Windows SmartScreen will warn you the first time. Click
+   "More info", then "Run anyway".
+
+Roost uses the Claude Code you already have and its login. It doesn't ask for an API key.
+
+## Works with Rex (optional)
+
+[Rex](https://superlogical.com/rex) is a terminal from Superlogical that keeps its sessions on a
+server. With Rex installed, Roost runs each conversation's terminal in the Rex server instead of
+its own:
+
+- Terminals keep running when you close Roost, and Roost picks them up again when it opens.
+- The same terminals show up in the Rex apps on your Mac, iPhone or iPad.
+- A sleeping conversation keeps its tab in Rex, with its name and a short screen: press Enter to
+  resume it, or q for a plain shell.
+- Other Rex servers your Rex knows about (a Mac on your Tailscale network, for example) appear in
+  the sidebar, and Roost can show and type into their terminals.
+- Rex's command palette gets an "Open in Roost" action for the terminal you're looking at.
+
+Without Rex, Roost uses its own terminals, which stop when Roost closes. Settings > Rex chooses
+between them.
+
+## Build from source
+
+You need Node.js and Rust.
 
     npm install
-    npm run tauri dev
-    npm run tauri build -- --no-bundle   # src-tauri/target/release/roost.exe
-    npm run tauri build                  # Windows: an NSIS installer in target/release/bundle/nsis
+    npm run tauri dev                      # run with hot reload
+    npm run tauri build                    # installer in src-tauri/target/release/bundle/nsis
+    npm run check                          # type check
+    node scripts/i18n-check.mjs            # every language has every text
 
-`ROOST_DEBUG=1` saves the first 64 KB of each terminal's raw output to `%TEMP%\roost-<id>.raw`.
-`ROOST_INSTANCE=1` runs a second Roost next to the usual one (for testing); `ROOST_REX` points at
-a `rex` binary that isn't in a usual place.
+`ROOST_INSTANCE=1` starts a second Roost next to the one you use, for testing. `ROOST_REX` points
+at a `rex` binary in an unusual place. `ROOST_DEBUG=1` saves the first 64 KB of each terminal's
+output to `%TEMP%\roost-<id>.raw`.
+
+## Credits
+
+Roost is an independent project. It isn't made by, or affiliated with, Anthropic or Superlogical.
+
+- [Claude Code](https://code.claude.com/docs/en/overview) by Anthropic does the actual
+  work. Roost only organizes it.
+- [Rex](https://superlogical.com/rex) by Superlogical runs the terminals when it's installed. The
+  status dots use OSC 7501, the program status protocol Superlogical published with Rex.
+- [herdr](https://herdr.dev) and the Rex apps shaped the look of the sidebar and the pane bars.
+  The sleeping-tab screen follows an agent-sleep mod made for herdr.
+- [Project Manager](https://marketplace.visualstudio.com/items?itemName=alefragnani.project-manager)
+  by Alessandro Fragnani keeps the project list that Roost reads.
+- Built with [Tauri](https://tauri.app), [Svelte](https://svelte.dev),
+  [xterm.js](https://xtermjs.org), [CodeMirror](https://codemirror.net),
+  [portable-pty](https://crates.io/crates/portable-pty), [marked](https://marked.js.org) and
+  [DOMPurify](https://github.com/cure53/DOMPurify). On Windows it ships Microsoft's
+  [ConPTY](https://github.com/microsoft/terminal) (MIT).
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The bundled ConPTY (`src-tauri/conpty/`) is Microsoft's, also MIT.
+MIT, see [LICENSE](LICENSE).
