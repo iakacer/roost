@@ -1,0 +1,218 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { Terminal } from "@xterm/xterm";
+  import { FitAddon } from "@xterm/addon-fit";
+  import { WebglAddon } from "@xterm/addon-webgl";
+  import { Unicode11Addon } from "@xterm/addon-unicode11";
+  import { WebLinksAddon } from "@xterm/addon-web-links";
+  import "@xterm/xterm/css/xterm.css";
+  import { listen } from "@tauri-apps/api/event";
+  import { termStart, termWrite, termResize, rexAttach, rexDetach, rexWrite, rexResize } from "./api";
+  import { store, isShell, type Run } from "./store.svelte";
+  import { prefs } from "./prefs.svelte";
+  import { dragging } from "./drag";
+  import { t } from "./i18n.svelte";
+
+  /** xterm draws on a canvas, so it takes colours as values, not CSS variables. */
+  const colors = () => ({ background: prefs.colors.panel, foreground: prefs.colors.fg, cursor: prefs.colors.fg, selectionBackground: prefs.p.accent + "55" });
+
+  /** target: the stage of the pane showing it (none: kept out of sight, still running).
+   *  active: that pane has the focus, so the keyboard goes here. */
+  let { run, target, active }: { run: Run; target?: HTMLElement; active: boolean } = $props();
+  let visible = $derived(Boolean(target));
+  let el: HTMLDivElement;
+  let root: HTMLDivElement;
+
+  // Shown in a pane by moving its element there, so it never restarts or loses its screen when
+  // it changes pane or goes out of sight. (Before onMount: xterm opens where it will be seen.)
+  let home: HTMLElement | null = null;
+  $effect(() => {
+    const t = target;
+    home ??= root.parentElement;
+    const to = t ?? home;
+    if (to && root.parentElement !== to) to.appendChild(root);
+  });
+  let term: Terminal;
+  let fit: FitAddon;
+  let copied = $state(false);
+  let copiedTimer: ReturnType<typeof setTimeout>;
+
+  // The question the part on screen answers: Claude prints each of the person's messages as a
+  // line starting with "❯ ". Shown in one line over the top while it is scrolled out of view.
+  const PROMPT = /^[❯>] (\S.*)$/;
+  let pin = $state<{ text: string; line: number } | null>(null);
+  let pinQueued = false;
+  function updatePin() {
+    if (pinQueued) return;
+    pinQueued = true;
+    requestAnimationFrame(() => {
+      pinQueued = false;
+      if (!term) return;
+      const b = term.buffer.active;
+      for (let i = b.viewportY - 1; i >= Math.max(0, b.viewportY - 5000); i--) {
+        const m = PROMPT.exec(b.getLine(i)?.translateToString(true) ?? "");
+        if (m) return void (pin = { text: m[1].trim(), line: i });
+      }
+      pin = null;
+    });
+  }
+
+  /** Copy the selection, and say so in the corner. */
+  function copy() {
+    const text = term.getSelection();
+    if (!text) return;
+    navigator.clipboard.writeText(text);
+    copied = true;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => (copied = false), 1200);
+  }
+
+  // A terminal in Rex is shown over Rex's connection; Roost's own one runs here.
+  const write = (d: string) => (run.rex ? rexWrite(run.key, d) : termWrite(run.key, d));
+  const resize = () => (run.rex ? rexResize(run.key, term.cols, term.rows) : termResize(run.key, term.cols, term.rows));
+
+  const refit = () => {
+    if (!visible || !el?.offsetWidth || dragging()) return;
+    fit.fit();
+    resize();
+  };
+
+  function attach() {
+    const ids = run.rex!;
+    rexAttach(run.key, run.server ?? null, ids.session_id, ids.block_id, term.cols, term.rows, (b) => term.write(b))
+      .then(() => {
+        if (!run.wake) return;
+        run.wake = false;
+        rexWrite(run.key, "\r"); // its tab is asleep: Enter resumes it
+      })
+      .catch((e) => {
+        if (isShell(run.key)) return store.dropShell(run.key); // its Rex tab is gone
+        store.error = `Rex: ${e}`;
+        delete store.runs[run.key];
+      });
+  }
+
+  onMount(() => {
+    term = new Terminal({
+      fontFamily: prefs.termFamily,
+      fontSize: prefs.p.termSize,
+      lineHeight: 1.1,
+      cursorBlink: true,
+      scrollback: 10000,
+      allowProposedApi: true,
+      theme: colors(),
+    });
+    fit = new FitAddon();
+    term.loadAddon(fit);
+    term.loadAddon(new Unicode11Addon());
+    term.unicode.activeVersion = "11"; // Chinese and emoji take two columns
+    term.loadAddon(new WebLinksAddon());
+    term.open(el);
+    try {
+      term.loadAddon(new WebglAddon());
+    } catch {
+      /* falls back to the DOM renderer */
+    }
+    // Ctrl+C copies when text is selected (else it goes to the program); Ctrl+V pastes.
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== "keydown" || !e.ctrlKey || e.shiftKey || e.altKey) return true;
+      if (e.key === "c" && term.hasSelection()) {
+        copy();
+        term.clearSelection();
+        return false;
+      }
+      return e.key !== "v"; // let the browser fire its paste event, which xterm handles
+    });
+    fit.fit();
+    term.onData(write);
+    let unlisten: (() => void) | undefined;
+    if (run.rex) {
+      attach();
+      // The connection to Rex dropped (its server restarted, say): show the terminal again.
+      listen<{ key: string }>("rex-lost", ({ payload }) => {
+        if (payload.key !== run.key) return;
+        term.reset();
+        setTimeout(attach, 1000);
+      }).then((u) => (unlisten = u));
+    } else {
+      termStart(run.key, run.cwd, run.argv, term.cols, term.rows, (b) => term.write(b)).catch((e) => {
+        store.error = t("Couldn't start: {e}", { e: String(e) });
+        delete store.runs[run.key];
+      });
+    }
+    // Selecting copies, like Windows Terminal (after the drag or double-click is done).
+    const onUp = () => setTimeout(() => term.hasSelection() && copy());
+    el.addEventListener("mouseup", onUp);
+    term.onScroll(updatePin);
+    term.onWriteParsed(updatePin);
+    el.addEventListener("wheel", updatePin, { passive: true });
+    // At most once a frame (a window being resized fires many times), and again once a
+    // splitter drag ends.
+    let frame = 0;
+    const ro = new ResizeObserver(() => (frame ||= requestAnimationFrame(() => ((frame = 0), refit()))));
+    window.addEventListener("roost-relayout", refit);
+    ro.observe(el);
+    return () => {
+      unlisten?.();
+      if (run.rex) rexDetach(run.key); // it keeps running in Rex
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("roost-relayout", refit);
+      el.removeEventListener("mouseup", onUp);
+      el.removeEventListener("wheel", updatePin);
+      clearTimeout(copiedTimer);
+      term.dispose();
+    };
+  });
+
+  // Settings > Appearance: font and colours change in place.
+  $effect(() => {
+    const [family, size, theme] = [prefs.termFamily, prefs.p.termSize, colors()];
+    if (!term) return;
+    term.options.fontFamily = family;
+    term.options.fontSize = size;
+    term.options.theme = theme;
+    refit();
+  });
+
+  $effect(() => {
+    const focus = active;
+    if (visible && term) {
+      requestAnimationFrame(() => {
+        refit();
+        if (focus) term.focus();
+      });
+    }
+  });
+</script>
+
+<div class="tw" bind:this={root}>
+  <div class="term" bind:this={el}></div>
+  {#if visible && pin}
+    <button class="pinbar" title={pin.text} onclick={() => pin && term.scrollToLine(Math.max(0, pin.line - 1))}>{pin.text}</button>
+  {/if}
+  {#if visible && copied}<div class="copied">{t("Copied")}</div>{/if}
+</div>
+
+<style>
+  .tw {
+    position: absolute;
+    inset: 0;
+  }
+  .term {
+    position: absolute;
+    inset: 8px 4px 4px 12px;
+  }
+  .copied {
+    position: absolute;
+    right: 18px;
+    bottom: 14px;
+    z-index: 3;
+    padding: 4px 12px;
+    border-radius: var(--r-sm);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 12px;
+    pointer-events: none;
+  }
+</style>

@@ -1,0 +1,52 @@
+[package]
+name = "roost"
+default-run = "roost"
+version = "0.13.0"
+description = "Roost: Claude Code workspaces, conversations, files and Rex terminals"
+authors = ["you"]
+edition = "2024"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "roost_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+portable-pty = "0.9.0"
+which = "8.0.7"
+dirs = "7.0.0"
+uuid = { version = "1.29.3", features = ["v4"] }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+tauri-plugin-deep-link = "2.6.3"
+tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
+tokio = { version = "1.54.1", features = ["net", "sync", "io-util", "time", "macros", "rt"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+base64 = "0.23.1"
+tokio-native-tls = "0.3.1"
+native-tls = "0.2.18"
+trash = "5.4.0"
+tauri-plugin-dialog = "2"
+
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

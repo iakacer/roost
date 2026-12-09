@@ -1,0 +1,407 @@
+<script lang="ts">
+  // Settings, in tabs: General (language, sleep, how conversations open), Appearance (prefs.svelte.ts) and Rex.
+  import { getVersion } from "@tauri-apps/api/app";
+  import { openUrl } from "@tauri-apps/plugin-opener";
+  import { rexActionInstalled, rexInstallAction, rexStart, rexUse } from "./api";
+  import { store } from "./store.svelte";
+  import { prefs, THEMES, ACCENTS, ZOOMS, RADII, DENSITY, TERM_FONTS, type Theme } from "./prefs.svelte";
+  import Icon from "./Icon.svelte";
+  import { t, LANGS, lang } from "./i18n.svelte";
+
+  const REPO = "https://github.com/iakacer/roost";
+
+  let { open = $bindable() }: { open: boolean } = $props();
+  let dialog: HTMLDialogElement;
+  $effect(() => {
+    if (open && !dialog.open) dialog.showModal();
+    else if (!open && dialog.open) dialog.close();
+  });
+
+  type Tab = "general" | "look" | "rex";
+  let tab = $state<Tab>("general");
+  const TABS: [Tab, string][] = [["general", "General"], ["look", "Appearance"], ["rex", "Rex"]];
+
+  let version = $state("");
+  getVersion().then((v) => (version = v));
+  let actionInstalled = $state(true);
+  $effect(() => {
+    if (open && store.rex?.found) rexActionInstalled().then((v) => (actionInstalled = v));
+  });
+
+  let rexPath = $state("");
+  let busy = $state(false);
+  async function act(f: () => Promise<unknown>) {
+    busy = true;
+    try {
+      await f();
+      store.error = "";
+      await store.refreshRex();
+    } catch (e) {
+      store.error = `Rex: ${e}`;
+    } finally {
+      busy = false;
+    }
+  }
+  const SLEEP = [[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hour"], [0, "Never"]] as const;
+  const HOST = [["auto", "Auto"], ["rex", "Rex"], ["roost", "Roost"]] as const;
+  const SHOW = [["badges", "Workspace letter badges"], ["times", "Conversation times"], ["subs", "Subagents"], ["statusBar", "Status bar"]] as const;
+  const themes = Object.entries(THEMES) as [Theme, (typeof THEMES)[Theme]][];
+</script>
+
+{#snippet seg<T>(items: readonly (readonly [T, string])[], value: T, pick: (v: T) => void)}
+  <div class="seg">
+    {#each items as [v, name]}<button class:on={value === v} onclick={() => pick(v)}>{t(name)}</button>{/each}
+  </div>
+{/snippet}
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog bind:this={dialog} onclose={() => (open = false)} onclick={(e) => e.target === dialog && (open = false)}>
+  <nav>
+    <div class="title">{t("Settings")}</div>
+    {#each TABS as [id, name]}
+      {#if id !== "rex" || store.rex}
+        <button class:on={tab === id} onclick={() => (tab = id)}>{t(name)}</button>
+      {/if}
+    {/each}
+    <div class="grow"></div>
+    <div class="about">
+      <span>Roost {version}</span>
+      <button class="btn ghost" title={REPO} onclick={() => openUrl(REPO)}><Icon name="github" size={14} />GitHub</button>
+    </div>
+  </nav>
+
+  <div class="body">
+    <button class="btn ghost close" title={t("Close")} onclick={() => (open = false)}><Icon name="close" size={14} /></button>
+
+    {#if tab === "general"}
+      <h2>{t("General")}</h2>
+      <section>
+        <div class="line">
+          <!-- "Language" stays readable for someone who picked a language they can't read. -->
+          <span class="grow">{t("Language")}{lang() === "en" ? "" : " · Language"}</span>
+          <select class="field" value={lang()} onchange={(e) => prefs.set("lang", e.currentTarget.value)}>
+            {#each Object.entries(LANGS) as [code, name]}<option value={code}>{name}</option>{/each}
+          </select>
+        </div>
+      </section>
+      <section>
+        <div class="line">
+          <span class="grow">{t("Sleep after idle for")}</span>
+          {@render seg(SLEEP, store.sleepMinutes, (m) => store.setSleepMinutes(m))}
+        </div>
+        <div class="hint">{t("Sleeping quits Claude and frees its memory; click the conversation to pick up where it left off. Conversations marked Keep running, and the ones on screen, never sleep.")}</div>
+      </section>
+      <section>
+        <div class="line">
+          <span class="grow">{t("Open conversations as")}</span>
+          {@render seg([["chat", "Chat"], ["terminal", "Terminal"]] as const, store.defaultView, (v) => store.setDefaultView(v))}
+        </div>
+        <div class="hint">{t("Each conversation remembers what you last picked for it.")}</div>
+      </section>
+    {:else if tab === "look"}
+      <h2>{t("Appearance")}</h2>
+      <section>
+        <div class="label">{t("Theme")}</div>
+        <div class="themes">
+          {#each themes as [id, th]}
+            <button class="theme" class:on={prefs.p.theme === id} onclick={() => prefs.set("theme", id)}>
+              <span class="preview" style:background={th.bg}>
+                <span class="pv-side"><i style:background={th.fg3}></i><i style:background={prefs.p.accent}></i><i style:background={th.fg3}></i></span>
+                <span class="pv-card" style:background={th.panel} style:border-color={th.line}><i style:background={th.fg2}></i><i style:background={th.fg3}></i></span>
+              </span>
+              {t(th.name)}
+            </button>
+          {/each}
+        </div>
+        <div class="label">{t("Accent colour")}</div>
+        <div class="line">
+          {#each ACCENTS as a}
+            <button class="swatch" class:on={prefs.p.accent === a} style:background={a} title={a} aria-label={a} onclick={() => prefs.set("accent", a)}></button>
+          {/each}
+        </div>
+      </section>
+      <section>
+        <div class="line">
+          <span class="grow">{t("Zoom")}</span>
+          {@render seg(ZOOMS.map((z) => [z, `${Math.round(z * 100)}%`] as const), prefs.p.zoom, (z) => prefs.set("zoom", z))}
+        </div>
+        <div class="line">
+          <span class="grow">{t("Corners")}</span>
+          {@render seg(Object.entries(RADII).map(([k, v]) => [Number(k), v[0]] as const), prefs.p.radius, (r) => prefs.set("radius", r as 0))}
+        </div>
+        <div class="line">
+          <span class="grow">{t("Sidebar spacing")}</span>
+          {@render seg(Object.entries(DENSITY).map(([k, v]) => [Number(k), v[0]] as const), prefs.p.density, (d) => prefs.set("density", d as 0))}
+        </div>
+        <div class="line">
+          <span class="grow">{t("Sidebar width")}</span>
+          <input type="range" min="220" max="420" step="10" value={prefs.p.sidebar} oninput={(e) => prefs.set("sidebar", +e.currentTarget.value)} />
+          <span class="num">{prefs.p.sidebar}</span>
+        </div>
+      </section>
+      <section>
+        <div class="label">{t("Terminal")}</div>
+        <div class="line">
+          <span class="grow">{t("Font")}</span>
+          <input class="field font" list="term-fonts" value={prefs.p.termFont} spellcheck="false"
+            onchange={(e) => prefs.set("termFont", e.currentTarget.value.trim() || "Cascadia Mono")} />
+          <datalist id="term-fonts">{#each TERM_FONTS as f}<option value={f}></option>{/each}</datalist>
+        </div>
+        <div class="line">
+          <span class="grow">{t("Font size")}</span>
+          <input type="range" min="11" max="20" value={prefs.p.termSize} oninput={(e) => prefs.set("termSize", +e.currentTarget.value)} />
+          <span class="num">{prefs.p.termSize}</span>
+        </div>
+        <div class="hint">{t("A font that isn't installed falls back to Cascadia Mono.")}</div>
+      </section>
+      <section>
+        <div class="label">{t("Show")}</div>
+        {#each SHOW as [k, name]}
+          <label class="line">
+            <span class="grow">{t(name)}</span>
+            <input type="checkbox" class="switch" checked={prefs.p[k]} onchange={(e) => prefs.set(k, e.currentTarget.checked)} />
+          </label>
+        {/each}
+      </section>
+      <button class="btn reset" onclick={() => prefs.reset()}>{t("Reset appearance")}</button>
+    {:else if tab === "rex" && store.rex}
+      <h2>Rex</h2>
+      <section>
+        <div class="line">
+          <span class="dot {store.rex.running ? 'working still' : 'asleep'}"></span>
+          <span class="grow">
+            {#if !store.rex.found}{t("rex not found")}{:else if !store.rex.running}{t("The server isn't running")}{:else if store.rex.apps}{t("The server is running and a Rex app is connected")}{:else}{t("The server is running; no Rex app is open")}{/if}
+          </span>
+          {#if store.rex.found && !store.rex.running}
+            <button class="btn" disabled={busy} onclick={() => act(rexStart)}>{t("Start the server")}</button>
+          {/if}
+        </div>
+        {#if !store.rex.found}
+          <div class="hint">{t("If Rex Server is installed somewhere unusual, paste the path of rex.exe (or its folder) here:")}</div>
+          <form class="line" onsubmit={(e) => (e.preventDefault(), act(() => rexUse(rexPath)).then(() => (rexPath = "")))}>
+            <input class="field grow" bind:value={rexPath} placeholder={t("e.g. {path}", { path: "D:\\tools\\rex" })} spellcheck="false" />
+            <button class="btn" disabled={busy || !rexPath.trim()}>{t("Use this")}</button>
+          </form>
+          <div class="hint">{t("Not installed? Rex is a terminal multiplexer by Superlogical: download Rex Server from its website (on a Mac, the Rex app). Roost works without it, with its own terminals.")}</div>
+        {:else}
+          <div class="hint ellipsis" title={store.rex.path}>{t("rex is at {path}", { path: store.rex.path })}</div>
+        {/if}
+      </section>
+      {#if store.rex.found}
+        <section>
+          <div class="line">
+            <span class="grow">{t("Open terminals in")}</span>
+            {@render seg(HOST, store.terminalHost, (v) => store.setTerminalHost(v))}
+          </div>
+          <div class="hint">{t("Auto and Rex: terminals run in Rex, keep running when Roost closes, and show in the Rex apps on your phone and Mac. Roost: its own terminals, which stop when Roost closes.")}</div>
+        </section>
+        <section>
+          <div class="line">
+            <span class="grow">{t("\"Open in Roost\" in the Rex command palette")}</span>
+            {#if actionInstalled}<span class="hint">{t("Added")}</span>{:else}<button class="btn" onclick={() => act(rexInstallAction).then(async () => (actionInstalled = await rexActionInstalled()))}>{t("Add")}</button>{/if}
+          </div>
+          {#if store.rex.error}<div class="hint">{t("Rex says: {e}", { e: store.rex.error })}</div>{/if}
+        </section>
+      {/if}
+    {/if}
+  </div>
+</dialog>
+
+<style>
+  dialog {
+    width: 760px;
+    height: 560px;
+    max-width: calc(100vw - 48px);
+    max-height: calc(100vh - 64px);
+    padding: 0;
+    background: var(--panel);
+    color: var(--fg);
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+    box-shadow: 0 24px 64px #000a;
+  }
+  dialog[open] {
+    display: flex;
+  }
+  dialog::backdrop {
+    background: #0008;
+  }
+  nav {
+    width: 180px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 16px 10px 10px;
+    background: var(--bg);
+    border-right: 1px solid var(--line);
+  }
+  .title {
+    font-size: 15px;
+    font-weight: 600;
+    padding: 0 10px 12px;
+  }
+  nav > button {
+    text-align: left;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: none;
+    color: var(--fg-2);
+  }
+  nav > button:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  nav > button.on {
+    background: var(--sel);
+    color: var(--fg);
+  }
+  .about {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding-left: 10px;
+    color: var(--fg-3);
+    font-size: 12px;
+  }
+  .about .btn {
+    padding: 4px 8px;
+  }
+  .body {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    padding: 4px 24px 24px;
+    position: relative;
+  }
+  .close {
+    position: sticky;
+    top: 8px;
+    float: right;
+    margin-right: -14px;
+    padding: 6px;
+  }
+  h2 {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 18px 0 14px;
+  }
+  section {
+    margin-bottom: 14px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  .label {
+    font-weight: 600;
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .hint {
+    color: var(--fg-3);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .ellipsis {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .num {
+    width: 28px;
+    text-align: right;
+    color: var(--fg-2);
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    width: 180px;
+    accent-color: var(--accent);
+  }
+  .font {
+    width: 200px;
+  }
+  .themes {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+  }
+  .theme {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fg-2);
+    font-size: 12px;
+  }
+  .theme.on {
+    color: var(--fg);
+  }
+  .preview {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    display: flex;
+    gap: 4px;
+    padding: 6px;
+    box-sizing: border-box;
+    border-radius: 8px;
+    outline: 1px solid var(--line-2);
+  }
+  .theme.on .preview {
+    outline: 2px solid var(--accent);
+  }
+  .preview i {
+    display: block;
+    height: 3px;
+    border-radius: 2px;
+  }
+  .pv-side {
+    width: 30%;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 2px;
+  }
+  .pv-card {
+    flex: 1;
+    border: 1px solid;
+    border-radius: 4px;
+    padding: 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .pv-card i:last-child {
+    width: 60%;
+  }
+  .swatch {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+  }
+  .swatch.on {
+    outline: 2px solid var(--fg);
+    outline-offset: 2px;
+  }
+  .reset {
+    align-self: flex-start;
+  }
+</style>

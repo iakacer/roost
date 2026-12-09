@@ -1,0 +1,756 @@
+import { listen } from "@tauri-apps/api/event";
+import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
+import {
+  listWorkspaces, newSessionId, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexKeys, rexLabel, rexWrite, chatStamp,
+  rexHosts, rexRemote, listSubagents, rexShell, rexClose, deleteConversation, type SubAgent, type Workspace, type Running, type RexState, type RexConv, type RexHost, type Remote, type RemoteTerm,
+} from "./api";
+import { Chat } from "./chat.svelte";
+import { t } from "./i18n.svelte";
+
+/** Claude's own word (OSC 7501), or ours: starting = launched, not yet reported. */
+export type RunState = "starting" | "working" | "blocked" | "done" | "idle" | "error";
+export type Status = RunState | "asleep";
+export type View = "chat" | "terminal";
+
+/** Where a terminal runs in Rex. */
+export type RexIds = { session_id: string; window_id: string; block_id: string };
+
+/** A conversation running in a terminal: Roost's own, or one in Rex that Roost shows. */
+export type Run = {
+  key: string; // conversation id
+  cwd: string;
+  argv: string[];
+  rex?: RexIds;
+  /** On another Rex host (its https:// address); left out for this machine. */
+  server?: string;
+  /** Its Rex tab is asleep: press Enter there once shown, to resume it. */
+  wake?: boolean;
+  title: string;
+  state: RunState;
+  kind?: string; // why it is blocked: permission, question, auth
+  since: number; // when the state last changed
+};
+
+/** host: the label of another Rex host, for a terminal shown from there. sub: a sub-agent's
+ *  transcript (key `<conversation>/subagents/agent-<id>`), read only. */
+export type Open = { key: string; cwd: string; title: string; host?: string; sub?: boolean; shell?: boolean };
+
+/** A plain shell terminal in a workspace (key `sh:<uuid>`). Kept across restarts: in Rex it
+ *  keeps running, so Roost shows it again; Roost's own terminal ends with Roost. */
+export type Shell = { key: string; cwd: string; title: string; argv: string[]; rex?: RexIds };
+export const isShell = (key: string) => key.startsWith("sh:");
+
+/** The main area: panes side by side (row) or stacked (col), split as a tree. */
+export type Layout = { pane: string } | { dir: "row" | "col"; a: Layout; b: Layout; ratio: number };
+
+/** What a state is called on screen (getters: they follow the language). */
+export const STATUS_WORDS: Record<Status, string> = {
+  get working() { return t("Working"); },
+  get blocked() { return t("Waiting for you"); },
+  get done() { return t("Done"); },
+  get idle() { return t("Idle"); },
+  get starting() { return t("Starting"); },
+  get error() { return t("Error"); },
+  get asleep() { return t("Asleep (no memory used)"); },
+};
+
+/** Where the terminal of a conversation opens: auto is Rex whenever Rex is installed. */
+export type TerminalHost = "auto" | "rex" | "roost";
+
+/** A conversation Claude runs outside Roost: in Rex, or anywhere else on this machine. */
+export type Away = { where: "rex" | "other" | "sub"; state: RunState; kind?: string; rex?: RexConv };
+
+const rexWord = (s: string | null): RunState =>
+  s === "working" || s === "blocked" || s === "done" || s === "error" ? s : "idle";
+
+const SUB = "/subagents/agent-";
+/** A sub-agent still at work: not finished, and its transcript grew in the last 2 minutes
+ *  (one whose conversation was stopped never says it finished). */
+export const subRunning = (s: SubAgent) => !s.finished && Date.now() - s.modified < 120_000;
+
+class Store {
+  workspaces = $state<Workspace[]>([]);
+  runs = $state<Record<string, Run>>({});
+  chats = $state<Record<string, Chat>>({});
+  views = $state<Record<string, View>>({});
+  /** New conversations not saved to disk yet, so not in the list. */
+  fresh = $state<Record<string, { cwd: string; title: string }>>({});
+  /** What each pane shows; `open` is the focused pane's. A conversation shows in one pane at a
+   *  time (its terminal can only be in one place). */
+  panes = $state<Record<string, Open | null>>({ p1: null });
+  layout = $state<Layout>({ pane: "p1" });
+  focus = $state("p1");
+  /** A pane shown alone for now (the others keep their place). */
+  zoomed = $state<string | null>(null);
+  /** Each pane's stage, where a terminal shown in it goes. */
+  stages = $state<Record<string, HTMLElement>>({});
+  private paneSeq = 1;
+  expanded = $state<Record<string, boolean>>(JSON.parse(localStorage.getItem("expanded") ?? "{}"));
+  defaultView = $state<View>((localStorage.getItem("view") as View) ?? "chat");
+  error = $state("");
+  /** Rex, when installed; null until first asked. */
+  rex = $state<RexState | null>(null);
+  /** Claude processes running on this machine, by conversation (Roost's own included). */
+  others = $state<Record<string, Running>>({});
+  terminalHost = $state<TerminalHost>((localStorage.getItem("terminalHost") as TerminalHost) ?? "auto");
+  /** Conversations kept running: never put to sleep. */
+  keep = $state<Record<string, boolean>>(JSON.parse(localStorage.getItem("keep") ?? "{}"));
+  /** Being started in Rex (takes a second). */
+  launching = $state<Record<string, boolean>>({});
+  /** Roost's window is in front (a reply that finished on screen while it is counts as seen). */
+  focused = $state(document.hasFocus());
+  /** Other Rex hosts, and what runs on each (by label). */
+  hosts = $state<RexHost[]>([]);
+  remotes = $state<Record<string, Remote>>({});
+  /** Sub-agents of the conversations in use, by conversation. */
+  subs = $state<Record<string, SubAgent[]>>({});
+  /** Idle conversations in the background sleep after this many minutes (0: never). */
+  sleepMinutes = $state(Number(localStorage.getItem("sleepMinutes") ?? 15));
+  private subSeen: Record<string, number> = {};
+  shells = $state<Record<string, Shell>>(JSON.parse(localStorage.getItem("shells") ?? "{}"));
+  /** Folders added by hand (Import folder), shown even with no conversation yet. */
+  folders = $state<string[]>(JSON.parse(localStorage.getItem("folders") ?? "[]"));
+  /** Since when each conversation running in Rex (and not shown in Roost) has been idle. */
+  private rexIdle: Record<string, number> = {};
+  private stamps: Record<string, number> = {};
+  /** Tab names asked for, by window (not again while Rex catches up). */
+  private labeled: Record<string, string> = {};
+  private pollingRemotes = false;
+  private remoteTicks = 0;
+  private ticks = 0;
+
+  get open(): Open | null {
+    return this.panes[this.focus] ?? null;
+  }
+  /** Show something in the focused pane, or in the pane that already shows it. */
+  set open(v: Open | null) {
+    const other = v && this.paneOf(v.key);
+    if (other && other !== this.focus) this.focus = other;
+    this.panes[this.focus] = v;
+  }
+  /** Where it runs, for titles: " · In Rex" and so on. */
+  whereText(key: string) {
+    const a = this.away(key);
+    if (!this.runs[key] && this.sleepingTab(key)) return " · " + t("Tab kept in Rex");
+    return this.runs[key]?.rex || a?.where === "rex" ? " · " + t("In Rex") : a ? " · " + t("Running elsewhere") : "";
+  }
+  paneOf(key: string) {
+    return Object.keys(this.panes).find((p) => this.panes[p]?.key === key);
+  }
+  /** On screen in some pane. */
+  shown(key: string) {
+    return Boolean(this.paneOf(key));
+  }
+  /** Take it off every pane. */
+  unshow(key: string) {
+    for (const p of Object.keys(this.panes)) if (this.panes[p]?.key === key) this.panes[p] = null;
+  }
+  private shownOpens() {
+    return Object.values(this.panes).filter((o): o is Open => Boolean(o));
+  }
+
+  /** Split a pane in two: the new, empty one (right or below) gets the focus. */
+  split(pane: string, dir: "row" | "col") {
+    const id = `p${++this.paneSeq}`;
+    const swap = (n: Layout): Layout =>
+      "pane" in n ? (n.pane === pane ? { dir, a: n, b: { pane: id }, ratio: 0.5 } : n) : { ...n, a: swap(n.a), b: swap(n.b) };
+    this.layout = swap(this.layout);
+    this.panes[id] = null;
+    this.focus = id;
+    this.zoomed = null;
+  }
+  /** Close a pane (what it showed keeps running); the last one only empties. */
+  closePane(pane: string) {
+    if ("pane" in this.layout) return void (this.panes[pane] = null);
+    const drop = (n: Layout): Layout =>
+      "pane" in n ? n : "pane" in n.a && n.a.pane === pane ? n.b : "pane" in n.b && n.b.pane === pane ? n.a : { ...n, a: drop(n.a), b: drop(n.b) };
+    this.layout = drop(this.layout);
+    delete this.panes[pane];
+    delete this.stages[pane];
+    if (this.zoomed === pane) this.zoomed = null;
+    if (this.focus === pane) {
+      const first = (n: Layout): string => ("pane" in n ? n.pane : first(n.a));
+      this.focus = first(this.layout);
+    }
+  }
+  toggleZoom(pane: string) {
+    this.zoomed = this.zoomed === pane ? null : pane;
+  }
+  get paneCount() {
+    return Object.keys(this.panes).length;
+  }
+
+  async refresh() {
+    try {
+      const ws = await listWorkspaces();
+      const have = new Set(ws.map((w) => folderKey(w.path)));
+      for (const f of this.folders) {
+        if (!have.has(folderKey(f))) ws.push({ name: f.split(/[\\/]/).filter(Boolean).pop() ?? f, path: f, saved: false, sessions: [] });
+      }
+      this.workspaces = ws;
+      const listed = new Set(this.workspaces.flatMap((w) => w.sessions.map((s) => s.id)));
+      for (const k of Object.keys(this.fresh)) if (listed.has(k)) delete this.fresh[k];
+      // A new conversation gets its title from its first message: show it in the header too.
+      const sessions = this.workspaces.flatMap((w) => w.sessions);
+      for (const [p, o] of Object.entries(this.panes)) {
+        const t = o && sessions.find((s) => s.id === o.key)?.title;
+        if (o && t && t !== o.title) this.panes[p] = { ...o, title: t };
+      }
+    } catch (e) {
+      this.error = String(e);
+    }
+  }
+
+  toggle(path: string) {
+    this.expanded[folderKey(path)] = !this.expanded[folderKey(path)];
+    localStorage.setItem("expanded", JSON.stringify(this.expanded));
+  }
+
+  isExpanded(path: string) {
+    return Boolean(this.expanded[folderKey(path)]);
+  }
+
+  viewOf(key: string): View {
+    return this.views[key] ?? this.defaultView;
+  }
+
+  /** Roost runs it itself, in its terminal or its chat. */
+  mine(key: string) {
+    return Boolean(this.runs[key] || this.chats[key]?.running);
+  }
+
+  away(key: string): Away | null {
+    if (this.mine(key)) return null;
+    const r = this.rex?.convs.find((c) => c.id === key && !c.asleep);
+    if (r) {
+      let state = rexWord(r.state);
+      if (state === "done" && this.shown(key) && this.focused) state = "idle";
+      return { where: "rex", state, kind: r.kind ?? undefined, rex: r };
+    }
+    const o = this.others[key];
+    if (o) return { where: "other", state: o.status === "busy" ? "working" : o.status === "idle" ? "idle" : "blocked" };
+    return null;
+  }
+
+  /** Terminals run in Rex (they keep running when Roost closes) unless Roost's own are chosen. */
+  get useRex() {
+    return Boolean(this.rex?.found && this.terminalHost !== "roost");
+  }
+
+  toggleKeep(key: string) {
+    if (this.keep[key]) delete this.keep[key];
+    else this.keep[key] = true;
+    localStorage.setItem("keep", JSON.stringify(this.keep));
+  }
+
+  setTerminalHost(h: TerminalHost) {
+    this.terminalHost = h;
+    localStorage.setItem("terminalHost", h);
+  }
+
+  /** Its tab in Rex, asleep (Claude quit, the tab waits for Enter). */
+  sleepingTab(key: string) {
+    return this.rex?.found ? this.rex.convs.find((c) => c.id === key && c.asleep) : undefined;
+  }
+
+  /** A conversation's title, as the list has it. */
+  titleOf(key: string) {
+    return this.fresh[key]?.title ?? this.workspaces.flatMap((w) => w.sessions).find((s) => s.id === key)?.title;
+  }
+
+  statusOf(key: string): Status {
+    if (key.includes(SUB)) {
+      const [parent, id] = key.split(SUB);
+      const s = this.subs[parent]?.find((x) => x.id === id);
+      return s && subRunning(s) ? "working" : "idle";
+    }
+    const r = this.runs[key];
+    if (r?.rex && this.sleepingTab(key)?.block_id === r.rex.block_id) return "asleep";
+    if (r) return r.state;
+    const c = this.chats[key];
+    if (c?.running) return c.ask ? "blocked" : c.busy ? "working" : c.unseen ? "done" : "idle";
+    const a = this.away(key);
+    if (a) return a.state;
+    if (c?.unseen) return "done";
+    return "asleep";
+  }
+
+  workspaceName(cwd: string) {
+    return this.workspaces.find((w) => folderKey(w.path) === folderKey(cwd))?.name ?? cwd.split(/[\\/]/).filter(Boolean).pop() ?? "Claude";
+  }
+
+  /** Run the conversation in Rex (a new terminal there, or the one it runs in) and show that
+   *  terminal here. */
+  async runInRex(key: string, cwd: string, title: string, fresh = false) {
+    if (this.runs[key] || this.launching[key]) return;
+    this.launching[key] = true;
+    try {
+      const r = await rexOpen(key, cwd, title, this.workspaceName(cwd), fresh, false);
+      this.adopt(key, cwd, title, r);
+    } catch (e) {
+      this.error = `Rex: ${e}`;
+    } finally {
+      delete this.launching[key];
+    }
+  }
+
+  /** Resume a conversation in its sleeping Rex tab (Enter, as on its screen). */
+  wake(key: string, cwd: string, title: string) {
+    const tab = this.sleepingTab(key);
+    if (!tab || this.runs[key]) return;
+    this.adopt(key, cwd, title, tab, "starting", true);
+  }
+
+  /** Show a terminal that runs in Rex. */
+  adopt(key: string, cwd: string, title: string, ids: RexIds, state: RunState = "starting", wake = false) {
+    if (this.runs[key]) return;
+    const rex = { session_id: ids.session_id, window_id: ids.window_id, block_id: ids.block_id };
+    this.runs[key] = { key, cwd, argv: [], rex, title, state, since: Date.now(), wake };
+  }
+
+  /** Show a terminal of another Rex host. Its conversation lives on that machine, so only the
+   *  terminal view: no chat, no files. */
+  showRemote(host: RexHost, sessionId: string, term: RemoteTerm) {
+    const key = `rex:${host.label}:${term.block_id}`;
+    const title = term.label || term.title || [term.program, term.cwd.split(/[\\/]/).filter(Boolean).pop()].filter(Boolean).join(" · ") || t("Terminal");
+    this.views[key] = "terminal";
+    this.open = { key, cwd: term.cwd, title, host: host.label };
+    if (!this.runs[key]) {
+      const rex = { session_id: sessionId, window_id: term.window_id, block_id: term.block_id };
+      this.runs[key] = { key, cwd: term.cwd, argv: [], rex, server: host.endpoint, title, state: term.state ? rexWord(term.state) : "idle", since: Date.now() };
+    }
+  }
+
+  /** What runs on the other Rex hosts. */
+  async pollRemotes() {
+    if (this.pollingRemotes) return; // an offline host takes a while to give up
+    this.pollingRemotes = true;
+    const tick = this.remoteTicks++;
+    await Promise.all(
+      this.hosts.map(async (h) => {
+        if (this.remotes[h.label]?.online === false && tick % 6) return; // offline: every 30 s
+        const r = await rexRemote(h.endpoint).catch(() => null);
+        if (!r) return;
+        if (JSON.stringify(r) !== JSON.stringify(this.remotes[h.label])) this.remotes[h.label] = r;
+        for (const s of r.sessions)
+          for (const t of s.terms) {
+            const key = `rex:${h.label}:${t.block_id}`;
+            if (this.runs[key] && t.state) this.setState(key, rexWord(t.state), t.kind ?? undefined);
+          }
+      }),
+    );
+    this.pollingRemotes = false;
+  }
+
+  /** Ask every connected Rex app (Rex for Mac) to show this conversation's terminal too. */
+  async showInRexApps(key: string) {
+    const r = this.runs[key];
+    if (!r?.rex) return;
+    try {
+      const o = await rexOpen(key, r.cwd, r.title, this.workspaceName(r.cwd), false, true);
+      if (!o.shown) this.error = t("No Rex app is connected");
+    } catch (e) {
+      this.error = `Rex: ${e}`;
+    }
+  }
+
+  /** Ask Rex again now (after its place was set or its server started). */
+  async refreshRex() {
+    this.rex = await rexState().catch(() => this.rex);
+  }
+
+  /** What runs where outside Roost; and keep an open conversation that runs elsewhere in step
+   *  with its file. */
+  async pollAway() {
+    try {
+      const askRex = !this.rex || this.rex.found || this.ticks++ % 10 === 0;
+      const [running, rex] = await Promise.all([claudeRunning(), askRex ? rexState() : Promise.resolve(this.rex!)]);
+      const others = Object.fromEntries(running.map((r) => [r.id, r]));
+      if (JSON.stringify(others) !== JSON.stringify(this.others)) this.others = others;
+      if (JSON.stringify(rex) !== JSON.stringify(this.rex)) this.rex = rex;
+      const now = Date.now();
+      for (const c of rex.convs ?? []) {
+        const run = this.runs[c.id];
+        // Rex knows the state of the terminals Roost shows from it as well.
+        if (run?.rex?.block_id === c.block_id && c.state) this.setState(c.id, rexWord(c.state), c.kind ?? undefined);
+        // Asleep in its tab and not on screen: stop showing it (its tab stays in Rex).
+        if (run?.rex?.block_id === c.block_id && c.asleep && !run.wake && !this.shown(c.id)) delete this.runs[c.id];
+        if (run || c.asleep || (c.state !== "idle" && c.state !== "done")) delete this.rexIdle[c.id];
+        else this.rexIdle[c.id] ??= now;
+        // Roost's tabs carry the conversation's name, also once a new one gets its title.
+        const title = this.titleOf(c.id);
+        if (c.held && title && c.label !== title && this.labeled[c.window_id] !== title) {
+          this.labeled[c.window_id] = title;
+          rexLabel(null, c.session_id, c.window_id, title).catch(() => delete this.labeled[c.window_id]);
+        }
+      }
+    } catch {
+      /* try again next time */
+    }
+    for (const o of this.shownOpens()) {
+      if (!this.away(o.key) || this.chats[o.key]?.running) continue;
+      const stamp = await chatStamp(o.key).catch(() => 0);
+      if (this.stamps[o.key] !== undefined && stamp !== this.stamps[o.key] && this.chats[o.key]) {
+        delete this.chats[o.key]; // read it again: the chat view follows what happens there
+        if (this.viewOf(o.key) === "chat") this.chat(o.key, o.cwd);
+      }
+      this.stamps[o.key] = stamp;
+    }
+  }
+
+  /** roost://open?id=<conversation> or ?pid=<Claude's process>: show that conversation. */
+  async openLink(link: string) {
+    let url: URL;
+    try {
+      url = new URL(link);
+    } catch {
+      return;
+    }
+    let id = url.searchParams.get("id");
+    let cwd = "";
+    const pid = Number(url.searchParams.get("pid"));
+    if (!id && pid) {
+      const r = (await claudeRunning()).find((x) => x.pid === pid);
+      if (!r) return void (this.error = t("Roost can't find this Claude conversation (it may have just ended)"));
+      id = r.id;
+      cwd = r.cwd;
+    }
+    if (!id) return;
+    const find = () => this.workspaces.find((w) => w.sessions.some((s) => s.id === id));
+    if (!find()) await this.refresh();
+    const w = find();
+    const title = w?.sessions.find((s) => s.id === id)?.title ?? t("Conversation");
+    cwd = w?.path ?? cwd;
+    if (!cwd) return;
+    this.expanded[folderKey(cwd)] = true;
+    this.views[id] = "chat"; // from elsewhere: the chat view mirrors it, next to its files
+    await this.pollAway();
+    this.show(id, cwd, title);
+  }
+
+  private chat(key: string, cwd: string, isNew = false) {
+    if (!this.chats[key]) {
+      this.chats[key] = new Chat(key, cwd, isNew);
+      this.chats[key].load();
+    }
+    return this.chats[key];
+  }
+
+  /** How a conversation opens when it has no view of its own yet. */
+  setDefaultView(v: View) {
+    this.defaultView = v;
+    localStorage.setItem("view", v);
+  }
+
+  setSleepMinutes(m: number) {
+    this.sleepMinutes = m;
+    localStorage.setItem("sleepMinutes", String(m));
+  }
+
+  /** Idle long enough to sleep. */
+  private dozed(since: number) {
+    return this.sleepMinutes > 0 && Date.now() - since > this.sleepMinutes * 60_000;
+  }
+
+  /** Show what a sub-agent did (read only: it can't be resumed). */
+  showSub(parent: string, cwd: string, s: SubAgent) {
+    const key = parent + SUB + s.id;
+    this.open = { key, cwd, title: s.description, sub: true };
+    this.views[key] = "chat";
+    this.subSeen[key] = s.modified;
+    this.chat(key, cwd);
+  }
+
+  /** Sub-agents of the open conversation and of every one running; the open sub-agent's
+   *  transcript is read again when it grows. */
+  async pollSubs() {
+    const ids = new Set([
+      ...Object.keys(this.runs),
+      ...Object.values(this.chats).filter((c) => c.running).map((c) => c.key),
+      ...Object.keys(this.others),
+      ...(this.rex?.convs ?? []).map((c) => c.id),
+    ]);
+    const opens = this.shownOpens();
+    for (const o of opens) if (!o.host) ids.add(o.key.split(SUB)[0]);
+    const subs = await listSubagents([...ids].filter((k) => !k.includes(":"))).catch(() => null);
+    if (!subs) return;
+    if (JSON.stringify(subs) !== JSON.stringify(this.subs)) this.subs = subs;
+    for (const o of opens) {
+      if (!o.sub) continue;
+      const [parent, id] = o.key.split(SUB);
+      const s = subs[parent]?.find((x) => x.id === id);
+      if (s && s.modified !== this.subSeen[o.key]) {
+        this.subSeen[o.key] = s.modified;
+        delete this.chats[o.key];
+        this.chat(o.key, o.cwd);
+      }
+    }
+  }
+
+  addFolder(path: string) {
+    if (!this.folders.some((f) => folderKey(f) === folderKey(path))) this.folders.push(path);
+    localStorage.setItem("folders", JSON.stringify(this.folders));
+    this.expanded[folderKey(path)] = true;
+    this.refresh();
+  }
+  removeFolder(path: string) {
+    this.folders = this.folders.filter((f) => folderKey(f) !== folderKey(path));
+    localStorage.setItem("folders", JSON.stringify(this.folders));
+    this.refresh();
+  }
+
+  private saveShells() {
+    localStorage.setItem("shells", JSON.stringify(this.shells));
+  }
+  /** A new shell terminal (in Rex when Rex is used) in a workspace. */
+  async newShell(cwd: string, name: string, argv: string[]) {
+    const key = "sh:" + (await newSessionId());
+    this.expanded[folderKey(cwd)] = true;
+    this.shells[key] = { key, cwd, title: name, argv };
+    this.saveShells();
+    this.showShell(key);
+  }
+  showShell(key: string) {
+    const sh = this.shells[key];
+    if (!sh) return;
+    this.open = { key, cwd: sh.cwd, title: sh.title, shell: true };
+    this.views[key] = "terminal";
+    if (this.runs[key] || this.launching[key]) return;
+    if (sh.rex) return void this.adopt(key, sh.cwd, sh.title, sh.rex, "idle");
+    if (!this.useRex) return this.startTerminal(key, sh.cwd, sh.title, sh.argv);
+    this.launching[key] = true;
+    rexShell(sh.cwd, sh.title, this.workspaceName(sh.cwd), sh.argv, false)
+      .then((ids) => {
+        sh.rex = { session_id: ids.session_id, window_id: ids.window_id, block_id: ids.block_id };
+        this.saveShells();
+        this.adopt(key, sh.cwd, sh.title, sh.rex, "idle");
+      })
+      .catch((e) => (this.error = `Rex: ${e}`))
+      .finally(() => delete this.launching[key]);
+  }
+  /** Close a shell terminal (its Rex tab too). */
+  closeShell(key: string) {
+    const sh = this.shells[key];
+    if (sh?.rex) rexClose(null, sh.rex.session_id, sh.rex.block_id).catch(() => {});
+    else if (this.runs[key]) termKill(key);
+    this.dropShell(key);
+  }
+  /** Forget a shell that ended. */
+  dropShell(key: string) {
+    delete this.shells[key];
+    delete this.runs[key];
+    this.saveShells();
+    this.unshow(key);
+  }
+
+  /** Put these conversations to sleep, wherever they run. */
+  sleepAll(keys: string[]) {
+    for (const key of keys) {
+      if (isShell(key)) continue;
+      const c = this.rex?.convs.find((x) => x.id === key && !x.asleep);
+      if (this.runs[key] || this.chats[key]?.running) this.sleep(key);
+      else if (c) {
+        rexKeys(null, c.session_id, c.block_id, "\x03").catch(() => {});
+        setTimeout(() => rexKeys(null, c.session_id, c.block_id, "\x03").catch(() => {}), 150);
+      }
+    }
+  }
+  /** Running in Roost, in Rex or anywhere else on this machine. */
+  awake(key: string) {
+    const s = this.statusOf(key);
+    return s !== "asleep";
+  }
+
+  /** Move a conversation to the Recycle Bin. Only once it no longer runs. */
+  async deleteConversation(key: string) {
+    if (this.awake(key) || this.away(key)) return void (this.error = t("This conversation is still running. Put it to sleep first, then delete it."));
+    try {
+      await deleteConversation(key);
+      delete this.fresh[key];
+      delete this.chats[key];
+      this.unshow(key);
+      await this.refresh();
+    } catch (e) {
+      this.error = t("Couldn't delete: {e}", { e: String(e) });
+    }
+  }
+
+  /** Show a conversation. Chat view shows its history without starting Claude (that waits for
+   *  the first message); terminal view starts Claude at once. */
+  show(key: string, cwd: string, title: string) {
+    this.open = { key, cwd, title };
+    if (this.viewOf(key) === "terminal") {
+      const a = this.away(key);
+      if (this.runs[key]) {
+        if (this.runs[key].state === "done") this.setState(key, "idle");
+      } else if (a?.where === "rex" && a.rex) {
+        this.adopt(key, cwd, title, a.rex, a.state);
+      } else if (!a && this.sleepingTab(key)) {
+        this.wake(key, cwd, title);
+      } else if (!a && this.useRex) {
+        this.runInRex(key, cwd, title);
+      } else if (!a) {
+        this.startTerminal(key, cwd, title, ["claude", "--resume", key]);
+      }
+    } else {
+      this.chat(key, cwd).unseen = false;
+    }
+  }
+
+  async newConversation(cwd: string) {
+    const key = await newSessionId();
+    this.expanded[folderKey(cwd)] = true;
+    const title = t("New conversation");
+    this.fresh[key] = { cwd, title };
+    this.open = { key, cwd, title };
+    if (this.viewOf(key) !== "terminal") this.chat(key, cwd, true);
+    else if (this.useRex) this.runInRex(key, cwd, title, true);
+    else this.startTerminal(key, cwd, title, ["claude", "--session-id", key]);
+  }
+
+  /** Switch a conversation between chat and terminal. Only one runs it at a time. */
+  setView(key: string, view: View) {
+    if (this.viewOf(key) === view || !this.open) return;
+    this.views[key] = view;
+    this.defaultView = view;
+    localStorage.setItem("view", view);
+    const { cwd, title } = this.open;
+    if (view === "terminal") {
+      const a = this.away(key);
+      if (a) return void (a.where === "rex" && a.rex && this.adopt(key, cwd, title, a.rex, a.state));
+      if (this.sleepingTab(key)) {
+        this.chats[key]?.stop();
+        delete this.chats[key];
+        return void this.wake(key, cwd, title);
+      }
+      const c = this.chats[key];
+      const unsaved = Boolean(c?.isNew || (this.fresh[key] && !c));
+      c?.stop();
+      delete this.chats[key];
+      if (this.useRex) this.runInRex(key, cwd, title, unsaved);
+      else this.startTerminal(key, cwd, title, ["claude", unsaved ? "--session-id" : "--resume", key]);
+    } else if (this.runs[key]) {
+      this.sleep(key); // the chat view loads the conversation again once the terminal is gone
+    } else {
+      this.chat(key, cwd);
+    }
+  }
+
+  startTerminal(key: string, cwd: string, title: string, argv: string[]) {
+    this.runs[key] = { key, cwd, argv, title, state: "starting", since: Date.now() };
+  }
+
+  /** Terminal: quit Claude the normal way (Ctrl+C twice), forcing it after 4 s (in Rex: closing
+   *  its terminal). Chat: stop it. */
+  sleep(key: string) {
+    const rex = this.runs[key]?.rex;
+    if (rex) {
+      // Claude quits; its tab stays in Rex with the conversation's name, Enter resumes it there.
+      const quit = () => {
+        rexWrite(key, "\x03");
+        setTimeout(() => rexWrite(key, "\x03"), 150);
+      };
+      quit();
+      setTimeout(() => this.runs[key] && this.statusOf(key) !== "asleep" && quit(), 4000); // text in its input took the first
+    } else if (this.runs[key]) {
+      termWrite(key, "\x03");
+      setTimeout(() => termWrite(key, "\x03"), 150);
+      setTimeout(() => {
+        if (this.runs[key]) termKill(key);
+      }, 4000);
+    } else {
+      this.chats[key]?.stop();
+    }
+  }
+
+  setState(key: string, state: RunState, kind?: string) {
+    const r = this.runs[key];
+    if (!r) return;
+    // "done" means it finished while nobody was looking: if it is on screen, it is just idle.
+    if (state === "done" && this.shown(key) && document.hasFocus()) state = "idle";
+    if (r.state !== state || r.kind !== kind) Object.assign(r, { state, kind, since: Date.now() });
+  }
+
+  /** Back in Roost: the conversation on screen has now been seen. */
+  private seen() {
+    for (const o of this.shownOpens()) {
+      const c = this.chats[o.key];
+      if (c?.unseen && this.viewOf(o.key) === "chat") c.unseen = false;
+      if (this.runs[o.key]?.state === "done") this.setState(o.key, "idle");
+    }
+  }
+
+  async init() {
+    window.addEventListener("focus", () => {
+      this.focused = true;
+      this.seen();
+    });
+    window.addEventListener("blur", () => (this.focused = false));
+    await this.refresh();
+    await listen<{ key: string; fields: Record<string, string> }>("term-status", ({ payload }) => {
+      const st = payload.fields.state as RunState | undefined;
+      if (st) this.setState(payload.key, st, payload.fields.kind);
+    });
+    await listen<{ key: string; resume: string | null }>("term-exit", ({ payload }) => {
+      if (isShell(payload.key)) return this.dropShell(payload.key);
+      const run = this.runs[payload.key];
+      delete this.runs[payload.key];
+      if (run?.server) return this.unshow(payload.key);
+      let key = payload.key;
+      // Inside Claude the person may have switched to another conversation: follow it.
+      const pane = this.paneOf(key);
+      if (pane && payload.resume && payload.resume !== key) {
+        key = payload.resume;
+        this.panes[pane] = { ...this.panes[pane]!, key };
+      }
+      if (run && this.shown(key) && this.viewOf(payload.key) === "chat") {
+        this.views[key] = "chat";
+        delete this.chats[key];
+        this.chat(key, run.cwd);
+      }
+      this.refresh();
+    });
+    await listen<{ key: string; error: string | null }>("chat-exit", ({ payload }) => {
+      this.chats[payload.key]?.exited(payload.error);
+      this.refresh();
+    });
+    setInterval(() => this.refresh(), 20_000);
+    await this.pollAway();
+    setInterval(() => this.pollAway(), 3000);
+    setInterval(() => this.pollSubs(), 4000);
+    const hosts = async () => {
+      this.hosts = await rexHosts().catch(() => []);
+      await this.pollRemotes();
+    };
+    hosts();
+    setInterval(hosts, 60_000);
+    setInterval(() => this.pollRemotes(), 5000);
+    // Links from Rex's "Open in Roost" (and any roost:// link), at launch and later.
+    const links = (urls: string[] | null) => urls?.forEach((u) => this.openLink(u));
+    links(await getCurrent().catch(() => null));
+    await onOpenUrl(links).catch(() => {});
+    setInterval(() => {
+      for (const r of Object.values(this.runs)) {
+        // Another host's terminals stay: Roost couldn't start them again.
+        if (!r.server && !isShell(r.key) && !this.shown(r.key) && !this.keep[r.key] && (r.state === "idle" || r.state === "done") && this.dozed(r.since)) {
+          this.sleep(r.key);
+        }
+      }
+      for (const c of Object.values(this.chats)) {
+        if (c.running && !c.busy && !c.ask && !this.shown(c.key) && !this.keep[c.key] && this.dozed(c.lastActive)) c.stop();
+      }
+      // Conversations in Rex that Roost doesn't show (started in a Rex app, or before Roost
+      // started): the same rule.
+      for (const c of this.rex?.convs ?? []) {
+        const since = this.rexIdle[c.id];
+        if (since && !this.runs[c.id] && !this.shown(c.id) && !this.keep[c.id] && this.dozed(since)) {
+          delete this.rexIdle[c.id];
+          rexKeys(null, c.session_id, c.block_id, "\x03").catch(() => {});
+          setTimeout(() => rexKeys(null, c.session_id, c.block_id, "\x03").catch(() => {}), 150);
+        }
+      }
+    }, 60_000);
+  }
+}
+
+export const store = new Store();

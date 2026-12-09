@@ -1,0 +1,303 @@
+/* Roost's look: graphite layers, hairline borders, rounded cards, one accent. Every colour a
+   component uses is one of these; components keep only their layout. Settings > Appearance changes
+   them at run time (prefs.svelte.ts): the values here are the defaults. */
+:root {
+  --bg: #111113; /* window, sidebar, status bar */
+  --panel: #18181b; /* cards: terminal, chat, files */
+  --raised: #222226; /* inputs, buttons, code */
+  --hover: #ffffff0c;
+  --sel: #ffffff14;
+  --line: #27272c;
+  --line-2: #34343a;
+  --fg: #e7e7ea;
+  --fg-2: #a3a3ad;
+  --fg-3: #6b6b75;
+  --accent: #8b95ff;
+  --accent-bg: color-mix(in srgb, var(--accent) 14%, transparent);
+  --on-accent: #0d0d14;
+  --working: #4cc47a;
+  --blocked: #f2a33a;
+  --done: #5aa6ff;
+  --error: #f06b6b;
+  --error-bg: #f06b6b1f;
+  --add-bg: #4cc47a1f;
+  --radius: 10px;
+  --r-sm: 6px;
+  --row-y: 5px; /* sidebar row padding: the density */
+  --side-w: 280px;
+  --mono: "Cascadia Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  overflow: hidden;
+  user-select: none;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: 5px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #4a4a52;
+}
+
+/* Shared pieces */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--raised);
+  color: var(--fg);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--raised), white 6%);
+}
+.btn.ghost {
+  background: none;
+  color: var(--fg-2);
+}
+.btn.ghost:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--fg);
+}
+.btn.on {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.btn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  padding: 6px 16px;
+}
+.btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent), white 15%);
+}
+.btn.danger {
+  background: var(--error-bg);
+  color: var(--error);
+}
+.field {
+  background: var(--raised);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  padding: 6px 9px;
+  outline: none;
+  color: var(--fg);
+}
+.field:focus {
+  border-color: var(--accent);
+}
+.field::placeholder {
+  color: var(--fg-3);
+}
+.seg {
+  display: flex;
+  padding: 2px;
+  gap: 2px;
+  background: var(--bg);
+  border-radius: 7px;
+  flex: none;
+}
+.seg button {
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  padding: 3px 11px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.seg button.on {
+  background: var(--raised);
+  color: var(--fg);
+}
+kbd {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--fg-2);
+}
+/* Status dot: the same everywhere. */
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  box-sizing: border-box;
+}
+.dot.asleep {
+  border: 1.5px solid var(--fg-3);
+}
+.dot.idle {
+  background: var(--fg-2);
+}
+.dot.starting,
+.dot.working {
+  background: var(--working);
+  box-shadow: 0 0 0 3px #4cc47a30;
+  animation: pulse 1.2s infinite;
+}
+.dot.blocked {
+  background: var(--blocked);
+}
+.dot.done {
+  background: var(--done);
+}
+.dot.error {
+  background: var(--error);
+}
+.dot.still {
+  animation: none;
+  box-shadow: none;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+/* The question being worked on, pinned over a terminal or chat. */
+.pinbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 12px;
+  z-index: 3;
+  padding: 6px 14px;
+  text-align: left;
+  background: color-mix(in srgb, var(--raised) 94%, transparent);
+  color: var(--fg-2);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(6px);
+}
+.pinbar:hover {
+  color: var(--fg);
+}
+.pinbar::before {
+  content: "❯ ";
+  color: var(--accent);
+}
+/* On/off switch: <input type="checkbox" class="switch"> */
+.switch {
+  appearance: none;
+  flex: none;
+  width: 30px;
+  height: 18px;
+  margin: 0;
+  border-radius: 9px;
+  background: var(--line-2);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--fg);
+  transition: transform 0.15s;
+}
+.switch:checked {
+  background: var(--accent);
+}
+.switch:checked::after {
+  transform: translateX(12px);
+  background: var(--on-accent);
+}
+/* While a splitter is dragged: no text selection, and the pointer stays with the splitter. */
+body.dragging {
+  user-select: none;
+}
+body.dragging iframe,
+body.dragging .xterm {
+  pointer-events: none;
+}
+/* Splitter between two panes (drag.ts moves it): the same everywhere. An 8 px gap that shows a
+   thin accent line on hover and while dragged; .y for one between a top and a bottom pane. */
+.splitter {
+  flex: none;
+  position: relative;
+  width: 8px;
+  cursor: col-resize;
+}
+.splitter.y {
+  width: auto;
+  height: 8px;
+  cursor: row-resize;
+}
+.splitter::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 3px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.splitter.y::after {
+  top: 3px;
+  bottom: auto;
+  left: 8px;
+  right: 8px;
+  width: auto;
+  height: 2px;
+}
+.splitter:hover::after,
+.splitter.active::after {
+  opacity: 1;
+}
+/* A card: a pane of the main area, the files panel. */
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  position: relative;
+}

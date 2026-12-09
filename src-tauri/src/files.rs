@@ -1,0 +1,436 @@
+//! Files of a conversation's folder, for the file panel: list a folder, read and save a file,
+//! and what git says changed (status, and a file's last committed text for the diff).
+
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::UNIX_EPOCH;
+
+/// Bigger files are not opened in the editor.
+const MAX_OPEN: u64 = 5 * 1024 * 1024;
+/// More changed files than this are cut off (an un-ignored build folder, say).
+const MAX_CHANGES: usize = 2000;
+
+#[derive(Serialize)]
+pub struct Entry {
+    name: String,
+    path: String,
+    dir: bool,
+}
+
+#[derive(Serialize)]
+pub struct Opened {
+    text: String,
+    mtime: u64,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Change {
+    path: String,
+    /// M modified, A added, D deleted, R renamed, U untracked, C conflict.
+    status: char,
+}
+
+fn mtime(p: &Path) -> Result<u64, String> {
+    let m = std::fs::metadata(p).map_err(|e| e.to_string())?.modified().map_err(|e| e.to_string())?;
+    Ok(m.duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0))
+}
+
+/// One folder's entries, folders first, `.git` left out.
+#[tauri::command]
+pub async fn fs_list(dir: String) -> Result<Vec<Entry>, String> {
+    let mut out: Vec<Entry> = std::fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name == ".git" {
+                return None;
+            }
+            let path = e.path();
+            let dir = std::fs::metadata(&path).map(|m| m.is_dir()).unwrap_or(false);
+            Some(Entry { name, path: path.to_string_lossy().into_owned(), dir })
+        })
+        .collect();
+    out.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn fs_read(path: String) -> Result<Opened, String> {
+    let p = Path::new(&path);
+    let size = std::fs::metadata(p)
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => format!("The file is gone (deleted or moved): {path}"),
+            _ => e.to_string(),
+        })?
+        .len();
+    if size > MAX_OPEN {
+        return Err(format!("The file is too big ({} MB) to open in the editor", size / 1024 / 1024));
+    }
+    let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
+    if bytes.iter().take(8000).any(|&b| b == 0) {
+        return Err("A binary file can't be opened in the editor".into());
+    }
+    let text = String::from_utf8(bytes).map_err(|_| "Not UTF-8 text, so it can't be opened in the editor".to_string())?;
+    Ok(Opened { text, mtime: mtime(p)? })
+}
+
+/// Modification times (ms) of open files, `None` when a file is gone.
+#[tauri::command]
+pub async fn fs_stat(paths: Vec<String>) -> Vec<Option<u64>> {
+    paths.iter().map(|p| mtime(Path::new(p)).ok()).collect()
+}
+
+/// Save a file. With `expected`, refuse if the file changed on disk since it was read.
+#[tauri::command]
+pub async fn fs_write(path: String, text: String, expected: Option<u64>) -> Result<u64, String> {
+    let p = Path::new(&path);
+    if let Some(t) = expected {
+        if mtime(p).map(|m| m != t).unwrap_or(false) {
+            return Err("changed".into());
+        }
+    }
+    std::fs::write(p, text).map_err(|e| e.to_string())?;
+    mtime(p)
+}
+
+fn git(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
+    git_run(dir, args).ok()
+}
+
+/// git's output, or what it said went wrong.
+fn git_run(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    let mut cmd = Command::new("git");
+    cmd.arg("-C").arg(dir).args(args);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let out = cmd.output().map_err(|e| format!("git: {e}"))?;
+    if out.status.success() {
+        Ok(out.stdout)
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+fn git_text(dir: &Path, args: &[&str]) -> Option<String> {
+    git(dir, args).map(|o| String::from_utf8_lossy(&o).trim().to_string()).filter(|s| !s.is_empty())
+}
+
+#[derive(Serialize)]
+pub struct Worktree {
+    path: String,
+    /// None when its HEAD is detached.
+    branch: Option<String>,
+    /// The folder the panel shows.
+    current: bool,
+}
+
+#[derive(Serialize)]
+pub struct Commit {
+    hash: String,
+    subject: String,
+    when: String,
+}
+
+#[derive(Serialize)]
+pub struct GitInfo {
+    root: String,
+    /// None when HEAD is detached.
+    branch: Option<String>,
+    upstream: Option<String>,
+    ahead: u32,
+    behind: u32,
+    worktrees: Vec<Worktree>,
+    log: Vec<Commit>,
+}
+
+/// `git worktree list --porcelain`: a block of lines per worktree.
+fn parse_worktrees(out: &str, root: &str) -> Vec<Worktree> {
+    out.split("\n\n")
+        .filter_map(|block| {
+            let mut path = None;
+            let mut branch = None;
+            for l in block.lines() {
+                if let Some(p) = l.strip_prefix("worktree ") {
+                    path = Some(if cfg!(windows) { p.replace('/', "\\") } else { p.to_string() });
+                } else if let Some(b) = l.strip_prefix("branch ") {
+                    branch = Some(b.trim_start_matches("refs/heads/").to_string());
+                }
+            }
+            let path = path?;
+            Some(Worktree { current: key(&path) == key(root), path, branch })
+        })
+        .collect()
+}
+
+/// The repo `cwd` is in: branch, how far from its upstream, its worktrees and latest commits.
+#[tauri::command]
+pub async fn git_info(cwd: String) -> Option<GitInfo> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = PathBuf::from(&cwd);
+        let mut root = git_text(&dir, &["rev-parse", "--show-toplevel"])?;
+        if cfg!(windows) {
+            root = root.replace('/', "\\");
+        }
+        let upstream = git_text(&dir, &["rev-parse", "--abbrev-ref", "@{u}"]);
+        let (mut behind, mut ahead) = (0, 0);
+        if upstream.is_some() {
+            if let Some(c) = git_text(&dir, &["rev-list", "--left-right", "--count", "@{u}...HEAD"]) {
+                let mut n = c.split_whitespace().map(|x| x.parse().unwrap_or(0));
+                (behind, ahead) = (n.next().unwrap_or(0), n.next().unwrap_or(0));
+            }
+        }
+        let worktrees = parse_worktrees(&git_text(&dir, &["worktree", "list", "--porcelain"]).unwrap_or_default(), &root);
+        let log = git_text(&dir, &["log", "-15", "--format=%h%x1f%s%x1f%cr"])
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| {
+                let mut f = l.split('\x1f');
+                Some(Commit { hash: f.next()?.into(), subject: f.next()?.into(), when: f.next()?.into() })
+            })
+            .collect();
+        let branch = git_text(&dir, &["symbolic-ref", "--short", "-q", "HEAD"]);
+        Some(GitInfo { root, branch, upstream, ahead, behind, worktrees, log })
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// A new worktree for `branch` (made from HEAD if it doesn't exist), next to the repo:
+/// `<repo>-<branch>`. Returns its folder.
+#[tauri::command]
+pub async fn git_worktree_add(cwd: String, branch: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = PathBuf::from(&cwd);
+        let mut root = git_text(&dir, &["rev-parse", "--show-toplevel"]).ok_or("Not a git repository")?;
+        if cfg!(windows) {
+            root = root.replace('/', "\\"); // git answers with forward slashes
+        }
+        let root = PathBuf::from(root);
+        let branch = branch.trim();
+        let safe: String = branch.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '-' }).collect();
+        let name = format!("{}-{safe}", root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        let path = root.parent().ok_or("The repository has no parent folder")?.join(name);
+        let p = path.to_string_lossy().into_owned();
+        let exists = git(&dir, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_some();
+        if exists {
+            git_run(&dir, &["worktree", "add", &p, branch])?;
+        } else {
+            git_run(&dir, &["worktree", "add", "-b", branch, &p])?;
+        }
+        Ok(p)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Same folder, whatever the case or slash style.
+fn key(p: &str) -> String {
+    p.replace('/', "\\").trim_end_matches('\\').to_lowercase()
+}
+
+/// `git status --porcelain=v1 -z` output: paths relative to the repo root.
+fn parse_status(out: &[u8]) -> Vec<(char, String)> {
+    let mut items = out.split(|&b| b == 0).filter(|s| s.len() > 3);
+    let mut res = Vec::new();
+    while let Some(item) = items.next() {
+        let (x, y) = (item[0] as char, item[1] as char);
+        let path = String::from_utf8_lossy(&item[3..]).into_owned();
+        if x == 'R' || x == 'C' {
+            items.next(); // the old name
+        }
+        let status = match (x, y) {
+            ('?', _) => 'U',
+            ('U', _) | (_, 'U') | ('A', 'A') | ('D', 'D') => 'C',
+            ('A', _) | ('R', _) => x,
+            ('C', _) => 'A', // copied: a new file
+            (_, ' ') => x,
+            _ => y,
+        };
+        res.push((status, path));
+    }
+    res
+}
+
+/// Changed files under `cwd`, by absolute path; `None` when `cwd` is not in a git repo.
+#[tauri::command]
+pub async fn git_status(cwd: String) -> Option<Vec<Change>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = PathBuf::from(&cwd);
+        let root = String::from_utf8(git(&dir, &["rev-parse", "--show-toplevel"])?).ok()?;
+        let root = PathBuf::from(root.trim());
+        let out = git(&dir, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
+        let under = key(&cwd) + "\\";
+        let changes = parse_status(&out)
+            .into_iter()
+            .filter_map(|(status, rel)| {
+                let path = root.join(&rel).to_string_lossy().into_owned();
+                #[cfg(windows)]
+                let path = path.replace('/', "\\"); // git answers with forward slashes
+                (key(&path) + "\\").starts_with(&under).then_some(Change { path, status })
+            })
+            .take(MAX_CHANGES)
+            .collect();
+        Some(changes)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// The file's text in the last commit, `None` when it is not in it.
+#[tauri::command]
+pub async fn git_head(path: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = PathBuf::from(&path);
+        let name = p.file_name()?.to_string_lossy().into_owned();
+        let out = git(p.parent()?, &["show", &format!("HEAD:./{name}")])?;
+        String::from_utf8(out).ok()
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Folders a search never goes into (outside git, which has its own ignore list).
+const SKIP: &[&str] = &[".git", "node_modules", "target", "build", "dist", ".svelte-kit", ".next", "__pycache__", ".venv"];
+const MAX_FILES: usize = 50_000;
+
+/// Every file under `dir`, relative to it: git's list in a repo (tracked and untracked, not
+/// ignored), else a walk that skips the usual build folders.
+fn all_files(dir: &Path) -> Vec<String> {
+    if let Some(out) = git(dir, &["ls-files", "-co", "--exclude-standard", "-z"]) {
+        return out.split(|&b| b == 0).filter(|p| !p.is_empty()).take(MAX_FILES).map(|p| String::from_utf8_lossy(p).into_owned()).collect();
+    }
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let path = e.path();
+            if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                if !SKIP.contains(&e.file_name().to_string_lossy().as_ref()) {
+                    stack.push(path);
+                }
+            } else if let Ok(rel) = path.strip_prefix(dir) {
+                out.push(rel.to_string_lossy().into_owned());
+                if out.len() >= MAX_FILES {
+                    return out;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The file list of each folder searched, kept a few seconds (a search runs on each keystroke).
+fn listed(dir: &Path) -> Vec<String> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, (Instant, Vec<String>)>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some((at, files)) = cache.lock().unwrap().get(dir) {
+        if at.elapsed() < Duration::from_secs(5) {
+            return files.clone();
+        }
+    }
+    let files = all_files(dir);
+    cache.lock().unwrap().insert(dir.to_path_buf(), (Instant::now(), files.clone()));
+    files
+}
+
+/// Files under `dir` whose relative path holds every word of `query` (any case), best first:
+/// those whose name has it, then shorter paths. Absolute paths, at most 200.
+fn find(dir: &Path, files: &[String], query: &str) -> Vec<String> {
+    let q = query.to_lowercase();
+    let words: Vec<&str> = q.split_whitespace().collect();
+    if words.is_empty() {
+        return vec![];
+    }
+    let mut hits: Vec<(bool, usize, &String)> = files
+        .iter()
+        .filter_map(|f| {
+            let l = f.to_lowercase();
+            if !words.iter().all(|w| l.contains(w)) {
+                return None;
+            }
+            let name = l.rsplit(['/', '\\']).next().unwrap_or(&l);
+            Some((!name.contains(words[0]), f.len(), f))
+        })
+        .collect();
+    hits.sort();
+    hits.into_iter()
+        .take(200)
+        .map(|(_, _, f)| {
+            let p = dir.join(f).to_string_lossy().into_owned();
+            if cfg!(windows) { p.replace('/', "\\") } else { p }
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub async fn fs_find(dir: String, query: String) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = PathBuf::from(dir);
+        find(&dir, &listed(&dir), &query)
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_lines() {
+        let out = b" M src/a.ts\0?? new.txt\0R  b2.rs\0b.rs\0D  gone.md\0MM both.rs\0A  added.rs\0UU fight.rs\0";
+        assert_eq!(
+            parse_status(out),
+            vec![
+                ('M', "src/a.ts".into()),
+                ('U', "new.txt".into()),
+                ('R', "b2.rs".into()),
+                ('D', "gone.md".into()),
+                ('M', "both.rs".into()),
+                ('A', "added.rs".into()),
+                ('C', "fight.rs".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn finds_by_words() {
+        let files: Vec<String> = ["src/lib/api.ts", "src/routes/+page.svelte", "README.md", "src/lib/api_old/readme.txt"].map(String::from).to_vec();
+        let hits = find(Path::new("r"), &files, "api");
+        assert_eq!(hits.len(), 2);
+        assert!(hits[0].ends_with("api.ts"));
+        assert_eq!(find(Path::new("r"), &files, "lib read").len(), 1);
+        assert!(find(Path::new("r"), &files, "  ").is_empty());
+    }
+
+    #[test]
+    fn worktrees() {
+        let out = "worktree C:/r\nHEAD 1\nbranch refs/heads/main\n\nworktree C:/r-x\nHEAD 2\ndetached\n";
+        let w = parse_worktrees(out, "C:\\r");
+        assert_eq!(w.len(), 2);
+        assert_eq!(w[0].branch.as_deref(), Some("main"));
+        assert!(w[0].current && !w[1].current && w[1].branch.is_none());
+    }
+
+    #[test]
+    fn this_repo() {
+        let here = env!("CARGO_MANIFEST_DIR").to_string();
+        let changes = tauri::async_runtime::block_on(git_status(here.clone()));
+        assert!(changes.is_some(), "src-tauri is inside the roost repo");
+        let head = tauri::async_runtime::block_on(git_head(format!("{here}\\Cargo.toml")));
+        assert!(head.unwrap().contains("[package]"));
+        let list = tauri::async_runtime::block_on(fs_list(here)).unwrap();
+        assert!(list[0].dir && list.iter().any(|e| e.name == "Cargo.toml"));
+    }
+}

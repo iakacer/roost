@@ -1,0 +1,89 @@
+// Appearance: the person's choices, saved in localStorage and applied as CSS variables on the
+// page (see app.css), as the webview's zoom, and as the terminal's font and colours. Each option
+// is one entry here; components read the variables, so none of them needs to know about this.
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { invoke } from "@tauri-apps/api/core";
+
+/** Colour sets (names in English: the page translates them), all dark (Claude's terminal colours are made for a dark background). */
+export const THEMES = {
+  graphite: { name: "Graphite", bg: "#111113", panel: "#18181b", raised: "#222226", line: "#27272c", line2: "#34343a", fg: "#e7e7ea", fg2: "#a3a3ad", fg3: "#6b6b75" },
+  ink: { name: "Ink", bg: "#0d1016", panel: "#141922", raised: "#1d2330", line: "#232a37", line2: "#303a4a", fg: "#e4e8f0", fg2: "#9ea7b8", fg3: "#667085" },
+  moss: { name: "Moss", bg: "#0f120f", panel: "#151a15", raised: "#1e241e", line: "#252c25", line2: "#313a31", fg: "#e3eae2", fg2: "#a1ab9f", fg3: "#6a7468" },
+  ember: { name: "Ember", bg: "#131110", panel: "#1a1715", raised: "#24201d", line: "#2c2724", line2: "#39332e", fg: "#ece6e0", fg2: "#aca39b", fg3: "#756c65" },
+  black: { name: "Black", bg: "#000000", panel: "#0a0a0b", raised: "#17171a", line: "#1d1d20", line2: "#2a2a2e", fg: "#ececee", fg2: "#a0a0a8", fg3: "#66666e" },
+} as const;
+export type Theme = keyof typeof THEMES;
+
+export const ACCENTS = ["#8b95ff", "#5aa6ff", "#3fc1c9", "#4cc47a", "#e0a03c", "#f07b5a", "#e070b8"] as const;
+export const ZOOMS = [0.9, 1, 1.1, 1.25] as const;
+export const RADII = { 0: ["Square", 3, 2], 1: ["Small", 6, 4], 2: ["Medium", 10, 6], 3: ["Large", 14, 9] } as const;
+export const DENSITY = { 0: ["Compact", 3], 1: ["Standard", 5], 2: ["Roomy", 7] } as const;
+export const TERM_FONTS = ["MonaspaceArgon NF", "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "Fira Code", "Consolas"];
+
+const DEFAULTS = {
+  /** The interface language (i18n.svelte.ts). */
+  lang: "en" as string,
+  theme: "graphite" as Theme,
+  accent: ACCENTS[0] as string,
+  zoom: 1,
+  radius: 2 as keyof typeof RADII,
+  density: 1 as keyof typeof DENSITY,
+  sidebar: 280,
+  sideHidden: false,
+  termFont: "MonaspaceArgon NF",
+  termSize: 14,
+  /** Sidebar extras that can be turned off. */
+  badges: true,
+  times: true,
+  subs: true,
+  statusBar: true,
+};
+type Prefs = typeof DEFAULTS;
+
+class Store {
+  p = $state<Prefs>({ ...DEFAULTS, ...JSON.parse(localStorage.getItem("prefs") ?? "{}") });
+
+  set<K extends keyof Prefs>(k: K, v: Prefs[K]) {
+    this.p[k] = v;
+    localStorage.setItem("prefs", JSON.stringify(this.p));
+  }
+  reset() {
+    this.p = { ...DEFAULTS };
+    localStorage.removeItem("prefs");
+  }
+
+  get colors() {
+    return THEMES[this.p.theme] ?? THEMES.graphite;
+  }
+  /** The terminal's font, with fallbacks for missing glyphs. */
+  get termFamily() {
+    return `'${this.p.termFont}', 'Cascadia Mono', Consolas, monospace`;
+  }
+}
+export const prefs = new Store();
+
+/** Keep the page in step with the choices. Call once, at start. */
+export function applyPrefs() {
+  $effect.root(() => {
+    $effect(() => {
+      const p = prefs.p;
+      const c = prefs.colors;
+      const vars: Record<string, string> = {
+        "--bg": c.bg, "--panel": c.panel, "--raised": c.raised, "--line": c.line, "--line-2": c.line2,
+        "--fg": c.fg, "--fg-2": c.fg2, "--fg-3": c.fg3, "--accent": p.accent,
+        "--radius": `${RADII[p.radius][1]}px`, "--r-sm": `${RADII[p.radius][2]}px`,
+        "--row-y": `${DENSITY[p.density][1]}px`, "--side-w": `${p.sidebar}px`,
+      };
+      const s = document.documentElement.style;
+      for (const [k, v] of Object.entries(vars)) s.setProperty(k, v);
+    });
+    $effect(() => {
+      getCurrentWebview().setZoom(prefs.p.zoom).catch(() => {});
+    });
+    // The language also goes to a file, for the screen Rex tabs show while Claude sleeps (hold.rs).
+    $effect(() => {
+      document.documentElement.lang = prefs.p.lang;
+      invoke("set_lang", { lang: prefs.p.lang }).catch(() => {});
+    });
+  });
+}

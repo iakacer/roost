@@ -1,0 +1,308 @@
+<script lang="ts">
+  import { tick } from "svelte";
+  import { marked } from "marked";
+  import DOMPurify from "dompurify";
+  import { openUrl } from "@tauri-apps/plugin-opener";
+  import type { Chat, Block } from "./chat.svelte";
+  import { filesFor, showPanel } from "./files.svelte";
+  import { highlightBlocks } from "./highlight";
+  import { store, type Away } from "./store.svelte";
+  import { t } from "./i18n.svelte";
+
+  /** away: Claude runs this conversation outside Roost; then this view only follows along. */
+  let { chat, isOpen, away = null }: { chat: Chat; isOpen: () => boolean; away?: Away | null } = $props();
+  let text = $state("");
+  let list: HTMLDivElement;
+  let box = $state<HTMLTextAreaElement>();
+  let stick = true; // keep following new output while the person is at the bottom
+
+  /** Colour the code blocks of a finished reply (not the one still streaming in). */
+  function hl(node: HTMLElement, _text: string) {
+    highlightBlocks(node);
+    return { update: () => highlightBlocks(node) };
+  }
+  const md = (s: string) => DOMPurify.sanitize(marked.parse(s, { async: false, breaks: true }) as string);
+
+  const base = (p: string) => String(p ?? "").split(/[\\/]/).pop();
+  function summary(b: Extract<Block, { kind: "tool" }>) {
+    const i = b.input ?? {};
+    switch (b.name) {
+      case "Bash": case "PowerShell": return i.command;
+      case "Read": case "Write": case "Edit": case "MultiEdit": case "NotebookEdit": return base(i.file_path ?? i.notebook_path);
+      case "Grep": return `${i.pattern}${i.path ? "  in " + base(i.path) : ""}`;
+      case "Glob": return i.pattern;
+      case "WebFetch": return i.url;
+      case "WebSearch": return i.query;
+      case "Task": case "Agent": return i.description;
+      case "TodoWrite": return t("{n} items", { n: (i.todos ?? []).length });
+      default: return JSON.stringify(i).slice(0, 120);
+    }
+  }
+  /** The file a tool read or changed, if any. */
+  const fileOf = (b: Extract<Block, { kind: "tool" }>): string | undefined =>
+    ["Read", "Write", "Edit", "MultiEdit", "NotebookEdit"].includes(b.name) ? b.input?.file_path ?? b.input?.notebook_path : undefined;
+  function openFile(e: MouseEvent, b: Extract<Block, { kind: "tool" }>) {
+    e.preventDefault(); // don't fold the tool open
+    showPanel(true);
+    filesFor(chat.cwd).open(fileOf(b)!, b.name !== "Read");
+  }
+  /** What "Allow for this conversation" would remember, from Claude's permission suggestions. */
+  const remembers = (sug: any[] = []) =>
+    sug
+      .flatMap((x) =>
+        x.type === "addRules" || x.type === "replaceRules"
+          ? (x.rules ?? []).map((r: any) => (r.ruleContent ? `${r.toolName}(${r.ruleContent})` : r.toolName))
+          : x.type === "setMode" ? [t("mode {mode}", { mode: x.mode })]
+          : x.type === "addDirectories" ? (x.directories ?? []).map((d: string) => t("folder {path}", { path: d }))
+          : [],
+      )
+      .join(t(", "));
+  const clip = (s = "", n = 4000) => (s.length > n ? s.slice(0, n) + "\n… " + t("({n} more characters)", { n: s.length - n }) : s);
+
+  async function earlier() {
+    const before = list.scrollHeight;
+    stick = false;
+    await chat.loadEarlier();
+    await tick();
+    list.scrollTop += list.scrollHeight - before; // stay on the message that was on top
+  }
+
+  // The question the part on screen answers: the last message of the person's that has
+  // scrolled out above the top. Shown in one line over the list; a click goes back to it.
+  let pinned = $state<HTMLElement | null>(null);
+  let pinQueued = false;
+  function updatePin() {
+    if (pinQueued) return;
+    pinQueued = true;
+    requestAnimationFrame(() => {
+      pinQueued = false;
+      if (!list) return;
+      const top = list.scrollTop;
+      let last: HTMLElement | null = null;
+      for (const u of list.querySelectorAll<HTMLElement>(":scope > .user")) {
+        if (u.offsetTop + u.offsetHeight > top + 4) break;
+        last = u;
+      }
+      pinned = last;
+    });
+  }
+
+  function onScroll() {
+    stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+    updatePin();
+  }
+  $effect(() => {
+    // follow new messages, streamed text and permission cards
+    void chat.messages.length, chat.draft, chat.ask, chat.loaded;
+    if (stick) tick().then(() => list && (list.scrollTop = list.scrollHeight));
+    tick().then(updatePin);
+  });
+
+  function send() {
+    if (!text.trim() || chat.busy || away) return;
+    // A new conversation shows up in the list with its title once Claude has saved it.
+    if (chat.isNew) for (const ms of [2500, 8000]) setTimeout(() => store.refresh(), ms);
+    chat.send(text, isOpen);
+    text = "";
+    stick = true;
+    tick().then(autosize);
+  }
+  function onKey(e: KeyboardEvent) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      send();
+    }
+  }
+  function autosize() {
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = Math.min(box.scrollHeight, 240) + "px";
+    box.style.overflowY = box.scrollHeight > 240 ? "auto" : "hidden";
+  }
+  // Links open in the browser, not inside the app window.
+  function onClick(e: MouseEvent) {
+    const a = (e.target as HTMLElement).closest("a");
+    if (a?.href) {
+      e.preventDefault();
+      openUrl(a.href);
+    }
+  }
+  $effect(() => {
+    if (isOpen() && box) box.focus();
+  });
+</script>
+
+<div class="chat">
+  {#if pinned}
+    <button class="pinbar" title={pinned.textContent} onclick={() => pinned && list.scrollTo({ top: pinned.offsetTop - 36 })}>
+      {pinned.textContent}
+    </button>
+  {/if}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="list" bind:this={list} onscroll={onScroll} onclick={onClick}>
+    {#if !chat.loaded}
+      <div class="hint">{t("Reading the conversation…")}</div>
+    {:else if !chat.messages.length}
+      <div class="hint">{chat.isNew ? t("New conversation: type the first message below") : t("This conversation has no messages yet")}</div>
+    {/if}
+    {#if chat.loaded && chat.earlier > 0}
+      <button class="earlier" disabled={chat.loadingEarlier} onclick={earlier}>
+        {chat.loadingEarlier ? t("Loading…") : t("Load earlier messages")}
+      </button>
+    {/if}
+    {#each chat.messages as m (m)}
+      {#if m.role === "user"}
+        <div class="user">{m.blocks.map((b) => ("text" in b ? b.text : "")).join("\n")}</div>
+      {:else if m.role === "note"}
+        <div class="note">— {(m.blocks[0] as any).text} —</div>
+      {:else}
+        <div class="assistant">
+          {#each m.blocks as b}
+            {#if b.kind === "text"}
+              <div class="md" use:hl={b.text}>{@html md(b.text)}</div>
+            {:else if b.kind === "thinking"}
+              <details class="thinking"><summary>{t("Thinking")}</summary><div class="pre">{b.text}</div></details>
+            {:else}
+              <details class="tool" class:err={b.isError}>
+                <summary>
+                  <span class="tname">{b.name}</span>
+                  {#if fileOf(b)}
+                    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                    <span class="tsum file" title={t("Open {path} in the file panel", { path: fileOf(b) ?? "" })} onclick={(e) => openFile(e, b)}>{summary(b)}</span>
+                  {:else}
+                    <span class="tsum">{summary(b)}</span>
+                  {/if}
+                  {#if b.result === undefined}<span class="spin">…</span>{/if}
+                </summary>
+                {#if b.name === "Edit" && b.input?.old_string !== undefined}
+                  <div class="diff"><div class="del">{b.input.old_string}</div><div class="add">{b.input.new_string}</div></div>
+                {:else if b.name === "Write"}
+                  <div class="pre">{clip(b.input?.content, 3000)}</div>
+                {:else}
+                  <div class="pre">{JSON.stringify(b.input, null, 2)}</div>
+                {/if}
+                {#if b.result !== undefined}<div class="pre result">{clip(b.result)}</div>{/if}
+              </details>
+            {/if}
+          {/each}
+        </div>
+      {/if}
+    {/each}
+    {#if chat.draft}
+      <div class="assistant"><div class="md">{@html md(chat.draft)}</div></div>
+    {:else if chat.busy && !chat.ask}
+      <div class="working">{t("Claude is working…")}</div>
+    {/if}
+    {#if chat.error}<div class="error">{chat.error}</div>{/if}
+  </div>
+
+  {#if chat.ask}
+    {@const a = chat.ask}
+    <div class="ask">
+      <div class="ask-title">{t("Claude wants to use")} <b>{a.tool}</b>{a.description ? `: ${a.description}` : ""}</div>
+      <div class="pre ask-input">{clip(a.input?.command ?? a.input?.file_path ?? JSON.stringify(a.input, null, 2), 1500)}</div>
+      <div class="ask-btns">
+        <button class="btn primary" onclick={() => chat.answer(true)}>{t("Allow")}</button>
+        {#if a.suggestions?.length}<button class="btn" onclick={() => chat.answer(true, true)}>{t("Allow for this conversation")}</button>{/if}
+        <button class="btn danger" onclick={() => chat.answer(false)}>{t("Deny")}</button>
+      </div>
+      {#if a.suggestions?.length && remembers(a.suggestions)}<div class="ask-rule">{t("\"Allow for this conversation\" remembers: {rules}", { rules: remembers(a.suggestions) })}</div>{/if}
+    </div>
+  {/if}
+
+  {#if away}
+    <div class="awaybar">
+      {#if away.where === "rex"}
+        {t("This conversation is running in Rex; it shows here read-only.")}
+        <button class="btn on" onclick={() => store.setView(chat.key, "terminal")}>{t("Open its terminal")}</button>
+      {:else if away.where === "sub"}
+        {t("What a subagent did (read-only). It is a helper the conversation sent out, so you can't chat with it on its own.")}
+      {:else}
+        {t("This conversation is running elsewhere (VS Code or another terminal); it shows here read-only.")}
+      {/if}
+    </div>
+  {/if}
+  {#if away?.where !== "sub"}
+  <div class="composer">
+    <textarea bind:this={box} bind:value={text} rows="1" disabled={Boolean(away)}
+      placeholder={away ? t("Reply where it is running") : t("Message Claude (Enter to send, Shift+Enter for a new line)")}
+      onkeydown={onKey} oninput={autosize}></textarea>
+    {#if chat.busy}
+      <button class="btn danger" onclick={() => chat.interrupt()}>{t("Stop")}</button>
+    {:else}
+      <button class="btn primary" disabled={!text.trim() || Boolean(away)} onclick={send}>{t("Send")}</button>
+    {/if}
+  </div>
+  {/if}
+</div>
+
+<style>
+  .chat { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .list { flex: 1; overflow-y: auto; padding: 16px 24px; user-select: text; position: relative; }
+  .pinbar { padding-left: 24px; }
+  .earlier { display: block; margin: 0 auto 8px; background: var(--raised); color: var(--accent); border: 0;
+    border-radius: 12px; padding: 3px 14px; font-size: 12px; }
+  .hint { color: var(--fg-3); text-align: center; margin-top: 40px; }
+  .user { margin: 16px 0 16px auto; max-width: 75%; width: fit-content; background: var(--accent-bg); color: var(--fg);
+    padding: 8px 12px; border-radius: 12px 12px 4px 12px; white-space: pre-wrap; word-break: break-word; }
+  .note { color: var(--fg-3); text-align: center; margin: 12px 0; font-size: 12px; }
+  .assistant { margin: 8px 0; line-height: 1.6; color: var(--fg); }
+  .md :global(p) { margin: 6px 0; }
+  .md :global(pre) { background: var(--bg); border: 1px solid var(--line); padding: 10px 12px; border-radius: var(--r-sm); overflow-x: auto; }
+  .md :global(code) { font-family: var(--mono); font-size: 12.5px; }
+  .md :global(:not(pre) > code) { background: var(--raised); padding: 1px 5px; border-radius: 4px; }
+  .md :global(a) { color: var(--accent); }
+  .md :global(.tok-keyword) { color: #c792ea; }
+  .md :global(.tok-string), .md :global(.tok-string2) { color: #c3e88d; }
+  .md :global(.tok-number), .md :global(.tok-bool), .md :global(.tok-atom) { color: #f78c6c; }
+  .md :global(.tok-comment) { color: #6b6b75; font-style: italic; }
+  .md :global(.tok-typeName), .md :global(.tok-className), .md :global(.tok-namespace) { color: #ffcb6b; }
+  .md :global(.tok-variableName.tok-definition), .md :global(.tok-macroName) { color: #82aaff; }
+  .md :global(.tok-variableName), .md :global(.tok-variableName2), .md :global(.tok-propertyName) { color: #e2e2e6; }
+  .md :global(.tok-operator), .md :global(.tok-punctuation) { color: #89ddff; }
+  .md :global(.tok-meta), .md :global(.tok-labelName) { color: #c792ea; }
+  .md :global(.tok-heading), .md :global(.tok-strong) { color: #82aaff; font-weight: 600; }
+  .md :global(.tok-inserted) { color: #c3e88d; }
+  .md :global(.tok-deleted), .md :global(.tok-invalid) { color: #f07178; }
+  .md :global(.tok-link), .md :global(.tok-url) { color: var(--accent); }
+  .md :global(table) { border-collapse: collapse; margin: 8px 0; }
+  .md :global(th), .md :global(td) { border: 1px solid var(--line-2); padding: 4px 8px; }
+  .md :global(blockquote) { border-left: 3px solid var(--line-2); margin: 6px 0; padding-left: 10px; color: var(--fg-2); }
+  details { margin: 4px 0; }
+  summary { cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  .tool summary { display: flex; gap: 8px; align-items: center; padding: 4px 10px; background: var(--raised); border-radius: var(--r-sm);
+    font-family: var(--mono); font-size: 12px; width: fit-content; max-width: 100%; box-sizing: border-box; }
+  .tool summary:hover { background: var(--sel); }
+  .tname { color: var(--accent); flex: none; }
+  .tsum { color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tsum.file { color: var(--fg); text-decoration: underline dotted var(--fg-3); text-underline-offset: 3px; }
+  .tsum.file:hover { text-decoration-color: var(--fg-2); }
+  .tool.err .tname { color: var(--error); }
+  .spin { color: var(--working); animation: pulse 1s infinite; }
+  .thinking summary { color: var(--fg-3); font-size: 12px; }
+  .pre { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12px;
+    background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; margin-top: 4px; max-height: 360px; overflow: auto; color: var(--fg-2); }
+  .tool.err .result { color: var(--error); }
+  .diff { font-family: var(--mono); font-size: 12px; margin-top: 4px; white-space: pre-wrap; }
+  .del { background: var(--error-bg); color: #f5a3a3; padding: 6px 10px; border-radius: var(--r-sm) var(--r-sm) 0 0; }
+  .add { background: var(--add-bg); color: #9fe3b5; padding: 6px 10px; border-radius: 0 0 var(--r-sm) var(--r-sm); }
+  .working { color: var(--working); margin: 8px 0; animation: pulse 1.2s infinite; }
+  .error { color: var(--error); background: var(--error-bg); padding: 8px 10px; border-radius: var(--r-sm); margin: 8px 0; white-space: pre-wrap; }
+  .ask { margin: 0 16px 8px; border: 1px solid #f2a33a66; border-radius: var(--radius); padding: 12px; background: #f2a33a12; }
+  .ask-title { color: #ffd08a; margin-bottom: 4px; }
+  .ask-input { max-height: 160px; }
+  .ask-btns { display: flex; gap: 8px; margin-top: 10px; }
+  .ask-rule { margin-top: 6px; color: var(--fg-3); font-size: 12px; font-family: var(--mono); word-break: break-all; }
+  .awaybar { margin: 0 16px 8px; padding: 7px 12px; border-radius: var(--r-sm);
+    background: var(--accent-bg); color: var(--fg-2); font-size: 12.5px; }
+  .awaybar :global(b) { color: var(--fg); }
+  .awaybar .btn { margin-left: 8px; padding: 2px 10px; }
+  .composer { display: flex; gap: 8px; align-items: flex-end; margin: 0 16px 16px; padding: 8px 8px 8px 12px;
+    background: var(--raised); border: 1px solid var(--line-2); border-radius: 12px; }
+  .composer:focus-within { border-color: var(--accent); }
+  textarea { flex: 1; resize: none; background: none; border: 0; padding: 5px 0; font-size: 13.5px; outline: none; max-height: 240px; overflow-y: hidden; line-height: 1.5; }
+  textarea::placeholder { color: var(--fg-3); }
+  textarea:disabled { opacity: 0.5; }
+  .composer .btn { padding: 6px 14px; }
+</style>

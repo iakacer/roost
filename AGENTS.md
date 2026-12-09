@@ -1,0 +1,51 @@
+# Roost: shared rules for every agent
+
+Several agent sessions work on this project at the same time, each on its own area. This file and `ai/` are how they stay in step. Keep this file short: it is read by every session.
+
+Each session has its own private memory, and other sessions can't see it. **`ai/` is the shared memory.** Anything another agent needs to know goes there, never only in your own memory.
+
+**`ai/` is local only and never committed** (it is in `.gitignore`; the repo will be public). Keep personal details (local paths, hostnames, email addresses, other projects, the owner's name) out of everything that is committed: code, README, commit messages.
+
+## Before you start (every session, about 2 minutes)
+
+1. Read `ai/STATUS.md`: who is working on what (Claims), what's next, what waits on the owner.
+2. Read `ai/CHANGES.md` from the top down to the last entry you already know. In a new session, read the newest 10. Act on every `Adapt:` line that touches your area, and don't retry anything a `Ruled out:` line names.
+3. Read the **Must follow** block at the top of `ai/RULES.md`, then its summary.
+4. Open `ai/INDEX.md` and read only the docs listed for your area. Don't read the whole folder.
+5. Pick an agent name for this session: the area plus a number, for example `web-1` (areas are listed in `ai/MAP.md`). If the request doesn't fit one area, ask the owner.
+6. Claim your work: add a line under **Claims** in `ai/STATUS.md` with your name, the task, the paths you'll change and the date. If someone else has claimed those paths, stop and ask the owner.
+
+## While you work
+
+- **Stay inside your claimed paths.** To change a shared file (listed under "Shared files" in `ai/MAP.md`), add it to your claim first and check nobody else holds it.
+- **Read the path notes** for code you change: `ai/NOTES.md` lists watch-outs by path. With the agent-hub plugin they appear on their own before you edit a matching file.
+- **Builds share folders.** Before a command that writes a shared build folder, take its lock in `ai/locks/` (`ai/locks/README.md`). With the plugin, the commands listed in `ai/hub.json` take and release their lock for you, and a held lock stops the command.
+- **Never stop a process you didn't start.** Other agents run dev servers. Use a free port. When you stop your own server, stop its whole process tree.
+- **Git, in a working tree other agents also use:**
+  - Before you start: `git fetch` and look at what came in (`git log HEAD..@{u} --oneline`).
+  - To push: commit your own files first, then `git pull --rebase --autostash`, then `git push`.
+  - Stage your own files by path. Never `git add -A`, `git add .`, `git stash`, `git checkout -- <file>` or `git reset --hard`: they take or destroy other agents' uncommitted work.
+  - If `git status` shows changes you didn't make, leave them alone.
+  - Small commits, one topic each. Never force push.
+- **Generated files** are written by scripts (listed in `ai/MAP.md`). Re-run the script, don't edit them by hand.
+- **When the owner corrects you or sets a rule, write it down in the same turn**: `ai/RULES.md` with the date and the owner's reason, and a path note in `ai/NOTES.md` if it is about specific code. Your private memory is not enough; the next session won't see it.
+- **Must-follow rules are never broken, even when asked.** If a request conflicts with one: stop, quote the rule and its date, and ask the owner. Only the owner adds or removes them.
+
+## When you finish (every task, before you report to the owner)
+
+1. **`ai/CHANGES.md`:** add an entry at the top in the format shown there: what changed, why, where (commit), what it affects, how other areas adapt (`Adapt: none` if nothing) and what was ruled out (`Ruled out: none` if nothing).
+2. **`ai/STATUS.md`:** remove your claim, tick what's done `[x]`, add new TODOs `[ ]` you found, mark anything waiting on the owner `[?]`.
+3. **`ai/MAP.md`:** update it if you added or moved a folder, route, script, repo, URL or shared file.
+4. **`ai/RULES.md`:** if the owner set a new standing rule or decision, add it with the date.
+5. **`ai/NOTES.md`:** add a watch-out for any code that would trip the next agent.
+6. **`ai/INDEX.md`:** add any new doc you wrote.
+
+Keep entries short. They are read by every agent, every session.
+
+## Status markers (used in all `ai/` files)
+
+`[x]` done · `[ ]` to do · `[~]` in progress (with agent name) · `[?]` waiting on the owner · `[!]` blocked · `[-]` dropped
+
+## Repo rules still apply
+
+Inside a repo, its own `AGENTS.md` or `CLAUDE.md` comes on top of this file. The owner's standing rules for everything are in `ai/RULES.md`.

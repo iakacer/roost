@@ -1,0 +1,131 @@
+import { invoke, Channel } from "@tauri-apps/api/core";
+import { t, lang } from "./i18n.svelte";
+
+export type Session = { id: string; title: string; modified: number };
+export type Workspace = { name: string; path: string; saved: boolean; sessions: Session[] };
+
+export const listWorkspaces = () => invoke<Workspace[]>("list_workspaces");
+export type SubAgent = { id: string; description: string; finished: boolean; modified: number };
+export const listSubagents = (ids: string[]) => invoke<Record<string, SubAgent[]>>("list_subagents", { ids });
+export const newSessionId = () => invoke<string>("new_session_id");
+
+export function termStart(key: string, cwd: string, argv: string[], cols: number, rows: number,
+  onData: (bytes: Uint8Array) => void) {
+  const ch = new Channel<ArrayBuffer | number[]>();
+  ch.onmessage = (d) => onData(d instanceof ArrayBuffer ? new Uint8Array(d) : Uint8Array.from(d));
+  return invoke<void>("term_start", { key, cwd, argv, cols, rows, onData: ch });
+}
+// One write at a time, so fast typing reaches the program in order.
+let writes: Promise<unknown> = Promise.resolve();
+export const termWrite = (key: string, data: string) =>
+  (writes = writes.then(() => invoke<void>("term_write", { key, data })).catch(() => {}));
+export const termResize = (key: string, cols: number, rows: number) => invoke<void>("term_resize", { key, cols, rows });
+export const termKill = (key: string) => invoke<void>("term_kill", { key });
+
+/** start: byte offset of the oldest line returned (pass it as `before` for earlier ones); 0 at the beginning. */
+export const chatHistory = (id: string, before?: number) =>
+  invoke<{ lines: string[]; start: number }>("chat_history", { id, before: before ?? null });
+export function chatStart(key: string, cwd: string, resume: boolean, onEvent: (e: any) => void) {
+  const ch = new Channel<any>();
+  ch.onmessage = onEvent;
+  return invoke<void>("chat_start", { key, cwd, resume, onEvent: ch });
+}
+export const chatSend = (key: string, obj: unknown) => invoke<void>("chat_send", { key, line: JSON.stringify(obj) });
+export const chatStop = (key: string) => invoke<void>("chat_stop", { key });
+/** When the conversation's file last changed (ms); 0 when there is none yet. */
+export const chatStamp = (id: string) => invoke<number>("chat_stamp", { id });
+
+/** A Claude process running on this machine (in Roost, Rex, VS Code, a terminal...). */
+export type Running = { id: string; pid: number; status: string; cwd: string };
+export const claudeRunning = () => invoke<Running[]>("claude_running");
+
+/** held: Roost's holder runs it, so its tab stays while Claude sleeps (asleep). label: the tab's name. */
+export type RexConv = {
+  id: string; session_id: string; window_id: string; block_id: string; state: string | null; kind: string | null;
+  held: boolean; asleep: boolean; label: string;
+};
+export type RexState = {
+  found: boolean; // rex is installed
+  path: string; // where (empty when not found)
+  running: boolean; // its server is up
+  apps: number; // Rex apps connected that can show a session
+  convs: RexConv[]; // conversations running in Rex
+  sessions: { session_id: string; label: string }[];
+  error: string | null;
+};
+export const rexState = () => invoke<RexState>("rex_state");
+/** Show the conversation in Rex, starting it there if it isn't running. shown: Rex apps that show it. */
+export type RexOpened = { shown: number; started: boolean; session_id: string; window_id: string; block_id: string };
+/** Run a conversation in Rex (its terminal if it runs there already); apps: also show it in every Rex app. */
+export const rexOpen = (id: string, cwd: string, title: string, workspace: string, fresh: boolean, apps: boolean) =>
+  invoke<RexOpened>("rex_open", { id, cwd, title, workspace, fresh, apps });
+/** Show a Rex terminal in Roost: its screen, then what it prints. Roost takes its size. */
+export function rexAttach(key: string, server: string | null, sessionId: string, blockId: string, cols: number, rows: number,
+  onData: (bytes: Uint8Array) => void) {
+  const ch = new Channel<ArrayBuffer | number[]>();
+  ch.onmessage = (d) => onData(d instanceof ArrayBuffer ? new Uint8Array(d) : Uint8Array.from(d));
+  return invoke<void>("rex_attach", { key, server, sessionId, blockId, cols, rows, onData: ch });
+}
+/** Type into a Rex terminal Roost doesn't show. server: null for this machine. */
+export const rexClose = (server: string | null, sessionId: string, blockId: string) =>
+  invoke<void>("rex_close", { server, sessionId, blockId });
+export const rexShell = (cwd: string, title: string, workspace: string, argv: string[], apps: boolean) =>
+  invoke<RexOpened>("rex_shell", { cwd, title, workspace, argv, apps });
+export const listShells = () => invoke<[string, string[]][]>("list_shells");
+export const deleteConversation = (id: string) => invoke<void>("delete_conversation", { id });
+export type Worktree = { path: string; branch: string | null; current: boolean };
+export type GitInfo = {
+  root: string; branch: string | null; upstream: string | null; ahead: number; behind: number;
+  worktrees: Worktree[]; log: { hash: string; subject: string; when: string }[];
+};
+/** Files under `dir` matching the words of `query` (absolute paths, best first). */
+export const fsFind = (dir: string, query: string) => invoke<string[]>("fs_find", { dir, query });
+export const gitInfo = (cwd: string) => invoke<GitInfo | null>("git_info", { cwd });
+export const gitWorktreeAdd = (cwd: string, branch: string) => invoke<string>("git_worktree_add", { cwd, branch });
+export const rexKeys = (server: string | null, sessionId: string, blockId: string, data: string) =>
+  invoke<void>("rex_keys", { server, sessionId, blockId, data });
+/** Name a Rex tab. */
+export const rexLabel = (server: string | null, sessionId: string, windowId: string, label: string) =>
+  invoke<void>("rex_label", { server, sessionId, windowId, label });
+/** Other Rex hosts (`rex hosts`), such as the Mac's server. */
+export type RexHost = { label: string; endpoint: string };
+export const rexHosts = () => invoke<RexHost[]>("rex_hosts");
+export type RemoteTerm = { block_id: string; window_id: string; title: string; label: string; cwd: string; program: string; state: string | null; kind: string | null };
+export type Remote = { online: boolean; sessions: { session_id: string; label: string; terms: RemoteTerm[] }[]; error: string | null };
+export const rexRemote = (endpoint: string) => invoke<Remote>("rex_remote", { endpoint });
+export const rexDetach = (key: string) => invoke<void>("rex_detach", { key });
+let rexWrites: Promise<unknown> = Promise.resolve();
+export const rexWrite = (key: string, data: string) =>
+  (rexWrites = rexWrites.then(() => invoke<void>("rex_write", { key, data })).catch(() => {}));
+export const rexResize = (key: string, cols: number, rows: number) => invoke<void>("rex_resize", { key, cols, rows }).catch(() => {});
+export const rexActionInstalled = () => invoke<boolean>("rex_action_installed");
+export const rexInstallAction = () => invoke<void>("rex_install_action");
+/** Use the rex at this path (file or folder) from now on; answers its version. "" forgets it. */
+export const rexUse = (path: string) => invoke<string>("rex_use", { path });
+export const rexStart = () => invoke<void>("rex_start");
+
+export type Entry = { name: string; path: string; dir: boolean };
+/** status: M modified, A added, D deleted, R renamed, U untracked, C conflict. */
+export type Change = { path: string; status: string };
+export const fsList = (dir: string) => invoke<Entry[]>("fs_list", { dir });
+export const fsRead = (path: string) => invoke<{ text: string; mtime: number }>("fs_read", { path });
+export const fsStat = (paths: string[]) => invoke<(number | null)[]>("fs_stat", { paths });
+/** Rejects with "changed" when the file changed on disk since `expected`. */
+export const fsWrite = (path: string, text: string, expected: number | null) =>
+  invoke<number>("fs_write", { path, text, expected });
+/** null: the folder is not in a git repo. */
+export const gitStatus = (cwd: string) => invoke<Change[] | null>("git_status", { cwd });
+/** null: the file is not in the last commit. */
+export const gitHead = (path: string) => invoke<string | null>("git_head", { path });
+
+/** Same folder, whatever the case or slash style. */
+export const folderKey = (p: string) => p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+
+export function ago(ms: number) {
+  const s = (Date.now() - ms) / 1000;
+  if (s < 60) return t("now");
+  if (s < 3600) return t("{n}m", { n: Math.floor(s / 60) });
+  if (s < 86400) return t("{n}h", { n: Math.floor(s / 3600) });
+  if (s < 86400 * 30) return t("{n}d", { n: Math.floor(s / 86400) });
+  return new Date(ms).toLocaleDateString(lang());
+}

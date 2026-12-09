@@ -1,0 +1,912 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { open as pickFolder } from "@tauri-apps/plugin-dialog";
+  import { revealItemInDir } from "@tauri-apps/plugin-opener";
+  import { store, subRunning, STATUS_WORDS as label, type Status, type Layout } from "$lib/store.svelte";
+  import Pane from "$lib/Pane.svelte";
+  import { ago, folderKey, listShells, type Workspace, type SubAgent } from "$lib/api";
+  import Menu, { menuAt, type MenuAt, type MenuItem } from "$lib/Menu.svelte";
+  import { drag } from "$lib/drag";
+  import Terminal from "$lib/Terminal.svelte";
+  import FilePanel from "$lib/FilePanel.svelte";
+  import Icon from "$lib/Icon.svelte";
+  import Settings from "$lib/Settings.svelte";
+  import { prefs, applyPrefs } from "$lib/prefs.svelte";
+  import { panel, showPanel } from "$lib/files.svelte";
+  import { t } from "$lib/i18n.svelte";
+
+  /** A workspace's badge colour, the same every time for the same name. */
+  const HUES = ["#3fae8f", "#d9677a", "#5b8def", "#e08a3c", "#9b7be0", "#4aa8c9"];
+  const hue = (name: string) => HUES[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
+
+  const SHOWN = 6;
+  let filter = $state("");
+  let showAll = $state<Record<string, boolean>>({});
+  let settings = $state(false);
+  /** Windows: Roost draws its own title bar (the window has no frame; see tauri.windows.conf.json). */
+  const ownFrame = navigator.userAgent.includes("Windows");
+  const win = getCurrentWindow();
+  const where = (key: string) => store.whereText(key);
+  let panelW = $state(Number(localStorage.getItem("panelW")) || 520);
+
+  const dragPanel = (e: PointerEvent) =>
+    drag(e, (m) => (panelW = Math.max(260, Math.min(innerWidth - m.clientX - 8, innerWidth - prefs.p.sidebar - 320))),
+      () => localStorage.setItem("panelW", String(panelW)));
+  /** The splitter between two panes: the share of the first follows the pointer. */
+  const dragRatio = (e: PointerEvent, n: Extract<Layout, { dir: string }>) => {
+    const box = (e.currentTarget as HTMLElement).parentElement!.getBoundingClientRect();
+    drag(e, (m) => {
+      const r = n.dir === "row" ? (m.clientX - box.left) / box.width : (m.clientY - box.top) / box.height;
+      n.ratio = Math.max(0.15, Math.min(0.85, r));
+    });
+  };
+  const dragSide = (e: PointerEvent) =>
+    drag(e, (m) => (prefs.p.sidebar = Math.max(200, Math.min(m.clientX, 520))), () => prefs.set("sidebar", prefs.p.sidebar));
+
+  let searching = $state(false);
+  let searchBox = $state<HTMLInputElement>();
+
+  /** The open menu (a + button's or a right-click's). */
+  let menu = $state<MenuAt | null>(null);
+  let shells = $state<[string, string[]][]>([]);
+  listShells().then((s) => (shells = s));
+
+  /** What a + in a workspace can start there. */
+  const addItems = (cwd: string): MenuItem[] => [
+    { label: "Claude Code", hint: t("New conversation"), icon: "agent", action: () => store.newConversation(cwd) },
+    ...shells.map(([name, argv]): MenuItem => ({ label: t(name), hint: t("Terminal"), icon: "rex", action: () => store.newShell(cwd, name, argv) })),
+  ];
+  const awakeIn = (keys: string[]) => keys.filter((k) => store.awake(k));
+  async function importFolder() {
+    const path = await pickFolder({ directory: true, title: t("Import a folder as a workspace") }).catch(() => null);
+    if (typeof path === "string") store.addFolder(path);
+  }
+  const headItems = (): MenuItem[] => {
+    const awake = awakeIn(store.workspaces.flatMap((w) => rows(w).map((r) => r.id)));
+    return [
+      { label: t("Import folder…"), hint: t("as a workspace"), icon: "folder", action: importFolder },
+      { label: t("Sleep all"), hint: awake.length ? t("{n} running", { n: awake.length }) : t("none running"), icon: "moon", action: () => store.sleepAll(awake) },
+    ];
+  };
+  const workspaceItems = (w: Workspace): MenuItem[] => {
+    const awake = awakeIn(rows(w).map((r) => r.id));
+    const imported = store.folders.some((f) => folderKey(f) === folderKey(w.path)) && !w.sessions.length;
+    return [
+      ...addItems(w.path),
+      "-",
+      { label: t("Sleep all conversations here"), hint: awake.length ? String(awake.length) : "", icon: "moon", action: () => store.sleepAll(awake) },
+      { label: t("Show in file manager"), icon: "folder", action: () => revealItemInDir(w.path) },
+      ...(imported ? [{ label: t("Remove from list"), action: () => store.removeFolder(w.path) } as MenuItem] : []),
+    ];
+  };
+  const conversationItems = (id: string, cwd: string, title: string): MenuItem[] => [
+    { label: t("Open"), action: () => store.show(id, cwd, title) },
+    ...(store.awake(id) ? [{ label: t("Sleep"), icon: "moon", action: () => store.sleepAll([id]) } as MenuItem] : []),
+    { label: store.keep[id] ? t("Stop keeping running") : t("Keep running"), icon: "pin", action: () => store.toggleKeep(id) },
+    { label: t("Copy conversation ID"), action: () => navigator.clipboard.writeText(id) },
+    "-",
+    { label: t("Delete conversation"), icon: "close", danger: true, confirm: t("Click again: move to the Recycle Bin"), action: () => store.deleteConversation(id) },
+  ];
+  const shellItems = (key: string): MenuItem[] => [
+    { label: t("Open"), action: () => store.showShell(key) },
+    { label: t("Close terminal"), icon: "close", danger: true, action: () => store.closeShell(key) },
+  ];
+  const shellsIn = (w: Workspace) => Object.values(store.shells).filter((s) => folderKey(s.cwd) === folderKey(w.path));
+
+  applyPrefs();
+  onMount(() => {
+    store.init();
+  });
+
+  type Row = { id: string; title: string; modified: number };
+
+  /** The workspace's saved conversations, plus new ones not written to disk yet. */
+  function rows(w: Workspace): Row[] {
+    const listed = new Set(w.sessions.map((s) => s.id));
+    const fresh = Object.entries(store.fresh)
+      .filter(([id, f]) => folderKey(f.cwd) === folderKey(w.path) && !listed.has(id))
+      .map(([id, f]) => ({ id, title: f.title, modified: Date.now() }));
+    return [...fresh, ...w.sessions];
+  }
+
+  const stateOf = (id: string): Status => store.statusOf(id);
+  /** A terminal on another Rex host: Claude's state if it reports one, else it just runs. */
+  const SHELLS = ["bash", "zsh", "fish", "sh", "pwsh", "pwsh.exe", "cmd.exe", "powershell.exe"];
+  const remoteState = (key: string, term: { state: string | null; program: string }): Status => {
+    if (store.runs[key]) return store.statusOf(key);
+    const s = term.state;
+    if (s === "working" || s === "blocked" || s === "done" || s === "error") return s;
+    // A shell, or Roost's holder, with no Claude in it: a tab waiting for Enter.
+    return !s && (SHELLS.includes(term.program) || term.program.startsWith("roost-hold")) ? "asleep" : "idle";
+  };
+
+
+  function counts(w: Workspace) {
+    let working = 0, blocked = 0;
+    for (const r of rows(w)) {
+      const s = stateOf(r.id);
+      if (s === "working" || s === "starting") working++;
+      if (s === "blocked" || s === "done") blocked++;
+    }
+    return { working, blocked };
+  }
+  let totals = $derived(
+    store.workspaces.map(counts).reduce((a, c) => ({ working: a.working + c.working, blocked: a.blocked + c.blocked }), { working: 0, blocked: 0 }),
+  );
+
+  /** The status bar's lists, shown while the pointer is on an item: what runs in Rex, what
+   *  works, what waits. A row jumps to its conversation. */
+  type PeekKind = "rex" | "working" | "blocked";
+  type Conv = { id: string; title: string; cwd: string; ws: string };
+  let peek = $state<{ kind: PeekKind; x: number; y: number } | null>(null);
+  let peekTimer: ReturnType<typeof setTimeout> | undefined;
+  function peekOpen(kind: PeekKind, e: Event) {
+    clearTimeout(peekTimer);
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    peek = { kind, x: r.left, y: innerHeight - r.top + 6 };
+  }
+  const peekClose = () => (clearTimeout(peekTimer), (peekTimer = setTimeout(() => (peek = null), 180)));
+  const peekStay = () => clearTimeout(peekTimer);
+  const PEEK_HEAD = { rex: "Conversations in Rex", working: "Working", blocked: "Waiting for you" };
+
+  function peekGroups(kind: PeekKind) {
+    const all: Conv[] = store.workspaces.flatMap((w) => rows(w).map((r) => ({ id: r.id, title: r.title, cwd: w.path, ws: w.name })));
+    let list: Conv[];
+    if (kind === "rex") {
+      const byId = new Map(all.map((c) => [c.id, c]));
+      list = (store.rex?.convs ?? []).map(
+        (c) => byId.get(c.id) ?? { id: c.id, title: c.label || c.id.slice(0, 8), cwd: "", ws: store.rex?.sessions.find((s) => s.session_id === c.session_id)?.label ?? "Rex" },
+      );
+    } else {
+      const want = kind === "working" ? ["working", "starting"] : ["blocked", "done"];
+      list = all.filter((c) => want.includes(stateOf(c.id)));
+    }
+    const groups = new Map<string, Conv[]>();
+    for (const c of list) groups.set(c.ws, [...(groups.get(c.ws) ?? []), c]);
+    return [...groups].map(([ws, items]) => ({ ws, items }));
+  }
+  function jump(c: Conv) {
+    peek = null;
+    if (c.cwd) store.show(c.id, c.cwd, c.title);
+  }
+
+  let visibleWorkspaces = $derived.by(() => {
+    const f = filter.trim().toLowerCase();
+    if (!f) return store.workspaces;
+    return store.workspaces.filter(
+      (w) => w.name.toLowerCase().includes(f) || w.sessions.some((s) => s.title.toLowerCase().includes(f)),
+    );
+  });
+
+  let openRun = $derived(store.open ? store.runs[store.open.key] : undefined);
+  let openView = $derived(store.open ? store.viewOf(store.open.key) : "chat");
+
+  /** A conversation's sub-agents worth listing: those at work, and, while the conversation
+   *  (or one of them) is open, the last few. */
+  function subsOf(id: string): SubAgent[] {
+    const all = store.subs[id] ?? [];
+    const opened = store.open?.key === id || store.open?.key.startsWith(id + "/");
+    if (!prefs.p.subs) return [];
+    return opened ? all.filter((s, i) => i < 5 || subRunning(s)) : all.filter(subRunning);
+  }
+
+  function onKey(e: KeyboardEvent) {
+    const t = e.target as HTMLElement;
+    const typing = t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" || t?.isContentEditable;
+    if (e.key === "Enter" && store.open && !store.open.shell && !store.open.sub && openView === "terminal" && !openRun && !typing) {
+      store.show(store.open.key, store.open.cwd, store.open.title);
+      e.preventDefault();
+    }
+  }
+</script>
+
+
+<svelte:window onkeydown={onKey} />
+
+{#snippet tree(n: Layout)}
+  {#if "pane" in n}
+    <Pane id={n.pane} />
+  {:else}
+    <div class="split dir-{n.dir}">
+      <div class="part" style:flex="{n.ratio} 1 0">{@render tree(n.a)}</div>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="splitter" class:y={n.dir === "col"} onpointerdown={(e) => dragRatio(e, n)} ondblclick={() => (n.ratio = 0.5)}
+        title={t("Drag to resize, double-click to split evenly")}></div>
+      <div class="part" style:flex="{1 - n.ratio} 1 0">{@render tree(n.b)}</div>
+    </div>
+  {/if}
+{/snippet}
+
+<!-- Every terminal stays here, running, and is moved into the pane that shows it. -->
+<div class="pool">
+  {#each Object.values(store.runs) as run (run.key)}
+    {@const pane = store.paneOf(run.key)}
+    {@const seen = pane && store.viewOf(run.key) === "terminal" && (!store.zoomed || store.zoomed === pane)}
+    <div><Terminal {run} target={seen ? store.stages[pane] : undefined} active={pane === store.focus} /></div>
+  {/each}
+</div>
+
+<div class="app">
+  {#if !prefs.p.sideHidden}
+  <aside class:mac={navigator.userAgent.includes("Mac")}>
+    <div class="brand" data-tauri-drag-region>
+      <img src="/logo.svg" alt="" /><span class="grow" data-tauri-drag-region>Roost</span>
+      <button class="icon-btn" class:on={searching || filter} title={t("Search")} onclick={() => { searching = !searching || !!filter; if (!searching) filter = ""; }}><Icon name="search" size={15} /></button>
+      <button class="icon-btn" title={t("Import folder, sleep all")} onclick={(e) => (menu = menuAt(e, headItems()))}><Icon name="plus" size={16} /></button>
+      <button class="icon-btn" title={t("Hide sidebar")} onclick={() => prefs.set("sideHidden", true)}><Icon name="sidebar" size={15} /></button>
+    </div>
+    {#if searching || filter}
+      <label class="search">
+        <Icon name="search" size={14} />
+        <!-- svelte-ignore a11y_autofocus -->
+        <input placeholder={t("Search workspaces and conversations")} bind:value={filter} bind:this={searchBox} autofocus
+          onkeydown={(e) => e.key === "Escape" && ((filter = ""), (searching = false))} />
+      </label>
+    {/if}
+    <div class="list">
+      {#each store.hosts as h (h.label)}
+        {@const r = store.remotes[h.label]}
+        <div class="group">
+          <div class="g-row" role="button" tabindex="0" onclick={() => store.toggle("rex:" + h.label)}
+            onkeydown={(e) => e.key === "Enter" && store.toggle("rex:" + h.label)} title={`${t("Rex host {name}", { name: h.label })}\n${h.endpoint}`}>
+            <span class="g-icon host"><Icon name="computer" size={14} /></span>
+            <span class="g-name">{h.label}</span>
+            <span class="g-tag">{!r ? "…" : r.online ? "" : t("offline")}</span>
+          </div>
+          {#if store.isExpanded("rex:" + h.label)}
+            <div class="tree">
+              {#if r && !r.online}
+                <div class="node"><div class="empty">{t("Can't reach it (asleep or offline)")}</div></div>
+              {:else if r}
+                {#each r.sessions as s (s.session_id)}
+                  <div class="node">
+                    <div class="heading">{s.label}</div>
+                    <div class="tree">
+                      {#each s.terms as term (term.block_id)}
+                        {@const key = `rex:${h.label}:${term.block_id}`}
+                        {@const st = remoteState(key, term)}
+                        <div class="node">
+                          <div class="row" class:active={store.shown(key)} role="button" tabindex="0"
+                            onclick={() => store.showRemote(h, s.session_id, term)}
+                            onkeydown={(e) => e.key === "Enter" && store.showRemote(h, s.session_id, term)}
+                            title={`${term.label || term.title}\n${term.cwd}\n${label[st]}`}>
+                            <span class="r-title">{term.label || term.title || term.program || t("Terminal")}</span>
+                            <span class="r-meta">{term.cwd.split(/[\\/]/).filter(Boolean).pop() ?? ""}</span>
+                            <span class="dot {st}"></span>
+                          </div>
+                        </div>
+                      {:else}
+                        <div class="node"><div class="empty">{t("No terminals")}</div></div>
+                      {/each}
+                    </div>
+                  </div>
+                {:else}
+                  <div class="node"><div class="empty">{t("No sessions")}</div></div>
+                {/each}
+              {/if}
+            </div>
+          {/if}
+        </div>
+      {/each}
+      {#each visibleWorkspaces as w (w.path)}
+        {@const c = counts(w)}
+        {@const all = rows(w)}
+        {@const open = store.isExpanded(w.path) || filter.trim() !== ""}
+        <div class="group">
+          <div class="g-row" role="button" tabindex="0" onclick={() => store.toggle(w.path)}
+            oncontextmenu={(e) => (menu = menuAt(e, workspaceItems(w)))}
+            onkeydown={(e) => e.key === "Enter" && store.toggle(w.path)} title={w.path}>
+            <span class="g-icon" class:mono={!prefs.p.badges} style:background={prefs.p.badges ? hue(w.name) : undefined}>{[...w.name][0]?.toUpperCase()}</span>
+            <span class="g-name">{w.name}</span>
+            {#if c.working}<span class="count working">{c.working}</span>{/if}
+            {#if c.blocked}<span class="count blocked">{c.blocked}</span>{/if}
+            <button class="add" title={t("New…")} onclick={(e) => (menu = menuAt(e, addItems(w.path)))}><Icon name="plus" size={14} /></button>
+          </div>
+          {#if open}
+            <div class="tree">
+              {#each shellsIn(w) as sh (sh.key)}
+                <div class="node">
+                  <div class="row shell" class:active={store.shown(sh.key)} role="button" tabindex="0"
+                    onclick={() => store.showShell(sh.key)} oncontextmenu={(e) => (menu = menuAt(e, shellItems(sh.key)))}
+                    onkeydown={(e) => e.key === "Enter" && store.showShell(sh.key)} title={`${sh.title}\n${sh.rex ? t("In Rex") : t("Roost terminal")}`}>
+                    <Icon name="rex" size={13} />
+                    <span class="r-title">{sh.title}</span>
+                    <span class="dot {store.runs[sh.key] || sh.rex ? 'idle' : 'asleep'}"></span>
+                  </div>
+                </div>
+              {/each}
+              {#each showAll[w.path] ? all : all.slice(0, SHOWN) as s (s.id)}
+                {@const st = stateOf(s.id)}
+                {@const subs = subsOf(s.id)}
+                <div class="node">
+                  <div class="row" class:active={store.shown(s.id)} role="button" tabindex="0"
+                    onclick={() => store.show(s.id, w.path, s.title)}
+                    oncontextmenu={(e) => (menu = menuAt(e, conversationItems(s.id, w.path, s.title)))}
+                    onkeydown={(e) => e.key === "Enter" && store.show(s.id, w.path, s.title)}
+                    title={`${s.title}\n${label[st]}${where(s.id)}`}>
+                    <span class="r-title">{s.title}</span>
+                    {#if prefs.p.times}<span class="r-meta">{ago(s.modified)}</span>{/if}
+                    <span class="dot {st}"></span>
+                  </div>
+                  {#if subs.length}
+                    <div class="tree">
+                      {#each subs as a (a.id)}
+                        {@const key = `${s.id}/subagents/agent-${a.id}`}
+                        <div class="node">
+                          <div class="row agent" class:active={store.shown(key)} role="button" tabindex="0"
+                            onclick={() => store.showSub(s.id, w.path, a)}
+                            onkeydown={(e) => e.key === "Enter" && store.showSub(s.id, w.path, a)}
+                            title={`${t("Subagent")}: ${a.description}\n${subRunning(a) ? t("Working") : t("Finished")} (${t("read-only")})`}>
+                            <Icon name="agent" size={13} />
+                            <span class="r-title">{a.description}</span>
+                            {#if prefs.p.times}<span class="r-meta">{ago(a.modified)}</span>{/if}
+                            <span class="dot {subRunning(a) ? 'working' : 'idle'}"></span>
+                          </div>
+                        </div>
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
+              {:else}
+                {#if !shellsIn(w).length}<div class="node"><div class="empty">{t("No conversations yet; click + to start")}</div></div>{/if}
+              {/each}
+            </div>
+            {#if all.length > SHOWN}
+              <button class="more" onclick={() => (showAll[w.path] = !showAll[w.path])}>
+                {showAll[w.path] ? t("Show less") : t("Show all {n}", { n: all.length })}
+              </button>
+            {/if}
+          {/if}
+        </div>
+      {/each}
+    </div>
+    <div class="side-foot">
+      <button class="btn ghost" onclick={() => (settings = true)}><Icon name="gear" size={14} />{t("Settings")}</button>
+    </div>
+  </aside>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="splitter" onpointerdown={dragSide} ondblclick={() => prefs.set("sidebar", 280)} title={t("Drag to change the width, double-click to reset")}></div>
+  {/if}
+
+  <div class="content" class:solo={prefs.p.sideHidden}>
+    <div class="topbar" data-tauri-drag-region>
+      {#if prefs.p.sideHidden}
+        <button class="icon-btn" title={t("Show sidebar")} onclick={() => prefs.set("sideHidden", false)}><Icon name="sidebar" size={15} /></button>
+      {/if}
+      <span class="grow" data-tauri-drag-region></span>
+      {#if store.open && !store.open.host}
+        <button class="btn ghost" class:on={panel.open} title={t("Files, Git and the editor")} onclick={() => showPanel(!panel.open)}><Icon name="files" size={14} />{t("Files")} · Git</button>
+      {/if}
+      {#if ownFrame}
+        <div class="winbtns">
+          <button title={t("Minimize")} onclick={() => win.minimize()}><Icon name="min" size={14} /></button>
+          <button title={t("Maximize")} onclick={() => win.toggleMaximize()}><Icon name="max" size={13} /></button>
+          <button class="close" title={t("Close")} onclick={() => win.close()}><Icon name="close" size={14} /></button>
+        </div>
+      {/if}
+    </div>
+
+    <div class="panes">
+      <div class="area">
+        {#if store.zoomed && store.panes[store.zoomed] !== undefined}
+          <Pane id={store.zoomed} />
+        {:else}
+          {@render tree(store.layout)}
+        {/if}
+      </div>
+      {#if store.open && panel.open && !store.open.host}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="splitter" onpointerdown={dragPanel} ondblclick={() => localStorage.setItem("panelW", String((panelW = 520)))} title={t("Drag to change the width, double-click to reset")}></div>
+        <section class="card files" style:width="{panelW}px">
+          {#key folderKey(store.open.cwd)}<FilePanel cwd={store.open.cwd} />{/key}
+        </section>
+      {/if}
+    </div>
+
+    {#if prefs.p.statusBar}
+    <footer>
+      {#if store.rex}
+        <button class="st-item" onclick={() => (settings = true)} onpointerenter={(e) => store.rex?.running && peekOpen("rex", e)} onpointerleave={peekClose}>
+          <span class="dot {store.rex.running && store.rex.apps ? 'working' : store.rex.running ? 'idle' : 'asleep'} still"></span>
+          Rex · {#if !store.rex.found}{t("not found")}{:else if !store.rex.running}{t("The server isn't running")}{:else if store.rex.apps}{t("connected")}{:else}{t("no Rex app open")}{/if}
+          {#if store.rex.convs.length}<span class="st-n">· {t("{n} conversations", { n: store.rex.convs.length })}</span>{/if}
+        </button>
+      {/if}
+      {#if totals.working}
+        <button class="st-item" onclick={(e) => peekOpen("working", e)} onpointerenter={(e) => peekOpen("working", e)} onpointerleave={peekClose}>
+          <span class="dot working still"></span>{t("{n} working", { n: totals.working })}
+        </button>
+      {/if}
+      {#if totals.blocked}
+        <button class="st-item" onclick={(e) => peekOpen("blocked", e)} onpointerenter={(e) => peekOpen("blocked", e)} onpointerleave={peekClose}>
+          <span class="dot blocked"></span>{t("{n} waiting for you", { n: totals.blocked })}
+        </button>
+      {/if}
+      <span class="grow"></span>
+      <button class="st-item dim" title={t("Settings")} onclick={() => (settings = true)}>{t("Terminals open in {where}", { where: store.useRex ? "Rex" : "Roost" })} · {store.sleepMinutes ? t("sleep after {n} min idle", { n: store.sleepMinutes }) : t("never sleep")}</button>
+    </footer>
+    {:else}
+      <div class="foot-gap"></div>
+    {/if}
+
+    {#if peek}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="peek" style:left="{peek.x}px" style:bottom="{peek.y}px" onpointerenter={peekStay} onpointerleave={peekClose}>
+        <div class="pk-head">
+          {t(PEEK_HEAD[peek.kind])}
+          {#if peek.kind === "rex" && store.rex}<span class="pk-sub">{store.rex.apps ? t("{n} Rex apps connected", { n: store.rex.apps }) : t("no Rex app open")}</span>{/if}
+        </div>
+        {#each peekGroups(peek.kind) as g (g.ws)}
+          <div class="pk-ws">{g.ws}</div>
+          {#each g.items as c (c.id)}
+            {@const st = stateOf(c.id)}
+            <button class="pk-row" class:active={store.shown(c.id)} disabled={!c.cwd} onclick={() => jump(c)}>
+              <span class="dot {st}"></span><span class="pk-title">{c.title}</span><span class="pk-state">{label[st]}</span>
+            </button>
+          {/each}
+        {:else}
+          <div class="pk-empty">{t("None")}</div>
+        {/each}
+      </div>
+    {/if}
+
+    {#if store.error}
+      <button class="toast" onclick={() => (store.error = "")}>{store.error}</button>
+    {/if}
+  </div>
+</div>
+
+<Settings bind:open={settings} />
+{#if menu}<Menu at={menu} onclose={() => (menu = null)} />{/if}
+
+<style>
+  .app {
+    display: flex;
+    height: 100vh;
+  }
+  .grow {
+    flex: 1;
+  }
+
+  /* Sidebar */
+  aside {
+    width: var(--side-w);
+    flex: none;
+    display: flex;
+    flex-direction: column;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 40px;
+    padding: 0 8px 0 16px;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  aside.mac .brand {
+    padding-left: 84px; /* the window buttons */
+  }
+  .icon-btn {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: none;
+    color: var(--fg-3);
+  }
+  .icon-btn:hover,
+  .icon-btn.on {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  .row.shell {
+    gap: 6px;
+  }
+  .brand img {
+    height: 16px;
+    margin-right: 4px;
+    pointer-events: none;
+  }
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 10px 8px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
+    background: var(--raised);
+    color: var(--fg-3);
+    border: 1px solid transparent;
+  }
+  .search:focus-within {
+    border-color: var(--accent);
+  }
+  .search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    padding: 6px 0;
+  }
+  .search input::placeholder {
+    color: var(--fg-3);
+  }
+  .list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 8px 12px;
+  }
+  .side-foot {
+    flex: none;
+    padding: 6px 8px;
+    border-top: 1px solid var(--line);
+  }
+  .group {
+    margin-top: 2px;
+  }
+  .g-row,
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+  }
+  .g-row {
+    padding: calc(var(--row-y) + 1px) 8px;
+    font-weight: 500;
+  }
+  .g-row:hover,
+  .row:hover {
+    background: var(--hover);
+  }
+  .g-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 5px;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .g-icon.mono {
+    background: var(--raised);
+    color: var(--fg-2);
+  }
+  .g-icon.host {
+    color: var(--fg-2);
+  }
+  .g-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .g-tag {
+    color: var(--fg-3);
+    font-size: 11px;
+    font-weight: 400;
+  }
+  .count {
+    font-size: 11px;
+    padding: 0 6px;
+    border-radius: 8px;
+    font-weight: 600;
+  }
+  .count.working {
+    background: #4cc47a26;
+    color: var(--working);
+  }
+  .count.blocked {
+    background: #f2a33a26;
+    color: var(--blocked);
+  }
+  .add {
+    visibility: hidden;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: var(--fg-2);
+  }
+  .g-row:hover .add {
+    visibility: visible;
+  }
+  .add:hover {
+    background: var(--sel);
+    color: var(--fg);
+  }
+  /* The tree: each node hangs off its parent's line on a rounded elbow (the last one ends
+     the line there). The line runs under the middle of the parent's badge. */
+  .tree {
+    margin-left: 16px;
+  }
+  .node .tree {
+    margin-left: 10px;
+  }
+  .node {
+    position: relative;
+    padding-left: 13px;
+  }
+  .node::before,
+  .node::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    border-color: color-mix(in srgb, var(--fg-3) 70%, transparent);
+    border-style: solid;
+    border-width: 0;
+  }
+  .node::before {
+    top: 0;
+    bottom: 0;
+    border-left-width: 1px;
+  }
+  .node:last-child::before {
+    display: none;
+  }
+  /* From the top to the middle of the node's first row, then right. */
+  .node::after {
+    top: 0;
+    width: 9px;
+    height: calc(var(--row-y) + 0.68em);
+    border-left-width: 1px;
+    border-bottom-width: 1px;
+    border-bottom-left-radius: 6px;
+  }
+  .row {
+    padding: var(--row-y) 8px;
+    color: var(--fg-2);
+  }
+  .row.active {
+    background: var(--sel);
+    color: var(--fg);
+  }
+  .row.agent {
+    gap: 6px;
+    font-size: 12px;
+    color: var(--fg-3);
+  }
+  .row.agent.active,
+  .row.agent:hover {
+    color: var(--fg);
+  }
+  .r-title {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .r-meta {
+    color: var(--fg-3);
+    font-size: 11px;
+    flex: none;
+  }
+  .heading {
+    padding: calc(var(--row-y) + 1px) 8px 3px;
+    color: var(--fg-3);
+    font-size: 11.5px;
+  }
+  .empty {
+    padding: var(--row-y) 8px;
+    color: var(--fg-3);
+  }
+  .more {
+    border: 0;
+    background: none;
+    color: var(--accent);
+    padding: 3px 8px 3px 37px;
+    font-size: 12px;
+  }
+
+  /* Window bar: the sidebar toggle, the files panel, (Windows) the window buttons; empty space
+     drags the window. */
+  .content {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .topbar {
+    height: 40px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-left: 6px;
+  }
+  .topbar > :last-child:not(.winbtns) {
+    margin-right: 8px;
+  }
+  .topbar .grow {
+    align-self: stretch;
+  }
+  .winbtns {
+    display: flex;
+    align-self: stretch;
+    margin-left: 4px;
+  }
+  .winbtns button {
+    width: 46px;
+    border: 0;
+    background: none;
+    color: var(--fg-2);
+    display: grid;
+    place-items: center;
+  }
+  .winbtns button:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  .winbtns .close:hover {
+    background: #c42b1c;
+    color: #fff;
+  }
+
+  /* Cards: the conversation and the files */
+  .panes {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    padding-right: 8px;
+  }
+  /* The main area: panes split as a tree. */
+  .area {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+  }
+  .split {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+  }
+  .split.dir-col {
+    flex-direction: column;
+  }
+  .part {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+  }
+  .pool {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+  }
+  .files {
+    flex: none;
+    min-width: 0;
+  }
+
+  .foot-gap {
+    height: 8px;
+    flex: none;
+  }
+  .solo .panes,
+  .solo footer {
+    padding-left: 8px;
+  }
+  /* Status bar */
+  footer {
+    height: 30px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px 0 0;
+    color: var(--fg-2);
+    font-size: 12px;
+  }
+  .st-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: inherit;
+    white-space: nowrap;
+  }
+  button.st-item:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  .st-item.dim {
+    color: var(--fg-3);
+  }
+  .st-n {
+    color: var(--fg-3);
+  }
+  .peek {
+    position: fixed;
+    z-index: 40;
+    width: 300px;
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: 4px;
+    background: var(--panel);
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius);
+    box-shadow: 0 12px 32px #0009;
+    font-size: 12.5px;
+  }
+  .pk-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 6px 8px 4px;
+    font-weight: 600;
+  }
+  .pk-sub {
+    color: var(--fg-3);
+    font-weight: 400;
+    font-size: 12px;
+  }
+  .pk-ws {
+    padding: 6px 8px 2px;
+    color: var(--fg-3);
+    font-size: 11px;
+  }
+  .pk-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: none;
+    color: var(--fg);
+    text-align: left;
+  }
+  .pk-row:hover:not(:disabled),
+  .pk-row.active {
+    background: var(--sel);
+  }
+  .pk-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pk-state {
+    color: var(--fg-3);
+    font-size: 11.5px;
+  }
+  .pk-empty {
+    padding: 6px 8px 8px;
+    color: var(--fg-3);
+  }
+  .toast {
+    position: absolute;
+    bottom: 40px;
+    right: 16px;
+    max-width: 60%;
+    z-index: 11;
+    padding: 9px 14px;
+    border: 1px solid #f06b6b40;
+    border-radius: var(--r-sm);
+    background: #2a1717;
+    color: #ffb8b8;
+    text-align: left;
+    box-shadow: 0 8px 24px #0008;
+  }
+</style>

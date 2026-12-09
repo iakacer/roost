@@ -1,0 +1,34 @@
+{
+  "bundle": {
+    "resources": {
+      "conpty/conpty.dll": "conpty.dll",
+      "conpty/x64/OpenConsole.exe": "x64/OpenConsole.exe"
+    },
+    "targets": [
+      "nsis"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "languages": [
+          "SimpChinese",
+          "English"
+        ]
+      }
+    }
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Roost",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 700,
+        "minHeight": 400,
+        "backgroundColor": "#111113",
+        "decorations": false
+      }
+    ]
+  }
+}
