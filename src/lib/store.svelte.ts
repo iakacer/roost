@@ -117,6 +117,8 @@ class Store {
   private stamps: Record<string, number> = {};
   /** Tab names asked for, by window (not again while Rex catches up). */
   private labeled: Record<string, string> = {};
+  /** Being restarted (store.restart): once Claude has quit, it is resumed. */
+  private restarting = new Set<string>();
   private pollingRemotes = false;
   private remoteTicks = 0;
   private ticks = 0;
@@ -647,19 +649,21 @@ class Store {
   sleep(key: string) {
     const rex = this.runs[key]?.rex;
     if (rex) {
+      const { since } = this.runs[key];
       // Claude quits; its tab stays in Rex with the conversation's name, Enter resumes it there.
       const quit = () => {
         rexWrite(key, "\x03");
         setTimeout(() => rexWrite(key, "\x03"), 150);
       };
       quit();
-      setTimeout(() => this.runs[key] && this.statusOf(key) !== "asleep" && quit(), 4000); // text in its input took the first
+      // Text in its input took the first. Not if it was woken again meanwhile (its state changed).
+      setTimeout(() => this.runs[key]?.since === since && this.statusOf(key) !== "asleep" && quit(), 4000);
     } else if (this.runs[key]) {
+      const run = this.runs[key];
       termWrite(key, "\x03");
       setTimeout(() => termWrite(key, "\x03"), 150);
-      setTimeout(() => {
-        if (this.runs[key]) termKill(key);
-      }, 4000);
+      // Only this terminal: it may have been started again meanwhile.
+      setTimeout(() => this.runs[key] === run && termKill(key), 4000);
     } else {
       this.chats[key]?.stop();
     }
@@ -671,6 +675,41 @@ class Store {
     if (!r) return;
     if (data.includes("\r") || data === "\x03") r.draft = false; // Enter sends it, Ctrl+C clears it
     else if (!data.startsWith("\x1b") && /[^\x00-\x1f\x7f]/.test(data)) r.draft = true;
+  }
+
+  /** Quit Claude and resume the conversation at once: it starts again with the newest Claude Code
+   *  installed. On Windows Claude Code has no /restart, so Roost does it (typed: the person typed
+   *  /restart into Claude's input, which is cleared first). Chat: the next message starts it. */
+  restart(key: string, typed = false) {
+    const r = this.runs[key];
+    if (!r || r.server || isShell(key)) {
+      if (this.chats[key]?.running) this.chats[key].stop();
+      return;
+    }
+    this.restarting.add(key);
+    r.draft = false;
+    const keys = (d: string) => (r.rex ? rexWrite(key, d) : termWrite(key, d));
+    const quit = () => (keys("\x03"), setTimeout(() => keys("\x03"), 150)); // Ctrl+C twice
+    if (typed) keys("\x03"); // clears "/restart" from Claude's input
+    setTimeout(quit, typed ? 200 : 0);
+    if (!r.rex) {
+      // Roost's own terminal: started again once it exits (term-exit); forced if Claude won't quit.
+      return void setTimeout(() => this.runs[key] === r && termKill(key), 4000);
+    }
+    // In Rex the tab stays, waiting for Enter once Claude has quit (hold.rs): press it.
+    const started = Date.now();
+    let again = false;
+    const wait = setInterval(() => {
+      if (this.runs[key] !== r || Date.now() - started > 20_000) return void (clearInterval(wait), this.restarting.delete(key));
+      if (this.statusOf(key) !== "asleep") {
+        if (!again && Date.now() - started > 4000) (again = true), quit(); // text in its input took the first
+        return;
+      }
+      clearInterval(wait);
+      this.restarting.delete(key);
+      rexWrite(key, "\r");
+      this.setState(key, "starting");
+    }, 500);
   }
 
   setState(key: string, state: RunState, kind?: string) {
@@ -707,6 +746,10 @@ class Store {
       const run = this.runs[payload.key];
       delete this.runs[payload.key];
       if (run?.server) return this.unshow(payload.key);
+      if (run && this.restarting.delete(payload.key)) {
+        // After the terminal is gone from the page, so a new one starts (not the old one kept).
+        return void setTimeout(() => this.startTerminal(run.key, run.cwd, run.title, ["claude", "--resume", run.key]), 50);
+      }
       let key = payload.key;
       // Inside Claude the person may have switched to another conversation: follow it.
       const pane = this.paneOf(key);

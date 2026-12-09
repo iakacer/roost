@@ -85,6 +85,7 @@
   const conversationItems = (id: string, cwd: string, title: string): MenuItem[] => [
     { label: t("Open"), action: () => store.show(id, cwd, title) },
     ...(store.awake(id) ? [{ label: t("Sleep"), icon: "moon", action: () => store.sleepAll([id]) } as MenuItem] : []),
+    ...(store.runs[id] || store.chats[id]?.running ? [{ label: t("Restart Claude Code"), hint: "/restart", action: () => store.restart(id) } as MenuItem] : []),
     { label: store.keep[id] ? t("Stop keeping running") : t("Keep running"), icon: "pin", action: () => store.toggleKeep(id) },
     { label: t("Copy conversation ID"), action: () => navigator.clipboard.writeText(id) },
     "-",

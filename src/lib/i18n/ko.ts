@@ -244,5 +244,7 @@ const dict: Dict = {
   "Check for updates": "업데이트 확인",
   "Once a day": "하루 한 번",
   "Roost asks GitHub for the latest release and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost가 GitHub에 최신 릴리스를 확인하고, 새 버전이 있으면 링크를 보여 줍니다. 사용자나 프로젝트에 관한 정보는 보내지 않습니다.",
+  "Restart Claude Code": "Claude Code 다시 시작",
+  "Claude Code starts again with your next message": "다음 메시지를 보내면 Claude Code가 다시 시작됩니다",
 };
 export default dict;

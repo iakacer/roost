@@ -72,7 +72,22 @@
   }
 
   // A terminal in Rex is shown over Rex's connection; Roost's own one runs here.
-  const write = (d: string) => (store.typed(run.key, d), run.rex ? rexWrite(run.key, d) : termWrite(run.key, d));
+  const send = (d: string) => (store.typed(run.key, d), run.rex ? rexWrite(run.key, d) : termWrite(run.key, d));
+  // Claude Code on Windows has no /restart (or /update): Roost does it instead (store.restart). The
+  // line typed so far is followed while it is plain text; arrows, Tab or a paste lose track of it.
+  // The terminal's own answers to the program (cursor position, its type, focus) come this way
+  // too and are not typing.
+  const ownRestart = $derived(navigator.userAgent.includes("Windows") && !isShell(run.key) && !run.server);
+  const ANSWERS = /\x1b\[[?>=]?[\d;]*[cRIO]|\x1b\[\?[\d;]*\$y|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1bP[\s\S]*?\x1b\\/g;
+  let line: string | null = "";
+  function write(d: string) {
+    const keys = ownRestart ? d.replace(ANSWERS, "") : "";
+    if (keys === "\r" && /^\/(restart|update)$/.test(line?.trim() ?? "")) return void ((line = ""), store.restart(run.key, true));
+    if (keys.includes("\r") || keys === "\x03") line = "";
+    else if (keys === "\x7f" || keys === "\b") line = line === null ? null : line.slice(0, -1);
+    else if (keys) line = line !== null && /^[^\x00-\x1f\x7f]+$/.test(keys) ? line + keys : null;
+    send(d);
+  }
   const resize = () => (run.rex ? rexResize(run.key, term.cols, term.rows) : termResize(run.key, term.cols, term.rows));
 
   const refit = () => {

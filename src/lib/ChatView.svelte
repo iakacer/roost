@@ -98,6 +98,14 @@
 
   function send() {
     if (!text.trim() || chat.busy || away) return;
+    // Claude Code has no /restart in chat mode (nor on Windows at all): stop it, and the next
+    // message starts the newest Claude Code installed.
+    if (/^\/(restart|update)$/.test(text.trim())) {
+      chat.stop();
+      chat.messages.push({ role: "note", blocks: [{ kind: "text", text: t("Claude Code starts again with your next message") }] });
+      text = "";
+      return;
+    }
     // A new conversation shows up in the list with its title once Claude has saved it.
     if (chat.isNew) for (const ms of [2500, 8000]) setTimeout(() => store.refresh(), ms);
     chat.send(text, isOpen);

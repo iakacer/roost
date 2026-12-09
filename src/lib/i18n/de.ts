@@ -244,5 +244,7 @@ const dict: Dict = {
   "Check for updates": "Nach Updates suchen",
   "Once a day": "Einmal täglich",
   "Roost asks GitHub for the latest release and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost fragt GitHub nach der neuesten Version und zeigt einen Link, wenn es eine neuere gibt. Über dich oder deine Projekte wird nichts gesendet.",
+  "Restart Claude Code": "Claude Code neu starten",
+  "Claude Code starts again with your next message": "Claude Code startet mit deiner nächsten Nachricht neu",
 };
 export default dict;
