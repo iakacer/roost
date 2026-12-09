@@ -26,7 +26,8 @@
 <main class="card" class:focused={focused && several} onpointerdowncapture={() => (store.focus = id)} onfocusin={() => (store.focus = id)}>
   <header>
     {#if o}
-      <span class="dot {status}" title={label[status]}></span>
+      <!-- The state is the dot's colour; its words (and where it runs) are in the tooltip, to keep the bar short. -->
+      <span class="dot {status}" title={label[status] + (o.sub ? " · " + t("Subagent") : "") + (run?.kind ? ` · ${run.kind}` : "") + (o.host ? " · " + t("On {host}", { host: o.host }) : store.whereText(o.key))}></span>
       <span class="h-title" title={run?.title ?? o.title}>{run?.title ?? o.title}</span>
       {#if o.host}
         <span class="h-path" title={o.cwd}>{o.cwd}</span>
@@ -35,7 +36,6 @@
           <Icon name="folder" size={13} /><span>{short(o.cwd)}</span>
         </button>
       {/if}
-      <span class="h-state">{label[status]}{o.sub ? " · " + t("Subagent") : ""}{run?.kind ? ` · ${run.kind}` : ""}{o.host ? " · " + t("On {host}", { host: o.host }) : store.whereText(o.key)}</span>
     {:else}
       <span class="h-empty">{t("Empty")}</span>
     {/if}
@@ -52,6 +52,9 @@
         <Icon name="pin" size={15} />
       </button>
       {#if run || chat?.running}
+        <!-- Claude Code on Windows can't restart itself for an update: this does (store.restart). Lit
+             once Claude says an update is installed. -->
+        <button class="btn ghost ic" class:lit={run?.update} title={run?.update ? t("Claude Code was updated: restart to use the new version") : t("Restart Claude Code") + " (/restart)"} onclick={() => store.restart(o!.key)}><Icon name="refresh" size={15} /></button>
         <button class="btn ghost ic" title={t("Sleep: quit Claude and free its memory; click to pick up again")} onclick={() => store.sleep(o!.key)}><Icon name="moon" size={15} /></button>
       {/if}
     {/if}
@@ -173,10 +176,9 @@
     background: var(--hover);
     color: var(--fg);
   }
-  .h-state {
-    color: var(--fg-2);
-    font-size: 12px;
-    white-space: nowrap;
+  .ic.lit {
+    color: var(--accent);
+    background: var(--accent-bg);
   }
   .ic {
     width: 28px;

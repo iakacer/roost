@@ -246,5 +246,6 @@ const dict: Dict = {
   "Roost asks GitHub for the latest release and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost спрашивает у GitHub о последнем выпуске и показывает ссылку, если вышла новая версия. Никаких данных о вас или ваших проектах не отправляется.",
   "Restart Claude Code": "Перезапустить Claude Code",
   "Claude Code starts again with your next message": "Claude Code перезапустится со следующим сообщением",
+  "Claude Code was updated: restart to use the new version": "Claude Code обновлён: перезапустите, чтобы использовать новую версию",
 };
 export default dict;

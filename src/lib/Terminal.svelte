@@ -61,6 +61,18 @@
   /** Addresses printed in a terminal open in the browser (the app window can't open others). */
   const openLink = (uri: string) => openUrl(uri).catch((e) => (store.error = String(e)));
 
+  // Claude shows "Update installed · Restart to update" at the bottom once a new version is in:
+  // looked for in the last lines at most every 2 s, to light the bar's restart button.
+  let lookedAt = 0;
+  function lookForUpdate() {
+    if (run.update || isShell(run.key) || run.server || Date.now() - lookedAt < 2000) return;
+    lookedAt = Date.now();
+    const b = term.buffer.active;
+    for (let i = b.baseY + term.rows - 1; i >= Math.max(0, b.baseY + term.rows - 4); i--) {
+      if (/restart to (update|apply)/i.test(b.getLine(i)?.translateToString(true) ?? "")) return void (run.update = true);
+    }
+  }
+
   /** Copy the selection, and say so in the corner. */
   function copy() {
     const text = term.getSelection();
@@ -166,6 +178,7 @@
     el.addEventListener("mouseup", onUp);
     term.onScroll(updatePin);
     term.onWriteParsed(updatePin);
+    term.onWriteParsed(lookForUpdate);
     el.addEventListener("wheel", updatePin, { passive: true });
     // At most once a frame (a window being resized fires many times), and again once a
     // splitter drag ends.

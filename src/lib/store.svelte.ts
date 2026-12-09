@@ -31,6 +31,8 @@ export type Run = {
   since: number; // when the state last changed
   /** Typed into and not sent yet: going to sleep (Ctrl+C) would throw that text away. */
   draft?: boolean;
+  /** Claude says an update is installed ("Restart to update"): restarting runs the new version. */
+  update?: boolean;
 };
 
 /** host: the label of another Rex host, for a terminal shown from there. sub: a sub-agent's
