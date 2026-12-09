@@ -7,6 +7,7 @@
   import { WebLinksAddon } from "@xterm/addon-web-links";
   import "@xterm/xterm/css/xterm.css";
   import { listen } from "@tauri-apps/api/event";
+  import { openUrl } from "@tauri-apps/plugin-opener";
   import { termStart, termWrite, termResize, rexAttach, rexDetach, rexWrite, rexResize } from "./api";
   import { store, isShell, type Run } from "./store.svelte";
   import { prefs } from "./prefs.svelte";
@@ -57,6 +58,9 @@
     });
   }
 
+  /** Addresses printed in a terminal open in the browser (the app window can't open others). */
+  const openLink = (uri: string) => openUrl(uri).catch((e) => (store.error = String(e)));
+
   /** Copy the selection, and say so in the corner. */
   function copy() {
     const text = term.getSelection();
@@ -101,12 +105,14 @@
       scrollback: 10000,
       allowProposedApi: true,
       theme: colors(),
+      // Links (OSC 8) open in the browser; xterm's own handler asks with a dialog, then fails.
+      linkHandler: { activate: (_e, uri) => openLink(uri) },
     });
     fit = new FitAddon();
     term.loadAddon(fit);
     term.loadAddon(new Unicode11Addon());
     term.unicode.activeVersion = "11"; // Chinese and emoji take two columns
-    term.loadAddon(new WebLinksAddon());
+    term.loadAddon(new WebLinksAddon((_e, uri) => openLink(uri)));
     term.open(el);
     try {
       term.loadAddon(new WebglAddon());

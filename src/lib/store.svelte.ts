@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import {
-  listWorkspaces, newSessionId, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexKeys, rexLabel, rexWrite, chatStamp,
+  listWorkspaces, newSessionId, resetRuns, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexKeys, rexLabel, rexWrite, chatStamp,
   rexHosts, rexRemote, listSubagents, rexShell, rexClose, deleteConversation, type SubAgent, type Workspace, type Running, type RexState, type RexConv, type RexHost, type Remote, type RemoteTerm,
 } from "./api";
 import { Chat } from "./chat.svelte";
@@ -517,7 +517,7 @@ class Store {
     this.views[key] = "terminal";
     if (this.runs[key] || this.launching[key]) return;
     if (sh.rex) return void this.adopt(key, sh.cwd, sh.title, sh.rex, "idle");
-    if (!this.useRex) return this.startTerminal(key, sh.cwd, sh.title, sh.argv);
+    if (!this.useRex) return this.startTerminal(key, sh.cwd, sh.title, sh.argv, "idle"); // a shell never reports a state
     this.launching[key] = true;
     rexShell(sh.cwd, sh.title, this.workspaceName(sh.cwd), sh.argv, false)
       .then((ids) => {
@@ -636,8 +636,8 @@ class Store {
     }
   }
 
-  startTerminal(key: string, cwd: string, title: string, argv: string[]) {
-    this.runs[key] = { key, cwd, argv, title, state: "starting", since: Date.now() };
+  startTerminal(key: string, cwd: string, title: string, argv: string[], state: RunState = "starting") {
+    this.runs[key] = { key, cwd, argv, title, state, since: Date.now() };
   }
 
   /** Terminal: quit Claude the normal way (Ctrl+C twice), forcing it after 4 s (in Rex: closing
@@ -681,6 +681,7 @@ class Store {
   }
 
   async init() {
+    await resetRuns().catch(() => {});
     window.addEventListener("focus", () => {
       this.focused = true;
       this.seen();

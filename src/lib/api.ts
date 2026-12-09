@@ -21,6 +21,8 @@ export const termWrite = (key: string, data: string) =>
   (writes = writes.then(() => invoke<void>("term_write", { key, data })).catch(() => {}));
 export const termResize = (key: string, cols: number, rows: number) => invoke<void>("term_resize", { key, cols, rows });
 export const termKill = (key: string) => invoke<void>("term_kill", { key });
+/** End Roost's own terminals and chats left from before the page (re)loaded: nothing shows them. */
+export const resetRuns = () => invoke<void>("reset_runs");
 
 /** start: byte offset of the oldest line returned (pass it as `before` for earlier ones); 0 at the beginning. */
 export const chatHistory = (id: string, before?: number) =>

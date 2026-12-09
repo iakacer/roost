@@ -171,7 +171,8 @@ kbd {
 .dot.working {
   background: var(--working);
   box-shadow: 0 0 0 3px #4cc47a30;
-  animation: pulse 1.2s infinite;
+  /* In steps: a smooth pulse repaints every frame and keeps a CPU core busy (more in a big window). */
+  animation: pulse 1.2s steps(3) infinite;
 }
 .dot.blocked {
   background: var(--blocked);

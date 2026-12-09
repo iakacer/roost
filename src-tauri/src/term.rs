@@ -34,6 +34,13 @@ impl Terms {
             let _ = t.killer.lock().unwrap().kill();
         }
     }
+
+    /// End every terminal and forget it at once, without an exit event (nothing shows it).
+    pub fn reset(&self) {
+        for (_, t) in self.0.lock().unwrap().drain() {
+            let _ = t.killer.lock().unwrap().kill();
+        }
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -171,8 +178,17 @@ pub fn term_start(
         std::thread::sleep(Duration::from_millis(400)); // let the last output (the resume line) arrive
         let resume = resume_id(&String::from_utf8_lossy(&exit_term.tail.lock().unwrap()));
         exit_term.master.lock().unwrap().take(); // closes the pseudo-terminal: the reader ends
-        exit_app.state::<Terms>().0.lock().unwrap().remove(&exit_key);
-        let _ = exit_app.emit("term-exit", ExitEvent { key: exit_key, resume });
+        // Only while it is still this terminal under its key (a reset forgets it; the page may
+        // start another one under the same key).
+        let mine = {
+            let terms = exit_app.state::<Terms>();
+            let mut all = terms.0.lock().unwrap();
+            let same = all.get(&exit_key).is_some_and(|t| Arc::ptr_eq(t, &exit_term));
+            same && all.remove(&exit_key).is_some()
+        };
+        if mine {
+            let _ = exit_app.emit("term-exit", ExitEvent { key: exit_key, resume });
+        }
     });
 
     std::thread::spawn(move || {

@@ -56,6 +56,20 @@ fn list_shells() -> Vec<(String, Vec<String>)> {
     out
 }
 
+/// The page (re)loaded: Roost's own terminals and chats from before have no page to show them any
+/// more. End them (their conversations resume from their files) so they can start again.
+#[tauri::command]
+fn reset_runs(terms: tauri::State<'_, term::Terms>, chats: tauri::State<'_, chat::Chats>) {
+    terms.reset();
+    chats.reset();
+}
+
+/// The window only ever shows Roost itself. A link or form that would load another page in it is
+/// stopped (links open in the browser instead).
+fn own_page(url: &tauri::Url) -> bool {
+    url.host_str() == Some("tauri.localhost") || url.scheme() == "tauri" || (cfg!(debug_assertions) && url.host_str() == Some("localhost"))
+}
+
 #[tauri::command]
 fn new_session_id() -> String {
     uuid::Uuid::new_v4().to_string()
@@ -86,6 +100,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri::plugin::Builder::<_, ()>::new("own-page").on_navigation(|_, url| own_page(url)).build())
         .setup(move |app| {
             // The installer registers roost:// too; this covers a copy run straight from a folder.
             #[cfg(windows)]
@@ -109,6 +124,7 @@ pub fn run() {
             files::git_worktree_add,
             rex::rex_shell,
             new_session_id,
+            reset_runs,
             term::term_start,
             term::term_write,
             term::term_resize,

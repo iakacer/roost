@@ -1,13 +1,12 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { marked } from "marked";
-  import DOMPurify from "dompurify";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import type { Chat, Block } from "./chat.svelte";
   import { filesFor, showPanel } from "./files.svelte";
   import { highlightBlocks } from "./highlight";
   import { store, type Away } from "./store.svelte";
   import { t } from "./i18n.svelte";
+  import { md } from "./markdown";
 
   /** away: Claude runs this conversation outside Roost; then this view only follows along. */
   let { chat, isOpen, away = null }: { chat: Chat; isOpen: () => boolean; away?: Away | null } = $props();
@@ -21,7 +20,6 @@
     highlightBlocks(node);
     return { update: () => highlightBlocks(node) };
   }
-  const md = (s: string) => DOMPurify.sanitize(marked.parse(s, { async: false, breaks: true }) as string);
 
   const base = (p: string) => String(p ?? "").split(/[\\/]/).pop();
   function summary(b: Extract<Block, { kind: "tool" }>) {
@@ -279,7 +277,7 @@
   .tsum.file { color: var(--fg); text-decoration: underline dotted var(--fg-3); text-underline-offset: 3px; }
   .tsum.file:hover { text-decoration-color: var(--fg-2); }
   .tool.err .tname { color: var(--error); }
-  .spin { color: var(--working); animation: pulse 1s infinite; }
+  .spin { color: var(--working); animation: pulse 1s steps(3) infinite; }
   .thinking summary { color: var(--fg-3); font-size: 12px; }
   .pre { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12px;
     background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; margin-top: 4px; max-height: 360px; overflow: auto; color: var(--fg-2); }
@@ -287,7 +285,7 @@
   .diff { font-family: var(--mono); font-size: 12px; margin-top: 4px; white-space: pre-wrap; }
   .del { background: var(--error-bg); color: #f5a3a3; padding: 6px 10px; border-radius: var(--r-sm) var(--r-sm) 0 0; }
   .add { background: var(--add-bg); color: #9fe3b5; padding: 6px 10px; border-radius: 0 0 var(--r-sm) var(--r-sm); }
-  .working { color: var(--working); margin: 8px 0; animation: pulse 1.2s infinite; }
+  .working { color: var(--working); margin: 8px 0; animation: pulse 1.2s steps(3) infinite; }
   .error { color: var(--error); background: var(--error-bg); padding: 8px 10px; border-radius: var(--r-sm); margin: 8px 0; white-space: pre-wrap; }
   .ask { margin: 0 16px 8px; border: 1px solid #f2a33a66; border-radius: var(--radius); padding: 12px; background: #f2a33a12; }
   .ask-title { color: #ffd08a; margin-bottom: 4px; }

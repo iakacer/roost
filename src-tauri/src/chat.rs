@@ -28,6 +28,13 @@ impl Chats {
             let _ = c.child.lock().unwrap().kill();
         }
     }
+
+    /// End every chat process and forget it at once, without an exit event (nothing shows it).
+    pub fn reset(&self) {
+        for (_, c) in self.0.lock().unwrap().drain() {
+            let _ = c.child.lock().unwrap().kill();
+        }
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -151,7 +158,8 @@ pub fn chat_start(
     let stdout = child.stdout.take().unwrap();
     let mut stderr = child.stderr.take().unwrap();
     let stdin = child.stdin.take().unwrap();
-    chats.0.lock().unwrap().insert(key.clone(), Arc::new(Chat { stdin: Mutex::new(stdin), child: Mutex::new(child) }));
+    let chat = Arc::new(Chat { stdin: Mutex::new(stdin), child: Mutex::new(child) });
+    chats.0.lock().unwrap().insert(key.clone(), chat.clone());
 
     let err_buf = Arc::new(Mutex::new(String::new()));
     let err_sink = err_buf.clone();
@@ -170,8 +178,17 @@ pub fn chat_start(
                 break;
             }
         }
-        let chat = app.state::<Chats>().0.lock().unwrap().remove(&key);
-        let ok = chat.and_then(|c| c.child.lock().unwrap().wait().ok()).map(|s| s.success()).unwrap_or(true);
+        // Only while it is still this chat under its key (a reset forgets it).
+        let mine = {
+            let chats = app.state::<Chats>();
+            let mut all = chats.0.lock().unwrap();
+            let same = all.get(&key).is_some_and(|c| Arc::ptr_eq(c, &chat));
+            same && all.remove(&key).is_some()
+        };
+        if !mine {
+            return;
+        }
+        let ok = chat.child.lock().unwrap().wait().map(|s| s.success()).unwrap_or(true);
         std::thread::sleep(std::time::Duration::from_millis(100));
         let error = (!ok).then(|| err_buf.lock().unwrap().trim().to_string()).filter(|e| !e.is_empty());
         let _ = app.emit("chat-exit", ChatExit { key, error });
