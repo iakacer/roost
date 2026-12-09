@@ -7,7 +7,7 @@
   import { prefs, THEMES, ACCENTS, ZOOMS, RADII, DENSITY, TERM_FONTS, type Theme } from "./prefs.svelte";
   import Icon from "./Icon.svelte";
   import { t, LANGS, lang } from "./i18n.svelte";
-  import { update, newer, RELEASES } from "./update.svelte";
+  import { update, checkUpdate, available, RELEASES } from "./update.svelte";
 
   const REPO = "https://github.com/iakacer/roost";
 
@@ -66,7 +66,7 @@
     {/each}
     <div class="grow"></div>
     <div class="about">
-      {#if version && newer(update.latest, version)}
+      {#if available(version)}
         <button class="btn ghost new" title={RELEASES} onclick={() => openUrl(RELEASES)}>{t("Roost {v} is out", { v: update.latest })}</button>
       {:else}
         <span>Roost {version}</span>
@@ -102,6 +102,13 @@
           {@render seg([["chat", "Chat"], ["terminal", "Terminal"]] as const, store.defaultView, (v) => store.setDefaultView(v))}
         </div>
         <div class="hint">{t("Each conversation remembers what you last picked for it.")}</div>
+      </section>
+      <section>
+        <div class="line">
+          <span class="grow">{t("Check for updates")}</span>
+          {@render seg([[true, "Once a day"], [false, "Never"]] as const, prefs.p.updates, (v) => (prefs.set("updates", v), checkUpdate()))}
+        </div>
+        <div class="hint">{t("Roost asks GitHub for the latest release and shows a link when there is a newer one. Nothing about you or your projects is sent.")}</div>
       </section>
     {:else if tab === "look"}
       <h2>{t("Appearance")}</h2>

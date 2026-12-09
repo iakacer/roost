@@ -241,5 +241,8 @@ const dict: Dict = {
   "Command Prompt": "命令提示字元",
   "Open terminal": "開啟終端機",
   "Roost {v} is out": "Roost {v} 已發布",
+  "Check for updates": "檢查更新",
+  "Once a day": "每天一次",
+  "Roost asks GitHub for the latest release and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost 會向 GitHub 查詢最新版本，有新版時顯示一個連結。不會傳送任何關於你或你的專案的資訊。",
 };
 export default dict;

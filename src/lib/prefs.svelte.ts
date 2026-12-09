@@ -37,6 +37,8 @@ const DEFAULTS = {
   times: true,
   subs: true,
   statusBar: true,
+  /** Ask GitHub once a day for a newer Roost (update.svelte.ts). */
+  updates: true,
 };
 type Prefs = typeof DEFAULTS;
 

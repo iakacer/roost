@@ -241,5 +241,8 @@ const dict: Dict = {
   "Command Prompt": "Eingabeaufforderung",
   "Open terminal": "Terminal öffnen",
   "Roost {v} is out": "Roost {v} ist da",
+  "Check for updates": "Nach Updates suchen",
+  "Once a day": "Einmal täglich",
+  "Roost asks GitHub for the latest release and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost fragt GitHub nach der neuesten Version und zeigt einen Link, wenn es eine neuere gibt. Über dich oder deine Projekte wird nichts gesendet.",
 };
 export default dict;

@@ -16,7 +16,7 @@
   import { prefs, applyPrefs } from "$lib/prefs.svelte";
   import { panel, showPanel } from "$lib/files.svelte";
   import { t } from "$lib/i18n.svelte";
-  import { update, checkUpdate, newer, RELEASES } from "$lib/update.svelte";
+  import { update, checkUpdate, available, RELEASES } from "$lib/update.svelte";
 
   /** A workspace's badge colour, the same every time for the same name. */
   const HUES = ["#3fae8f", "#d9677a", "#5b8def", "#e08a3c", "#9b7be0", "#4aa8c9"];
@@ -437,7 +437,7 @@
         </button>
       {/if}
       <span class="grow"></span>
-      {#if version && newer(update.latest, version)}
+      {#if available(version)}
         <button class="st-item update" title={RELEASES} onclick={() => openUrl(RELEASES)}>{t("Roost {v} is out", { v: update.latest })}</button>
       {/if}
       <button class="st-item dim" title={t("Settings")} onclick={() => (settings = true)}>{t("Terminals open in {where}", { where: store.useRex ? "Rex" : "Roost" })} · {store.sleepMinutes ? t("sleep after {n} min idle", { n: store.sleepMinutes }) : t("never sleep")}</button>
