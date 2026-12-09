@@ -142,11 +142,15 @@ pub fn chat_start(
     key: String,
     cwd: String,
     resume: bool,
+    model: Option<String>,
+    effort: Option<String>,
     on_event: Channel<InvokeResponseBody>,
 ) -> Result<(), String> {
     if chats.0.lock().unwrap().contains_key(&key) {
         return Ok(());
     }
+    // An npm install is `claude.cmd`, which goes through cmd.exe: only plain names get through.
+    let plain = |s: &str| !s.is_empty() && s.len() < 80 && s.chars().all(|c| c.is_ascii_alphanumeric() || "-._[]".contains(c));
     let claude = which::which("claude").map_err(|e| format!("claude: {e}"))?;
     let mut cmd = Command::new(claude);
     cmd.args([
@@ -158,6 +162,15 @@ pub fn chat_start(
         "--permission-prompt-tool", "stdio",
     ]);
     cmd.args([if resume { "--resume" } else { "--session-id" }, &key]);
+    for (flag, v) in [("--model", model), ("--effort", effort)] {
+        match v.filter(|v| !v.is_empty()) {
+            Some(v) if plain(&v) => {
+                cmd.args([flag, &v]);
+            }
+            Some(v) => return Err(format!("{flag}: not a name: {v}")),
+            None => {}
+        }
+    }
     cmd.current_dir(&cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // Started from inside a Claude terminal, these would make it think it is a nested session.
     for (k, _) in std::env::vars() {
@@ -225,6 +238,26 @@ pub fn chat_stop(chats: State<'_, Chats>, key: String) {
     if let Some(c) = chats.0.lock().unwrap().get(&key) {
         end(&mut c.child.lock().unwrap());
     }
+}
+
+/// An image to send with a message, as a data URL. Only from a file the person picked.
+#[tauri::command]
+pub async fn attach_image(path: String) -> Result<String, String> {
+    use base64::Engine;
+    let ext = std::path::Path::new(&path).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let mime = match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        _ => return Err("not an image".into()),
+    };
+    if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > 30 << 20 {
+        return Err("larger than 30 MB".into());
+    }
+    let bytes = tauri::async_runtime::spawn_blocking(move || std::fs::read(path)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
 #[cfg(test)]

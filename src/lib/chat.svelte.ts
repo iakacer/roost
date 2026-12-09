@@ -2,10 +2,12 @@
 // headless Claude process behind it, which starts on the first message sent and stops when idle.
 import { chatHistory, chatStart, chatSend, chatStop } from "./api";
 import { t } from "./i18n.svelte";
+import { content, type Attachment } from "./attach";
 
 export type Block =
   | { kind: "text"; text: string }
   | { kind: "thinking"; text: string }
+  | { kind: "image"; src: string }
   | { kind: "tool"; id: string; name: string; input: any; result?: string; isError?: boolean };
 
 export type Msg = { role: "user" | "assistant" | "note"; blocks: Block[]; id?: string };
@@ -27,7 +29,9 @@ export class Chat {
   unseen = $state(false); // finished a turn while not on screen
   earlier = $state(0); // where in the saved file the shown history starts; 0: from the beginning
   loadingEarlier = $state(false);
+  model = $state(""); // the model the running Claude said it uses
   lastActive = Date.now();
+  private startedWith = ""; // the model and effort the running process was started with
   private tools = new Map<string, Extract<Block, { kind: "tool" }>>();
 
   constructor(public key: string, public cwd: string, public isNew = false) {}
@@ -84,6 +88,7 @@ export class Chat {
       }
       const c = e.message?.content;
       const texts: string[] = [];
+      const images: Block[] = [];
       if (typeof c === "string") texts.push(c);
       else if (Array.isArray(c)) {
         for (const x of c) {
@@ -91,11 +96,13 @@ export class Chat {
             const t = this.tools.get(x.tool_use_id);
             if (t) Object.assign(t, { result: resultText(x.content), isError: Boolean(x.is_error) });
           } else if (x.type === "text") texts.push(x.text);
+          else if (x.type === "image" && x.source?.type === "base64") images.push({ kind: "image", src: `data:${x.source.media_type};base64,${x.source.data}` });
           else if (x.type === "image") texts.push(t("[image]"));
         }
       }
-      const text = texts.filter((t) => !t.trimStart().startsWith("<")).join("\n").trim();
-      if (text) this.messages.push({ role: "user", blocks: [{ kind: "text", text }] });
+      // Files sent along (attach.ts) show as their names.
+      const text = texts.filter((t) => !t.trimStart().startsWith("<")).join("\n").trim().replace(/^Attached file: (.+)$/gm, (_, p) => "📎 " + p.split(/[\\/]/).pop());
+      if (text || images.length) this.messages.push({ role: "user", blocks: [...images, ...(text ? [{ kind: "text" as const, text }] : [])] });
     } else if (e.type === "assistant") {
       const id = e.message?.id;
       let m = this.messages[this.messages.length - 1];
@@ -118,6 +125,7 @@ export class Chat {
   /** Live events from the running process. */
   private onEvent(e: any, isOpen: () => boolean) {
     this.lastActive = Date.now();
+    if (e.type === "system" && e.subtype === "init" && e.model) this.model = e.model;
     if (e.type === "stream_event") {
       const ev = e.event;
       if (ev?.type === "message_start") this.draft = "";
@@ -137,20 +145,31 @@ export class Chat {
     }
   }
 
-  async send(text: string, isOpen: () => boolean) {
+  /** opts: the model and effort to run with ("" for Claude Code's own setting). */
+  async send(text: string, isOpen: () => boolean, opts = { model: "", effort: "" }, att: Attachment[] = []) {
     text = text.trim();
-    if (!text || this.busy) return;
+    if ((!text && !att.length) || this.busy) return;
     this.error = "";
-    this.messages.push({ role: "user", blocks: [{ kind: "text", text }] });
+    const shown: Block[] = att.flatMap((a) => ("image" in a ? [{ kind: "image" as const, src: a.image }] : []));
+    const files = att.flatMap((a) => ("path" in a ? [a.name] : []));
+    const said = [text, ...files.map((f) => "📎 " + f)].filter(Boolean).join("\n");
+    this.messages.push({ role: "user", blocks: [...shown, ...(said ? [{ kind: "text" as const, text: said }] : [])] });
     this.busy = true;
     this.lastActive = Date.now();
     try {
+      // Another model or effort: Claude Code takes them when it starts, so start it again.
+      const want = `${opts.model}|${opts.effort}`;
+      if (this.running && this.startedWith !== want) {
+        await this.end();
+        Object.assign(this, { busy: true, error: "" }); // its exit isn't the end of this turn
+      }
       if (!this.running) {
-        await chatStart(this.key, this.cwd, !this.isNew, (e) => this.onEvent(e, isOpen));
+        await chatStart(this.key, this.cwd, !this.isNew, opts, (e) => this.onEvent(e, isOpen));
         this.running = true;
+        this.startedWith = want;
         this.isNew = false; // saved from the first message on: later starts resume it
       }
-      await chatSend(this.key, { type: "user", message: { role: "user", content: text } });
+      await chatSend(this.key, { type: "user", message: { role: "user", content: content(text, att) } });
     } catch (err) {
       this.busy = false;
       this.error = t("Couldn't send: {e}", { e: String(err) });
@@ -174,6 +193,13 @@ export class Chat {
 
   stop() {
     if (this.running) chatStop(this.key);
+  }
+
+  /** Stop the process and wait until it has gone (chat-exit), at most 5 s. */
+  private async end() {
+    chatStop(this.key);
+    this.model = "";
+    for (let i = 0; i < 100 && this.running; i++) await new Promise((r) => setTimeout(r, 50));
   }
 
   exited(error: string | null) {

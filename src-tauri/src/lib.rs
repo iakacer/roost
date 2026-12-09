@@ -134,6 +134,7 @@ pub fn run() {
             chat::chat_send,
             chat::chat_stop,
             chat::chat_stamp,
+            chat::attach_image,
             files::fs_list,
             files::fs_read,
             files::fs_stat,

@@ -7,6 +7,11 @@
   import { store, type Away } from "./store.svelte";
   import { t } from "./i18n.svelte";
   import { md } from "./markdown";
+  import { open as pickFiles } from "@tauri-apps/plugin-dialog";
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
+  import Icon from "./Icon.svelte";
+  import { prefs } from "./prefs.svelte";
+  import { fromFiles, fromPaths, type Attachment } from "./attach";
 
   /** away: Claude runs this conversation outside Roost; then this view only follows along. */
   let { chat, isOpen, away = null }: { chat: Chat; isOpen: () => boolean; away?: Away | null } = $props();
@@ -14,6 +19,58 @@
   let list: HTMLDivElement;
   let box = $state<HTMLTextAreaElement>();
   let stick = true; // keep following new output while the person is at the bottom
+  let att = $state<Attachment[]>([]);
+  let dropping = $state(false);
+  let root: HTMLDivElement;
+
+  const MODELS = [["fable", "Fable"], ["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]];
+  const EFFORTS = [["low", "Low effort"], ["medium", "Medium effort"], ["high", "High effort"], ["xhigh", "Extra high effort"], ["max", "Max effort"]];
+  /** claude-opus-5-5 → Opus 5.5 */
+  function pretty(id: string) {
+    const m = id.match(/claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?!\d))?/);
+    return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? "." + m[3] : ""}` : id;
+  }
+  function setOpt(k: "chatModel" | "chatEffort", v: string) {
+    prefs.set(k, v);
+    const note = t("Takes effect with your next message");
+    const last = chat.messages[chat.messages.length - 1];
+    if (chat.running && !(last?.role === "note" && (last.blocks[0] as any).text === note)) chat.messages.push({ role: "note", blocks: [{ kind: "text", text: note }] });
+  }
+
+  async function add(p: Promise<Attachment[]>) {
+    try {
+      att.push(...(await p));
+      box?.focus();
+    } catch (e) {
+      chat.error = t("Couldn't attach: {e}", { e: String(e) });
+    }
+  }
+  async function pick() {
+    const paths = await pickFiles({ multiple: true });
+    if (paths?.length) add(fromPaths(paths));
+  }
+  function onPaste(e: ClipboardEvent) {
+    const images = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+    if (!images.length) return;
+    e.preventDefault();
+    add(fromFiles(images));
+  }
+  // Files dropped on the window come with their paths (the webview's own drop, not the page's).
+  $effect(() => {
+    const inside = (p: { x: number; y: number }) => {
+      const r = root?.getBoundingClientRect(), x = p.x / devicePixelRatio, y = p.y / devicePixelRatio;
+      // On screen is enough: while dragging from Explorer, Explorer has the focus, not Roost.
+      return Boolean(r && store.shown(chat.key) && !away && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+    };
+    const off = getCurrentWebview().onDragDropEvent(({ payload: d }) => {
+      if (d.type === "over") dropping = inside(d.position);
+      else if (d.type === "drop") {
+        if (inside(d.position)) add(fromPaths(d.paths));
+        dropping = false;
+      } else if (d.type === "leave") dropping = false;
+    });
+    return () => void off.then((f) => f());
+  });
 
   /** Colour the code blocks of a finished reply (not the one still streaming in). */
   function hl(node: HTMLElement, _text: string) {
@@ -97,7 +154,7 @@
   });
 
   function send() {
-    if (!text.trim() || chat.busy || away) return;
+    if ((!text.trim() && !att.length) || chat.busy || away) return;
     // Claude Code has no /restart in chat mode (nor on Windows at all): stop it, and the next
     // message starts the newest Claude Code installed.
     if (/^\/(restart|update)$/.test(text.trim())) {
@@ -108,8 +165,9 @@
     }
     // A new conversation shows up in the list with its title once Claude has saved it.
     if (chat.isNew) for (const ms of [2500, 8000]) setTimeout(() => store.refresh(), ms);
-    chat.send(text, isOpen);
+    chat.send(text, isOpen, { model: prefs.p.chatModel, effort: prefs.p.chatEffort }, att);
     text = "";
+    att = [];
     stick = true;
     tick().then(autosize);
   }
@@ -146,7 +204,7 @@
   });
 </script>
 
-<div class="chat">
+<div class="chat" bind:this={root}>
   {#if pinned}
     <button class="pinbar" title={pinned.textContent} onclick={() => pinned && list.scrollTo({ top: pinned.offsetTop - 36 })}>
       {pinned.textContent}
@@ -166,7 +224,8 @@
     {/if}
     {#each chat.messages as m (m)}
       {#if m.role === "user"}
-        <div class="user">{m.blocks.map((b) => ("text" in b ? b.text : "")).join("\n")}</div>
+        {@const imgs = m.blocks.filter((b) => b.kind === "image")}
+        <div class="user">{#if imgs.length}<div class="uimgs">{#each imgs as b}<img src={b.src} alt="" />{/each}</div>{/if}{m.blocks.map((b) => (b.kind === "text" ? b.text : "")).filter(Boolean).join("\n")}</div>
       {:else if m.role === "note"}
         <div class="note">— {(m.blocks[0] as any).text} —</div>
       {:else}
@@ -176,7 +235,7 @@
               <div class="md" use:hl={b.text}>{@html md(b.text)}</div>
             {:else if b.kind === "thinking"}
               <details class="thinking"><summary>{t("Thinking")}</summary><div class="pre">{b.text}</div></details>
-            {:else}
+            {:else if b.kind === "tool"}
               <details class="tool" class:err={b.isError}>
                 <summary>
                   <span class="tname">{b.name}</span>
@@ -247,15 +306,38 @@
     </div>
   {/if}
   {#if away?.where !== "sub"}
-  <div class="composer">
+  <div class="composer" class:dropping>
+    {#if att.length}
+      <div class="atts">
+        {#each att as a, i}
+          <span class="att" title={"path" in a ? a.path : a.name}>
+            {#if "image" in a}<img src={a.image} alt="" />{:else}<Icon name="files" size={14} />{/if}
+            <span class="att-name">{a.name}</span>
+            <button title={t("Remove")} onclick={() => att.splice(i, 1)}><Icon name="close" size={12} /></button>
+          </span>
+        {/each}
+      </div>
+    {/if}
     <textarea bind:this={box} bind:value={text} rows="1" disabled={Boolean(away)}
       placeholder={away ? t("Reply where it is running") : t("Message Claude (Enter to send, Shift+Enter for a new line)")}
-      onkeydown={onKey} oninput={autosize}></textarea>
-    {#if chat.busy}
-      <button class="btn danger" onclick={() => chat.interrupt()}>{t("Stop")}</button>
-    {:else}
-      <button class="btn primary" disabled={!text.trim() || Boolean(away)} onclick={send}>{t("Send")}</button>
-    {/if}
+      onkeydown={onKey} oninput={autosize} onpaste={onPaste}></textarea>
+    <div class="bar">
+      <button class="plus" title={t("Attach files or images (or paste or drop them here)")} disabled={Boolean(away)} onclick={pick}><Icon name="plus" size={16} /></button>
+      <select class="opt" title={t("Model")} disabled={Boolean(away)} value={prefs.p.chatModel} onchange={(e) => setOpt("chatModel", e.currentTarget.value)}>
+        <option value="">{chat.model && !prefs.p.chatModel ? pretty(chat.model) : t("Default model")}</option>
+        {#each MODELS as [v, n]}<option value={v}>{n}</option>{/each}
+      </select>
+      <select class="opt" title={t("Effort")} disabled={Boolean(away)} value={prefs.p.chatEffort} onchange={(e) => setOpt("chatEffort", e.currentTarget.value)}>
+        <option value="">{t("Default effort")}</option>
+        {#each EFFORTS as [v, n]}<option value={v}>{t(n)}</option>{/each}
+      </select>
+      <span class="grow"></span>
+      {#if chat.busy}
+        <button class="btn danger" onclick={() => chat.interrupt()}>{t("Stop")}</button>
+      {:else}
+        <button class="btn primary" disabled={(!text.trim() && !att.length) || Boolean(away)} onclick={send}>{t("Send")}</button>
+      {/if}
+    </div>
   </div>
   {/if}
 </div>
@@ -323,9 +405,26 @@
     background: var(--accent-bg); color: var(--fg-2); font-size: 12.5px; }
   .awaybar :global(b) { color: var(--fg); }
   .awaybar .btn { margin-left: 8px; padding: 2px 10px; }
-  .composer { display: flex; gap: 8px; align-items: flex-end; margin: 0 16px 16px; padding: 8px 8px 8px 12px;
+  .composer { display: flex; flex-direction: column; gap: 4px; margin: 0 16px 16px; padding: 8px 8px 6px 12px;
     background: var(--raised); border: 1px solid var(--line-2); border-radius: 12px; }
-  .composer:focus-within { border-color: var(--accent); }
+  .composer:focus-within, .composer.dropping { border-color: var(--accent); }
+  .composer.dropping { background: var(--accent-bg); }
+  .bar { display: flex; align-items: center; gap: 4px; margin-left: -6px; }
+  .grow { flex: 1; }
+  .plus { display: grid; place-items: center; width: 28px; height: 28px; border: 0; background: none; border-radius: var(--r-sm); color: var(--fg-2); }
+  .plus:hover:not(:disabled), .opt:hover:not(:disabled) { background: var(--sel); color: var(--fg); }
+  .opt { field-sizing: content; appearance: none; background: none; border: 0; color: var(--fg-2); font-size: 12px; padding: 4px 8px; border-radius: var(--r-sm); cursor: pointer; outline: none; }
+  .opt option { background: var(--raised); color: var(--fg); }
+  .atts { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+  .att { display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 3px 4px 3px 3px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--panel); font-size: 12px; color: var(--fg-2); }
+  .att img { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; }
+  .att :global(svg) { flex: none; }
+  .att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .att button { display: grid; place-items: center; width: 18px; height: 18px; border: 0; background: none; border-radius: 4px; color: var(--fg-3); }
+  .att button:hover { background: var(--sel); color: var(--fg); }
+  .uimgs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .uimgs img { max-width: 180px; max-height: 140px; border-radius: 6px; display: block; }
+  .uimgs:last-child { margin-bottom: 0; }
   textarea { flex: 1; resize: none; background: none; border: 0; padding: 5px 0; font-size: 13.5px; outline: none; max-height: 240px; overflow-y: hidden; line-height: 1.5; }
   textarea::placeholder { color: var(--fg-3); }
   textarea:disabled { opacity: 0.5; }

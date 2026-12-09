@@ -22,6 +22,7 @@ memory, and they pick up where they left off when you click them.
 - A live status for each conversation, reported by Claude itself: working, waiting for you, done,
   idle or hibernated. Conversations running somewhere else (VS Code, another terminal) show up too.
 - Each conversation as a chat or as the real Claude Code terminal. Switch whenever you like.
+- In chat, pick the model and effort under the message box, and send images (paste, drop or +) and files along with a message.
 - Panes: split left and right or top and bottom, and maximize one when you need room.
 - Hibernation: after 15 idle minutes (you can change that) a conversation's Claude process exits.
   Click it to resume. Pin the ones that should keep running.

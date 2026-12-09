@@ -36,6 +36,9 @@ const DEFAULTS = {
   termFont: "MonaspaceArgon NF",
   termSize: 14,
   wsIcon: "folder" as WsIcon,
+  /** Chat: the model and effort Claude Code starts with ("": its own setting). */
+  chatModel: "",
+  chatEffort: "",
   /** Sidebar extras that can be turned off. */
   times: true,
   subs: true,

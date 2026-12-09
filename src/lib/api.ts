@@ -27,12 +27,14 @@ export const resetRuns = () => invoke<void>("reset_runs");
 /** start: byte offset of the oldest line returned (pass it as `before` for earlier ones); 0 at the beginning. */
 export const chatHistory = (id: string, before?: number) =>
   invoke<{ lines: string[]; start: number }>("chat_history", { id, before: before ?? null });
-export function chatStart(key: string, cwd: string, resume: boolean, onEvent: (e: any) => void) {
+export function chatStart(key: string, cwd: string, resume: boolean, opts: { model: string; effort: string }, onEvent: (e: any) => void) {
   const ch = new Channel<any>();
   ch.onmessage = onEvent;
-  return invoke<void>("chat_start", { key, cwd, resume, onEvent: ch });
+  return invoke<void>("chat_start", { key, cwd, resume, model: opts.model || null, effort: opts.effort || null, onEvent: ch });
 }
 export const chatSend = (key: string, obj: unknown) => invoke<void>("chat_send", { key, line: JSON.stringify(obj) });
+/** A picked image file as a data URL. */
+export const attachImage = (path: string) => invoke<string>("attach_image", { path });
 export const chatStop = (key: string) => invoke<void>("chat_stop", { key });
 /** When the conversation's file last changed (ms); 0 when there is none yet. */
 export const chatStamp = (id: string) => invoke<number>("chat_stamp", { id });
