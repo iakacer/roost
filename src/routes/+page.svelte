@@ -68,7 +68,7 @@
     const awake = awakeIn(store.workspaces.flatMap((w) => rows(w).map((r) => r.id)));
     return [
       { label: t("Import folder…"), hint: t("as a workspace"), icon: "folder", action: importFolder },
-      { label: t("Sleep all"), hint: awake.length ? t("{n} running", { n: awake.length }) : t("none running"), icon: "moon", action: () => store.sleepAll(awake) },
+      { label: t("Hibernate all"), hint: awake.length ? t("{n} running", { n: awake.length }) : t("none running"), icon: "moon", action: () => store.sleepAll(awake) },
     ];
   };
   const workspaceItems = (w: Workspace): MenuItem[] => {
@@ -77,14 +77,14 @@
     return [
       ...addItems(w.path),
       "-",
-      { label: t("Sleep all conversations here"), hint: awake.length ? String(awake.length) : "", icon: "moon", action: () => store.sleepAll(awake) },
+      { label: t("Hibernate all conversations here"), hint: awake.length ? String(awake.length) : "", icon: "moon", action: () => store.sleepAll(awake) },
       { label: t("Show in file manager"), icon: "folder", action: () => revealItemInDir(w.path) },
       ...(imported ? [{ label: t("Remove from list"), action: () => store.removeFolder(w.path) } as MenuItem] : []),
     ];
   };
   const conversationItems = (id: string, cwd: string, title: string): MenuItem[] => [
     { label: t("Open"), action: () => store.show(id, cwd, title) },
-    ...(store.awake(id) ? [{ label: t("Sleep"), icon: "moon", action: () => store.sleepAll([id]) } as MenuItem] : []),
+    ...(store.awake(id) ? [{ label: t("Hibernate"), icon: "moon", action: () => store.sleepAll([id]) } as MenuItem] : []),
     ...(store.runs[id] || store.chats[id]?.running ? [{ label: t("Restart Claude Code"), hint: "/restart", action: () => store.restart(id) } as MenuItem] : []),
     { label: store.keep[id] ? t("Stop keeping running") : t("Keep running"), icon: "pin", action: () => store.toggleKeep(id) },
     { label: t("Copy conversation ID"), action: () => navigator.clipboard.writeText(id) },
@@ -247,7 +247,7 @@
     <div class="brand" data-tauri-drag-region>
       <img src="/logo.svg" alt="" /><span class="grow" data-tauri-drag-region>Roost</span>
       <button class="icon-btn" class:on={searching || filter} title={t("Search")} onclick={() => { searching = !searching || !!filter; if (!searching) filter = ""; }}><Icon name="search" size={15} /></button>
-      <button class="icon-btn" title={t("Import folder, sleep all")} onclick={(e) => (menu = menuAt(e, headItems()))}><Icon name="plus" size={16} /></button>
+      <button class="icon-btn" title={t("Import folder, hibernate all")} onclick={(e) => (menu = menuAt(e, headItems()))}><Icon name="plus" size={16} /></button>
       <button class="icon-btn" title={t("Hide sidebar")} onclick={() => prefs.set("sideHidden", true)}><Icon name="sidebar" size={15} /></button>
     </div>
     {#if searching || filter}
@@ -441,7 +441,7 @@
       {#if available(version)}
         <button class="st-item update" title={RELEASES} onclick={() => openUrl(RELEASES)}>{t("Roost {v} is out", { v: update.latest })}</button>
       {/if}
-      <button class="st-item dim" title={t("Settings")} onclick={() => (settings = true)}>{t("Terminals open in {where}", { where: store.useRex ? "Rex" : "Roost" })} · {store.sleepMinutes ? t("sleep after {n} min idle", { n: store.sleepMinutes }) : t("never sleep")}</button>
+      <button class="st-item dim" title={t("Settings")} onclick={() => (settings = true)}>{t("Terminals open in {where}", { where: store.useRex ? "Rex" : "Roost" })} · {store.sleepMinutes ? t("hibernate after {n} min idle", { n: store.sleepMinutes }) : t("never hibernate")}</button>
     </footer>
     {:else}
       <div class="foot-gap"></div>

@@ -48,14 +48,14 @@
       {#if run?.rex && store.rex?.apps}
         <button class="btn ghost ic" title={t("Show in Rex: switch the Rex apps to this terminal too")} onclick={() => store.showInRexApps(o!.key)}><Icon name="cast" size={15} /></button>
       {/if}
-      <button class="btn ghost ic" class:on={store.keep[o.key]} title={store.keep[o.key] ? t("Kept running: won't sleep on its own (click to undo)") : t("Keep running: don't sleep on its own")} onclick={() => store.toggleKeep(o!.key)}>
+      <button class="btn ghost ic" class:on={store.keep[o.key]} title={store.keep[o.key] ? t("Kept running: won't hibernate on its own (click to undo)") : t("Keep running: don't hibernate on its own")} onclick={() => store.toggleKeep(o!.key)}>
         <Icon name="pin" size={15} />
       </button>
       {#if run || chat?.running}
         <!-- Claude Code on Windows can't restart itself for an update: this does (store.restart). Lit
              once Claude says an update is installed. -->
         <button class="btn ghost ic" class:lit={run?.update} title={run?.update ? t("Claude Code was updated: restart to use the new version") : t("Restart Claude Code") + " (/restart)"} onclick={() => store.restart(o!.key)}><Icon name="refresh" size={15} /></button>
-        <button class="btn ghost ic" title={t("Sleep: quit Claude and free its memory; click to pick up again")} onclick={() => store.sleep(o!.key)}><Icon name="moon" size={15} /></button>
+        <button class="btn ghost ic" title={t("Hibernate: quit Claude and free its memory; click to pick up again")} onclick={() => store.sleep(o!.key)}><Icon name="moon" size={15} /></button>
       {/if}
     {/if}
     {#if o?.shell}

@@ -3025,7 +3025,7 @@ dependencies = [
 
 [[package]]
 name = "roost"
-version = "0.13.6"
+version = "0.13.7"
 dependencies = [
  "base64 0.23.1",
  "dirs",

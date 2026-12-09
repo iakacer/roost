@@ -55,7 +55,7 @@ export const STATUS_WORDS: Record<Status, string> = {
   get idle() { return t("Idle"); },
   get starting() { return t("Starting"); },
   get error() { return t("Error"); },
-  get asleep() { return t("Asleep (no memory used)"); },
+  get asleep() { return t("Hibernated (no memory used)"); },
 };
 
 /** Where the terminal of a conversation opens: auto is Rex whenever Rex is installed. */
@@ -379,8 +379,9 @@ class Store {
         const run = this.runs[c.id];
         // Rex knows the state of the terminals Roost shows from it as well.
         if (run?.rex?.block_id === c.block_id && c.state) this.setState(c.id, rexWord(c.state), c.kind ?? undefined);
-        // Asleep in its tab and not on screen: stop showing it (its tab stays in Rex).
-        if (run?.rex?.block_id === c.block_id && c.asleep && !run.wake && !this.shown(c.id)) delete this.runs[c.id];
+        // Asleep in its tab and not on screen, or on screen as a chat: stop showing the terminal
+        // (its tab stays in Rex).
+        if (run?.rex?.block_id === c.block_id && c.asleep && !run.wake && (!this.shown(c.id) || this.viewOf(c.id) === "chat")) delete this.runs[c.id];
         if (run || c.asleep || (c.state !== "idle" && c.state !== "done")) delete this.rexIdle[c.id];
         else this.rexIdle[c.id] ??= now;
         // Roost's tabs carry the conversation's name, also once a new one gets its title.
@@ -569,7 +570,7 @@ class Store {
 
   /** Move a conversation to the Recycle Bin. Only once it no longer runs. */
   async deleteConversation(key: string) {
-    if (this.awake(key) || this.away(key)) return void (this.error = t("This conversation is still running. Put it to sleep first, then delete it."));
+    if (this.awake(key) || this.away(key)) return void (this.error = t("This conversation is still running. Hibernate it first, then delete it."));
     try {
       await deleteConversation(key);
       delete this.fresh[key];
@@ -636,7 +637,10 @@ class Store {
       if (this.useRex) this.runInRex(key, cwd, title, unsaved);
       else this.startTerminal(key, cwd, title, ["claude", unsaved ? "--session-id" : "--resume", key]);
     } else if (this.runs[key]) {
-      this.sleep(key); // the chat view loads the conversation again once the terminal is gone
+      // The terminal's Claude quits; the chat shows the conversation at once, and reads it again
+      // once Roost's own terminal has gone (term-exit). In Rex the tab stays, waiting (pollAway).
+      this.sleep(key);
+      this.chat(key, cwd);
     } else {
       this.chat(key, cwd);
     }

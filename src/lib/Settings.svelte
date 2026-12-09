@@ -91,10 +91,10 @@
       </section>
       <section>
         <div class="line">
-          <span class="grow">{t("Sleep after idle for")}</span>
+          <span class="grow">{t("Hibernate after idle for")}</span>
           {@render seg(SLEEP, store.sleepMinutes, (m) => store.setSleepMinutes(m))}
         </div>
-        <div class="hint">{t("Sleeping quits Claude and frees its memory; click the conversation to pick up where it left off. Conversations marked Keep running, and the ones on screen, never sleep.")}</div>
+        <div class="hint">{t("Hibernating quits Claude and frees its memory; click the conversation to pick up where it left off. Conversations marked Keep running, and the ones on screen, never hibernate.")}</div>
       </section>
       <section>
         <div class="line">
