@@ -239,5 +239,7 @@ const dict: Dict = {
   "{n} Rex apps connected": {"one": "{n} app Rex connectée", "other": "{n} apps Rex connectées"},
   "None": "Aucune",
   "Command Prompt": "Invite de commandes",
+  "Open terminal": "Ouvrir le terminal",
+  "Roost {v} is out": "Roost {v} est disponible",
 };
 export default dict;

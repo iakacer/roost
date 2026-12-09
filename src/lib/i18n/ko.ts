@@ -239,5 +239,7 @@ const dict: Dict = {
   "{n} Rex apps connected": "Rex 앱 {n}개 연결됨",
   "None": "없음",
   "Command Prompt": "명령 프롬프트",
+  "Open terminal": "터미널 열기",
+  "Roost {v} is out": "Roost {v} 출시",
 };
 export default dict;

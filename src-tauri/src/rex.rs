@@ -380,6 +380,12 @@ fn hold_exe() -> Result<String, String> {
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             std::fs::copy(&src, &dst).map_err(|e| e.to_string())?;
         }
+        // Earlier versions' copies: gone once no Rex tab runs them (a running one can't be deleted).
+        for f in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if f.path() != dst && f.file_name().to_string_lossy().starts_with("roost-hold-") {
+                let _ = std::fs::remove_file(f.path());
+            }
+        }
         return Ok(dst.to_string_lossy().into_owned());
     }
     Ok(src.to_string_lossy().into_owned())

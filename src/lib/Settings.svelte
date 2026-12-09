@@ -7,6 +7,7 @@
   import { prefs, THEMES, ACCENTS, ZOOMS, RADII, DENSITY, TERM_FONTS, type Theme } from "./prefs.svelte";
   import Icon from "./Icon.svelte";
   import { t, LANGS, lang } from "./i18n.svelte";
+  import { update, newer, RELEASES } from "./update.svelte";
 
   const REPO = "https://github.com/iakacer/roost";
 
@@ -65,7 +66,11 @@
     {/each}
     <div class="grow"></div>
     <div class="about">
-      <span>Roost {version}</span>
+      {#if version && newer(update.latest, version)}
+        <button class="btn ghost new" title={RELEASES} onclick={() => openUrl(RELEASES)}>{t("Roost {v} is out", { v: update.latest })}</button>
+      {:else}
+        <span>Roost {version}</span>
+      {/if}
       <button class="btn ghost" title={REPO} onclick={() => openUrl(REPO)}><Icon name="github" size={14} />GitHub</button>
     </div>
   </nav>
@@ -260,6 +265,7 @@
   .about {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 4px;
     padding-left: 10px;
@@ -268,6 +274,9 @@
   }
   .about .btn {
     padding: 4px 8px;
+  }
+  .about .new {
+    color: var(--accent);
   }
   .body {
     flex: 1;

@@ -93,11 +93,11 @@
       <div class="center"><div class="c-sub">{t("Starting in Rex…")}</div></div>
     {:else if o && view === "terminal" && !run}
       <div class="center">
-        <Icon name="moon" size={26} />
+        <Icon name={o.shell ? "rex" : "moon"} size={26} />
         <div class="c-title">{o.title}</div>
-        <div class="c-sub">{o.cwd} · {o.key.slice(0, 8)}</div>
+        <div class="c-sub">{o.cwd}{o.shell ? "" : ` · ${o.key.slice(0, 8)}`}</div>
         <button class="btn primary" onclick={() => (o!.shell ? store.showShell(o!.key) : store.show(o!.key, o!.cwd, o!.title))}>
-          {store.useRex ? t("Open in Rex") : t("Resume conversation")}
+          {store.useRex ? t("Open in Rex") : o.shell ? t("Open terminal") : t("Resume conversation")}
         </button>
         <div class="c-hint">{t("or press")} <kbd>Enter</kbd></div>
       </div>

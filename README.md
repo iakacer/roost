@@ -45,6 +45,9 @@ Roost runs on Windows 11. The Mac build exists in the code but hasn't been teste
 
 Roost uses the Claude Code you already have and its login. It doesn't ask for an API key.
 
+Once a day Roost asks GitHub for the latest release and shows a link in the status bar when there
+is a newer one. Nothing about you or your projects is sent.
+
 ## Works with Rex (optional)
 
 [Rex](https://superlogical.com/rex) is a terminal from Superlogical that keeps its sessions on a

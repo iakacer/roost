@@ -2,7 +2,8 @@
   import { onMount } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-  import { revealItemInDir } from "@tauri-apps/plugin-opener";
+  import { revealItemInDir, openUrl } from "@tauri-apps/plugin-opener";
+  import { getVersion } from "@tauri-apps/api/app";
   import { store, subRunning, STATUS_WORDS as label, type Status, type Layout } from "$lib/store.svelte";
   import Pane from "$lib/Pane.svelte";
   import { ago, folderKey, listShells, type Workspace, type SubAgent } from "$lib/api";
@@ -15,6 +16,7 @@
   import { prefs, applyPrefs } from "$lib/prefs.svelte";
   import { panel, showPanel } from "$lib/files.svelte";
   import { t } from "$lib/i18n.svelte";
+  import { update, checkUpdate, newer, RELEASES } from "$lib/update.svelte";
 
   /** A workspace's badge colour, the same every time for the same name. */
   const HUES = ["#3fae8f", "#d9677a", "#5b8def", "#e08a3c", "#9b7be0", "#4aa8c9"];
@@ -95,8 +97,19 @@
   const shellsIn = (w: Workspace) => Object.values(store.shells).filter((s) => folderKey(s.cwd) === folderKey(w.path));
 
   applyPrefs();
+  let version = $state("");
+  getVersion().then((v) => (version = v));
+  // An error goes away by itself after a while (or on a click).
+  $effect(() => {
+    const e = store.error;
+    if (!e) return;
+    const timer = setTimeout(() => store.error === e && (store.error = ""), 10_000);
+    return () => clearTimeout(timer);
+  });
+
   onMount(() => {
     store.init();
+    checkUpdate();
   });
 
   type Row = { id: string; title: string; modified: number };
@@ -424,6 +437,9 @@
         </button>
       {/if}
       <span class="grow"></span>
+      {#if version && newer(update.latest, version)}
+        <button class="st-item update" title={RELEASES} onclick={() => openUrl(RELEASES)}>{t("Roost {v} is out", { v: update.latest })}</button>
+      {/if}
       <button class="st-item dim" title={t("Settings")} onclick={() => (settings = true)}>{t("Terminals open in {where}", { where: store.useRex ? "Rex" : "Roost" })} · {store.sleepMinutes ? t("sleep after {n} min idle", { n: store.sleepMinutes }) : t("never sleep")}</button>
     </footer>
     {:else}
@@ -452,7 +468,7 @@
     {/if}
 
     {#if store.error}
-      <button class="toast" onclick={() => (store.error = "")}>{store.error}</button>
+      <button class="toast" onclick={() => (store.error = "")}>{store.error}<Icon name="close" size={12} /></button>
     {/if}
   </div>
 </div>
@@ -831,6 +847,9 @@
   .st-item.dim {
     color: var(--fg-3);
   }
+  .st-item.update {
+    color: var(--accent);
+  }
   .st-n {
     color: var(--fg-3);
   }
@@ -908,5 +927,13 @@
     color: #ffb8b8;
     text-align: left;
     box-shadow: 0 8px 24px #0008;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .toast :global(svg) {
+    flex: none;
+    margin-top: 3px;
+    opacity: 0.7;
   }
 </style>
