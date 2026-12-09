@@ -54,3 +54,7 @@ On Windows a newer ConPTY is bundled (`src-tauri/conpty`, see its README).
 `ROOST_DEBUG=1` saves the first 64 KB of each terminal's raw output to `%TEMP%\roost-<id>.raw`.
 `ROOST_INSTANCE=1` runs a second Roost next to the usual one (for testing); `ROOST_REX` points at
 a `rex` binary that isn't in a usual place.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled ConPTY (`src-tauri/conpty/`) is Microsoft's, also MIT.
