@@ -39,6 +39,12 @@ struct FileInfo {
     title: Option<String>,
 }
 
+/// The home folder Claude's files are under. `ROOST_HOME` replaces it, for testing and for
+/// screenshots with made-up projects.
+pub fn home() -> Option<PathBuf> {
+    std::env::var_os("ROOST_HOME").map(PathBuf::from).or_else(dirs::home_dir)
+}
+
 fn cache() -> &'static Mutex<HashMap<PathBuf, FileInfo>> {
     static C: OnceLock<Mutex<HashMap<PathBuf, FileInfo>>> = OnceLock::new();
     C.get_or_init(Default::default)
@@ -117,7 +123,7 @@ fn key(path: &str) -> String {
 }
 
 fn display_name(path: &str) -> String {
-    if let Some(home) = dirs::home_dir() {
+    if let Some(home) = home() {
         if key(path) == key(&home.to_string_lossy()) {
             return "~".into();
         }
@@ -138,8 +144,13 @@ fn yes() -> bool {
 }
 
 fn project_manager() -> Vec<PmProject> {
-    let Some(cfg) = dirs::config_dir() else { return vec![] };
-    let p = cfg.join("Code/User/globalStorage/alefragnani.project-manager/projects.json");
+    let p = match std::env::var_os("ROOST_HOME") {
+        Some(h) => PathBuf::from(h).join("project-manager.json"),
+        None => match dirs::config_dir() {
+            Some(cfg) => cfg.join("Code/User/globalStorage/alefragnani.project-manager/projects.json"),
+            None => return vec![],
+        },
+    };
     fs::read_to_string(p)
         .ok()
         .and_then(|s| serde_json::from_str::<Vec<PmProject>>(&s).ok())
@@ -151,7 +162,7 @@ fn project_manager() -> Vec<PmProject> {
 
 /// A conversation's title, `None` while it has none (nothing sent yet) or isn't saved.
 pub fn title_of(id: &str) -> Option<String> {
-    let root = dirs::home_dir()?.join(".claude").join("projects");
+    let root = home()?.join(".claude").join("projects");
     for dir in fs::read_dir(&root).ok()?.flatten() {
         let path = dir.path().join(format!("{id}.jsonl"));
         if let Ok(meta) = fs::metadata(&path) {
@@ -163,7 +174,7 @@ pub fn title_of(id: &str) -> Option<String> {
 
 pub fn workspaces() -> Vec<Workspace> {
     let mut by_folder: HashMap<String, (String, Vec<Session>)> = HashMap::new();
-    let root = dirs::home_dir().unwrap_or_default().join(".claude").join("projects");
+    let root = home().unwrap_or_default().join(".claude").join("projects");
     let mut seen = Vec::new();
     for dir in fs::read_dir(&root).into_iter().flatten().flatten() {
         if !dir.path().is_dir() {
@@ -251,7 +262,7 @@ pub struct SubAgent {
 
 /// The sub-agents of each of these conversations, newest first.
 pub fn subagents(ids: &[String]) -> HashMap<String, Vec<SubAgent>> {
-    let root = dirs::home_dir().unwrap_or_default().join(".claude").join("projects");
+    let root = home().unwrap_or_default().join(".claude").join("projects");
     let projects: Vec<PathBuf> = fs::read_dir(&root).into_iter().flatten().flatten().map(|d| d.path()).collect();
     let mut out = HashMap::new();
     for id in ids {
@@ -282,7 +293,7 @@ pub fn subagents(ids: &[String]) -> HashMap<String, Vec<SubAgent>> {
 /// Move a conversation to the Recycle Bin (the trash): its file and its folder (sub-agents,
 /// tool output).
 pub fn delete(id: &str) -> Result<(), String> {
-    let root = dirs::home_dir().ok_or("no home folder")?.join(".claude").join("projects");
+    let root = home().ok_or("no home folder")?.join(".claude").join("projects");
     let file = fs::read_dir(&root)
         .map_err(|e| e.to_string())?
         .flatten()

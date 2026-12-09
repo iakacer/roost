@@ -39,7 +39,7 @@ struct ChatExit {
 
 /// Where a conversation's file is: `~/.claude/projects/<any folder>/<id>.jsonl`.
 fn conversation_file(id: &str) -> Option<PathBuf> {
-    let root = dirs::home_dir()?.join(".claude").join("projects");
+    let root = crate::sessions::home()?.join(".claude").join("projects");
     std::fs::read_dir(root).ok()?.flatten().map(|d| d.path().join(format!("{id}.jsonl"))).find(|p| p.is_file())
 }
 

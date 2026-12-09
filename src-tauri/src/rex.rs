@@ -20,6 +20,9 @@ fn chosen_file() -> Option<PathBuf> {
 /// Where `rex` is: ROOST_REX, the place chosen in the Rex bar, PATH, then where its installers
 /// put it. Apps started from the Finder or Start menu don't get a shell's PATH, hence the known places.
 fn locate() -> Option<PathBuf> {
+    if std::env::var_os("ROOST_REX").is_some_and(|v| v == "none") {
+        return None; // testing: as if Rex weren't installed
+    }
     if let Some(p) = std::env::var_os("ROOST_REX").map(PathBuf::from).filter(|p| p.is_file()) {
         return Some(p);
     }

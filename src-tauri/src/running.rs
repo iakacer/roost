@@ -29,7 +29,7 @@ struct SessionFile {
 
 /// Every live Claude process with its conversation, by pid.
 pub fn by_pid() -> HashMap<u32, Running> {
-    let Some(dir) = dirs::home_dir().map(|h| h.join(".claude").join("sessions")) else { return HashMap::new() };
+    let Some(dir) = crate::sessions::home().map(|h| h.join(".claude").join("sessions")) else { return HashMap::new() };
     let Ok(entries) = std::fs::read_dir(dir) else { return HashMap::new() };
     let files: Vec<SessionFile> = entries
         .flatten()

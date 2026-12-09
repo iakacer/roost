@@ -12,6 +12,8 @@ Roost lists every project and every conversation in one sidebar. A dot next to e
 what Claude is doing right now. Conversations you stop looking at go to sleep and free their
 memory, and they pick up where they left off when you click them.
 
+![Roost with a conversation in chat view and the Git diff of the file Claude changed](docs/screenshot.png)
+
 ## What you get
 
 - Your projects in a sidebar, each with its conversations, newest first. Roost reads the list from
@@ -70,9 +72,11 @@ You need Node.js and Rust.
     npm run check                          # type check
     node scripts/i18n-check.mjs            # every language has every text
 
-`ROOST_INSTANCE=1` starts a second Roost next to the one you use, for testing. `ROOST_REX` points
-at a `rex` binary in an unusual place. `ROOST_DEBUG=1` saves the first 64 KB of each terminal's
-output to `%TEMP%\roost-<id>.raw`.
+`ROOST_INSTANCE=1` starts a second Roost next to the one you use, for testing. `ROOST_HOME` reads
+Claude's files from another folder instead of your home (the screenshot above uses made-up
+projects this way). `ROOST_REX` points at a `rex` binary in an unusual place, and
+`ROOST_REX=none` acts as if Rex weren't installed. `ROOST_DEBUG=1` saves the first 64 KB of each
+terminal's output to `%TEMP%\roost-<id>.raw`.
 
 ## Credits
 

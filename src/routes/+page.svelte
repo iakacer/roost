@@ -406,7 +406,7 @@
 
     {#if prefs.p.statusBar}
     <footer>
-      {#if store.rex}
+      {#if store.rex?.found}
         <button class="st-item" onclick={() => (settings = true)} onpointerenter={(e) => store.rex?.running && peekOpen("rex", e)} onpointerleave={peekClose}>
           <span class="dot {store.rex.running && store.rex.apps ? 'working' : store.rex.running ? 'idle' : 'asleep'} still"></span>
           Rex · {#if !store.rex.found}{t("not found")}{:else if !store.rex.running}{t("The server isn't running")}{:else if store.rex.apps}{t("connected")}{:else}{t("no Rex app open")}{/if}
