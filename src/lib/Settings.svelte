@@ -4,7 +4,7 @@
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { rexActionInstalled, rexInstallAction, rexStart, rexUse } from "./api";
   import { store } from "./store.svelte";
-  import { prefs, THEMES, ACCENTS, ZOOMS, RADII, DENSITY, TERM_FONTS, type Theme } from "./prefs.svelte";
+  import { prefs, THEMES, ACCENTS, ZOOMS, RADII, DENSITY, TERM_FONTS, WS_ICONS, type Theme } from "./prefs.svelte";
   import Icon from "./Icon.svelte";
   import { t, LANGS, lang } from "./i18n.svelte";
   import { update, checkUpdate, available, RELEASES } from "./update.svelte";
@@ -45,7 +45,7 @@
   }
   const SLEEP = [[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hour"], [0, "Never"]] as const;
   const HOST = [["auto", "Auto"], ["rex", "Rex"], ["roost", "Roost"]] as const;
-  const SHOW = [["badges", "Workspace letter badges"], ["times", "Conversation times"], ["subs", "Subagents"], ["statusBar", "Status bar"]] as const;
+  const SHOW = [["times", "Conversation times"], ["subs", "Subagents"], ["statusBar", "Status bar"]] as const;
   const themes = Object.entries(THEMES) as [Theme, (typeof THEMES)[Theme]][];
 </script>
 
@@ -144,6 +144,10 @@
         <div class="line">
           <span class="grow">{t("Sidebar spacing")}</span>
           {@render seg(Object.entries(DENSITY).map(([k, v]) => [Number(k), v[0]] as const), prefs.p.density, (d) => prefs.set("density", d as 0))}
+        </div>
+        <div class="line">
+          <span class="grow">{t("Workspace icons")}</span>
+          {@render seg(WS_ICONS, prefs.p.wsIcon, (v) => prefs.set("wsIcon", v))}
         </div>
         <div class="line">
           <span class="grow">{t("Sidebar width")}</span>

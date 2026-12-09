@@ -18,6 +18,9 @@ export const ACCENTS = ["#8b95ff", "#5aa6ff", "#3fc1c9", "#4cc47a", "#e0a03c", "
 export const ZOOMS = [0.9, 1, 1.1, 1.25] as const;
 export const RADII = { 0: ["Square", 3, 2], 1: ["Small", 6, 4], 2: ["Medium", 10, 6], 3: ["Large", 14, 9] } as const;
 export const DENSITY = { 0: ["Compact", 3], 1: ["Standard", 5], 2: ["Roomy", 7] } as const;
+/** How a workspace shows in the sidebar: a folder, its first letter (outlined, tinted or in colour), or just its name. */
+export const WS_ICONS = [["folder", "Folder"], ["letter", "Letter"], ["tint", "Tinted"], ["color", "Colour"], ["none", "No icon"]] as const;
+export type WsIcon = (typeof WS_ICONS)[number][0];
 export const TERM_FONTS = ["MonaspaceArgon NF", "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "Fira Code", "Consolas"];
 
 const DEFAULTS = {
@@ -32,8 +35,8 @@ const DEFAULTS = {
   sideHidden: false,
   termFont: "MonaspaceArgon NF",
   termSize: 14,
+  wsIcon: "folder" as WsIcon,
   /** Sidebar extras that can be turned off. */
-  badges: true,
   times: true,
   subs: true,
   statusBar: true,

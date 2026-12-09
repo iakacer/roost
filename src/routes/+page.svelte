@@ -311,7 +311,11 @@
           <div class="g-row" role="button" tabindex="0" onclick={() => store.toggle(w.path)}
             oncontextmenu={(e) => (menu = menuAt(e, workspaceItems(w)))}
             onkeydown={(e) => e.key === "Enter" && store.toggle(w.path)} title={w.path}>
-            <span class="g-icon" class:mono={!prefs.p.badges} style:background={prefs.p.badges ? hue(w.name) : undefined}>{[...w.name][0]?.toUpperCase()}</span>
+            {#if prefs.p.wsIcon !== "none"}
+              <span class="g-icon {prefs.p.wsIcon}" style:--h={hue(w.name)}>
+                {#if prefs.p.wsIcon === "folder"}<Icon name="folder" size={15} />{:else}{[...w.name][0]?.toUpperCase()}{/if}
+              </span>
+            {/if}
             <span class="g-name">{w.name}</span>
             {#if c.working}<span class="count working">{c.working}</span>{/if}
             {#if c.blocked}<span class="count blocked">{c.blocked}</span>{/if}
@@ -590,13 +594,24 @@
     display: grid;
     place-items: center;
     border-radius: 5px;
-    color: #fff;
+    color: var(--fg-2);
     font-size: 11px;
     font-weight: 700;
   }
-  .g-icon.mono {
-    background: var(--raised);
-    color: var(--fg-2);
+  .g-icon.folder {
+    color: var(--fg-3);
+  }
+  .g-icon.letter {
+    border: 1px solid var(--line-2);
+    font-weight: 600;
+  }
+  .g-icon.tint {
+    background: color-mix(in srgb, var(--h) 18%, transparent);
+    color: color-mix(in srgb, var(--h) 75%, white);
+  }
+  .g-icon.color {
+    background: var(--h);
+    color: #fff;
   }
   .g-icon.host {
     color: var(--fg-2);
