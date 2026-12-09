@@ -243,7 +243,7 @@
 
 <div class="app">
   {#if !prefs.p.sideHidden}
-  <aside class:mac={navigator.userAgent.includes("Mac")}>
+  <aside class:mac={navigator.userAgent.includes("Mac")} class:quiet={!prefs.p.asleepDots}>
     <div class="brand" data-tauri-drag-region>
       <img src="/logo.svg" alt="" /><span class="grow" data-tauri-drag-region>Roost</span>
       <button class="icon-btn" class:on={searching || filter} title={t("Search")} onclick={() => { searching = !searching || !!filter; if (!searching) filter = ""; }}><Icon name="search" size={15} /></button>
@@ -597,6 +597,10 @@
     color: var(--fg-2);
     font-size: 11px;
     font-weight: 700;
+  }
+  /* Hibernated conversations without their circle: only the dots that say something stay (the column keeps its place). */
+  aside.quiet .dot.asleep {
+    visibility: hidden;
   }
   .g-icon.folder {
     color: var(--fg-3);

@@ -61,6 +61,7 @@ const dict: Dict = {
   "No icon": "不顯示",
   "Conversation times": "對話時間",
   "Subagents": "子 agent",
+  "Hibernated circles": "休眠對話的空心圓",
   "Status bar": "底部狀態列",
   "Settings": "設定",
   "Close": "關閉",

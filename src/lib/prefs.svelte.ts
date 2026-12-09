@@ -39,6 +39,8 @@ const DEFAULTS = {
   /** Sidebar extras that can be turned off. */
   times: true,
   subs: true,
+  /** The empty circle of a hibernated conversation in the sidebar. */
+  asleepDots: true,
   statusBar: true,
   /** Ask GitHub once a day for a newer Roost (update.svelte.ts). */
   updates: true,

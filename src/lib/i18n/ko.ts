@@ -61,6 +61,7 @@ const dict: Dict = {
   "No icon": "없음",
   "Conversation times": "대화 시간",
   "Subagents": "하위 에이전트",
+  "Hibernated circles": "최대 절전 대화의 빈 원",
   "Status bar": "상태 표시줄",
   "Settings": "설정",
   "Close": "닫기",

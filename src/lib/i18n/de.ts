@@ -61,6 +61,7 @@ const dict: Dict = {
   "No icon": "Ohne",
   "Conversation times": "Zeit der Unterhaltungen",
   "Subagents": "Subagenten",
+  "Hibernated circles": "Kreise der Unterhaltungen im Ruhezustand",
   "Status bar": "Statusleiste",
   "Settings": "Einstellungen",
   "Close": "Schließen",

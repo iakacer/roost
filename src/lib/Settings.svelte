@@ -45,7 +45,7 @@
   }
   const SLEEP = [[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hour"], [0, "Never"]] as const;
   const HOST = [["auto", "Auto"], ["rex", "Rex"], ["roost", "Roost"]] as const;
-  const SHOW = [["times", "Conversation times"], ["subs", "Subagents"], ["statusBar", "Status bar"]] as const;
+  const SHOW = [["times", "Conversation times"], ["subs", "Subagents"], ["asleepDots", "Hibernated circles"], ["statusBar", "Status bar"]] as const;
   const themes = Object.entries(THEMES) as [Theme, (typeof THEMES)[Theme]][];
 </script>
 
