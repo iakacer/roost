@@ -1,6 +1,7 @@
 mod chat;
 mod files;
 mod hold;
+mod mods;
 mod rex;
 mod rexlink;
 mod running;
@@ -137,6 +138,10 @@ pub fn run() {
             chat::chat_stamp,
             chat::attach_image,
             update::update_install,
+            mods::mods_list,
+            mods::mod_file,
+            mods::mod_run,
+            mods::mods_open_folder,
             files::fs_list,
             files::fs_read,
             files::fs_stat,

@@ -3,6 +3,7 @@
 // is one entry here; components read the variables, so none of them needs to know about this.
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
+import { mods } from "./mods.svelte";
 
 /** Colour sets (names in English: the page translates them), all dark (Claude's terminal colours are made for a dark background). */
 export const THEMES = {
@@ -26,7 +27,8 @@ export const TERM_FONTS = ["MonaspaceArgon NF", "Cascadia Mono", "Cascadia Code"
 const DEFAULTS = {
   /** The interface language (i18n.svelte.ts). */
   lang: "en" as string,
-  theme: "graphite" as Theme,
+  /** A built-in theme, or a mod's: `mod:<mod>:<theme>` (mods.svelte.ts). */
+  theme: "graphite" as string,
   accent: ACCENTS[0] as string,
   zoom: 1,
   radius: 2 as keyof typeof RADII,
@@ -47,6 +49,8 @@ const DEFAULTS = {
   statusBar: true,
   /** A sound when a conversation finishes and when Claude needs an answer (sound.ts). */
   sounds: "all" as "all" | "input" | "off",
+  /** Whose sounds: "" Roost's own, else a mod's (its id). */
+  soundSet: "",
   /** A short note beside the sidebar for the same moments (+page.svelte). */
   notes: true,
   /** Ask GitHub once a day for a newer Roost (update.svelte.ts). */
@@ -67,7 +71,7 @@ class Store {
   }
 
   get colors() {
-    return THEMES[this.p.theme] ?? THEMES.graphite;
+    return THEMES[this.p.theme as Theme] ?? mods.theme(this.p.theme) ?? THEMES.graphite;
   }
   /** The terminal's font, with fallbacks for missing glyphs. */
   get termFamily() {

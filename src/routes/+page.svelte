@@ -15,6 +15,9 @@
   import Icon from "$lib/Icon.svelte";
   import Settings, { type SettingsTab } from "$lib/Settings.svelte";
   import ConvList, { type Conv, type ConvGroup } from "$lib/ConvList.svelte";
+  import { conversationItems, convItems, shellItems, modItems } from "$lib/menus";
+  import { emit, onEvent } from "$lib/events";
+  import { mods } from "$lib/mods.svelte";
   import { prefs, applyPrefs } from "$lib/prefs.svelte";
   import { panel, showPanel } from "$lib/files.svelte";
   import { t } from "$lib/i18n.svelte";
@@ -100,25 +103,10 @@
       { label: t("Sleep all conversations here"), hint: awake.length ? String(awake.length) : "", icon: "moon", action: () => store.sleepAll(awake) },
       { label: t("Hibernate all conversations here"), hint: t("closes Rex tabs"), action: () => store.hibernateAll(deep) },
       { label: t("Show in file manager"), icon: "folder", action: () => revealItemInDir(w.path) },
+      ...modItems("workspace", { cwd: w.path, name: w.name }),
       ...(imported ? [{ label: t("Remove from list"), action: () => store.removeFolder(w.path) } as MenuItem] : []),
     ];
   };
-  const conversationItems = (id: string, cwd: string, title: string): MenuItem[] => [
-    { label: t("Open"), action: () => store.show(id, cwd, title) },
-    ...(store.canSleep(id) ? [{ label: t("Sleep"), icon: "moon", action: () => store.sleepAll([id]) } as MenuItem] : []),
-    ...(store.canSleep(id) || store.sleepingTab(id) ? [{ label: t("Hibernate"), hint: t("closes its Rex tab"), action: () => store.hibernateAll([id]) } as MenuItem] : []),
-    ...(store.runs[id] || store.chats[id]?.running ? [{ label: t("Restart Claude Code"), hint: "/restart", action: () => store.restart(id) } as MenuItem] : []),
-    { label: store.keep[id] ? t("Stop keeping running") : t("Keep running"), icon: "pin", action: () => store.toggleKeep(id) },
-    { label: t("Copy conversation ID"), action: () => navigator.clipboard.writeText(id) },
-    "-",
-    { label: t("Remove from list"), hint: t("Claude's file stays"), action: () => store.hide(id) },
-    { label: t("Delete conversation"), hint: t("to the Recycle Bin"), icon: "close", danger: true, confirm: t("Click again: move to the Recycle Bin"), action: () => store.deleteConversation(id) },
-  ];
-  const convItems = (c: Conv) => conversationItems(c.id, c.cwd, c.title).filter((it) => c.cwd || it === "-" || it.label !== t("Open"));
-  const shellItems = (key: string): MenuItem[] => [
-    { label: t("Open"), action: () => store.showShell(key) },
-    { label: t("Close terminal"), icon: "close", danger: true, action: () => store.closeShell(key) },
-  ];
   const shellsIn = (w: Workspace) => Object.values(store.shells).filter((s) => folderKey(s.cwd) === folderKey(w.path));
 
   applyPrefs();
@@ -134,6 +122,7 @@
 
   onMount(() => {
     store.init();
+    mods.load().catch(() => {});
     checkUpdate();
     readySound();
   });
@@ -188,28 +177,29 @@
     const timer = setTimeout(() => update.pending && !busy && install(), 10_000);
     return () => clearTimeout(timer);
   });
-  // A sound and a note beside the sidebar when a conversation finishes, or Claude needs an
-  // answer, unless it is the one being looked at (Roost in front and the conversation on screen).
+  // A conversation finishes, or Claude needs an answer: an event (events.ts), unless it is the
+  // one being looked at (Roost in front and the conversation on screen). Roost answers with a
+  // sound and a note beside the sidebar.
   let heard: Record<string, Status> = {};
   $effect(() => {
     const now: Record<string, Status> = {};
     const where: Record<string, [string, string]> = {};
     for (const w of store.workspaces) for (const r of rows(w)) (now[r.id] = stateOf(r.id)), (where[r.id] = [r.title, w.path]);
-    const mode = prefs.p.sounds;
     untrack(() => {
       for (const [id, s] of Object.entries(now)) {
         const was = heard[id];
         if (!was || was === s || (document.hasFocus() && store.shown(id))) continue;
-        if (s === "blocked") {
-          if (mode !== "off") chime("input");
-          popNote(id, "input", ...where[id]);
-        } else if (s === "done" && (was === "working" || was === "starting")) {
-          if (mode === "all") chime("done");
-          popNote(id, "done", ...where[id]);
-        }
+        const [title, cwd] = where[id];
+        if (s === "blocked") emit({ kind: "input", id, title, cwd });
+        else if (s === "done" && (was === "working" || was === "starting")) emit({ kind: "done", id, title, cwd });
       }
       heard = now;
     });
+  });
+  onEvent((e) => {
+    const mode = prefs.p.sounds;
+    if (mode === "all" || (mode === "input" && e.kind === "input")) chime(e.kind);
+    popNote(e.id, e.kind, e.title, e.cwd);
   });
 
   /** The notes: at most three, each tied (CSS anchor positioning) to its conversation's status

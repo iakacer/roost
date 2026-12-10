@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export type SettingsTab = "general" | "look" | "rex" | "running" | "inrex";
+  export type SettingsTab = "general" | "look" | "rex" | "mods" | "running" | "inrex";
 </script>
 
 <script lang="ts">
@@ -16,6 +16,7 @@
   import { t, LANGS, lang } from "./i18n.svelte";
   import { update, checkUpdate, available, RELEASES } from "./update.svelte";
   import { chime } from "./sound";
+  import { mods } from "./mods.svelte";
 
   const REPO = "https://github.com/iakacer/roost";
 
@@ -40,7 +41,15 @@
     else if (!open && dialog.open) dialog.close();
   });
 
-  const TABS: [SettingsTab, string][] = [["general", "General"], ["look", "Appearance"], ["rex", "Rex"]];
+  const TABS: [SettingsTab, string][] = [["general", "General"], ["look", "Appearance"], ["rex", "Rex"], ["mods", "Mods"]];
+  const MODS_DOC = "https://github.com/iakacer/roost/blob/main/docs/mods.md";
+  /** What a mod adds, in a few words. */
+  const adds = (m: (typeof mods.list)[number]) =>
+    [
+      m.themes.length && t("Themes: {n}", { n: m.themes.length }),
+      (m.sounds.done || m.sounds.input) && t("Sounds"),
+      m.commands.length && t("Commands: {n}", { n: m.commands.length }),
+    ].filter(Boolean).join(" · ");
   const LISTS: [SettingsTab, string][] = [["running", "Running"], ["inrex", "Conversations in Rex"]];
 
   let version = $state("");
@@ -67,7 +76,11 @@
   const SLEEP = [[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hour"], [0, "Never"]] as const;
   const HOST = [["auto", "Auto"], ["rex", "Rex"], ["roost", "Roost"]] as const;
   const SHOW = [["times", "Conversation times"], ["subs", "Subagents"], ["asleepDots", "Hibernated circles"], ["statusBar", "Status bar"]] as const;
-  const themes = Object.entries(THEMES) as [Theme, (typeof THEMES)[Theme]][];
+  // Roost's themes, then the ones mods bring (their names aren't translated).
+  let themes = $derived([
+    ...(Object.entries(THEMES) as [Theme, (typeof THEMES)[Theme]][]).map(([id, th]) => [id, { ...th, name: t(th.name) }] as const),
+    ...mods.themes,
+  ]);
 </script>
 
 {#snippet seg<T>(items: readonly (readonly [T, string])[], value: T, pick: (v: T) => void)}
@@ -142,6 +155,15 @@
           {@render seg([["all", "Finished and needs you"], ["input", "Needs you"], ["off", "Off"]] as const, prefs.p.sounds,
             (v) => (prefs.set("sounds", v), v !== "off" && chime(v === "all" ? "done" : "input")))}
         </div>
+        {#if mods.soundSets.length}
+          <div class="line">
+            <span class="grow">{t("Sound set")}</span>
+            <select class="field" value={prefs.p.soundSet} onchange={(e) => (prefs.set("soundSet", e.currentTarget.value), chime("done"))}>
+              <option value="">Roost</option>
+              {#each mods.soundSets as m}<option value={m.id}>{m.name}</option>{/each}
+            </select>
+          </div>
+        {/if}
         <div class="line">
           <span class="grow">{t("Notes beside the sidebar")}</span>
           {@render seg([[true, "Show"], [false, "Off"]] as const, prefs.p.notes, (v) => prefs.set("notes", v))}
@@ -174,7 +196,7 @@
                 <span class="pv-side"><i style:background={th.fg3}></i><i style:background={prefs.p.accent}></i><i style:background={th.fg3}></i></span>
                 <span class="pv-card" style:background={th.panel} style:border-color={th.line}><i style:background={th.fg2}></i><i style:background={th.fg3}></i></span>
               </span>
-              {t(th.name)}
+              {th.name}
             </button>
           {/each}
         </div>
@@ -272,6 +294,35 @@
           {#if store.rex.error}<div class="hint">{t("Rex says: {e}", { e: store.rex.error })}</div>{/if}
         </section>
       {/if}
+    {:else if tab === "mods"}
+      <h2>{t("Mods")}</h2>
+      <div class="hint list-hint">{t("A mod adds themes, sounds or menu commands. Each is a folder with a mod.json in the mods folder.")}</div>
+      <div class="line mod-bar">
+        <button class="btn" onclick={() => mods.openFolder().catch((e) => (store.error = String(e)))}>{t("Open the mods folder")}</button>
+        <button class="btn ghost" onclick={() => mods.load()}>{t("Reload")}</button>
+        <span class="grow"></span>
+        <button class="btn ghost" title={MODS_DOC} onclick={() => openUrl(MODS_DOC)}>{t("How to make one")}</button>
+      </div>
+      {#if store.error}<div class="hint err">{store.error}</div>{/if}
+      {#each mods.list as m (m.id)}
+        <section>
+          <label class="line">
+            <span class="grow"><span class="label">{m.name}</span><span class="hint meta">{[m.version, m.author].filter(Boolean).join(" · ")}</span></span>
+            {#if !m.error}<input type="checkbox" class="switch" checked={mods.enabled(m)} onchange={(e) => mods.setOn(m.id, e.currentTarget.checked)} />{/if}
+          </label>
+          {#if m.description}<div class="hint">{m.description}</div>{/if}
+          {#if m.error}
+            <div class="hint err">{t("Can't be used: {e}", { e: m.error })}</div>
+          {:else}
+            <div class="hint">{adds(m)}</div>
+            {#each m.commands as c (c.id)}
+              <div class="hint">{t("“{label}” runs:", { label: c.label })} <code>{c.run.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ")}</code></div>
+            {/each}
+          {/if}
+        </section>
+      {:else}
+        <section><div class="hint">{t("No mods yet.")}</div></section>
+      {/each}
     {:else if tab === "running" || tab === "inrex"}
       <h2>
         {tab === "running" ? t("Running") : t("Conversations in Rex")}
@@ -417,6 +468,16 @@
   .err {
     margin-bottom: 12px;
     color: var(--error);
+  }
+  .meta {
+    margin-left: 8px;
+  }
+  .mod-bar {
+    margin-bottom: 14px;
+  }
+  code {
+    font-family: var(--mono);
+    color: var(--fg-2);
   }
   section.list {
     gap: 0;

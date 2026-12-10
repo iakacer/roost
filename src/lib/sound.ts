@@ -1,6 +1,11 @@
 // Roost's two sounds, made on the spot (no audio files): a conversation finished, or Claude needs
 // an answer (permission, a question). Soft sine notes with a quick fade, quiet next to other apps.
+// A mod can bring its own two (Settings > General > Sound set).
+import { prefs } from "./prefs.svelte";
+import { mods } from "./mods.svelte";
+
 let ctx: AudioContext | null = null;
+const decoded = new Map<ArrayBuffer, Promise<AudioBuffer>>();
 
 /** The page may only start sound after the person has clicked or typed once: get ready then. */
 export function readySound() {
@@ -26,16 +31,34 @@ export function chime(kind: keyof typeof NOTES) {
   last = now;
   ctx ??= new AudioContext();
   if (ctx.state === "suspended") ctx.resume();
-  const t0 = ctx.currentTime + 0.02;
+  const file = prefs.p.soundSet ? mods.soundOf(prefs.p.soundSet, kind) : null;
+  if (file) return void play(file).catch(() => notes(kind));
+  notes(kind);
+}
+
+/** A mod's sound file (any format the webview plays: wav, mp3, ogg …). */
+async function play(file: Promise<ArrayBuffer>) {
+  const c = ctx!;
+  const bytes = await file;
+  if (!decoded.has(bytes)) decoded.set(bytes, c.decodeAudioData(bytes.slice(0)));
+  const src = c.createBufferSource();
+  src.buffer = await decoded.get(bytes)!;
+  src.connect(c.destination);
+  src.start();
+}
+
+function notes(kind: keyof typeof NOTES) {
+  const c = ctx!;
+  const t0 = c.currentTime + 0.02;
   for (const [freq, at] of NOTES[kind]) {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+    const osc = c.createOscillator();
+    const gain = c.createGain();
     osc.type = "sine";
     osc.frequency.value = freq;
     gain.gain.setValueAtTime(0, t0 + at);
     gain.gain.linearRampToValueAtTime(0.16, t0 + at + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.001, t0 + at + 0.45);
-    osc.connect(gain).connect(ctx.destination);
+    osc.connect(gain).connect(c.destination);
     osc.start(t0 + at);
     osc.stop(t0 + at + 0.5);
   }
