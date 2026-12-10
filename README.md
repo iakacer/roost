@@ -88,6 +88,8 @@ its own:
 - Other Rex servers your Rex knows about (a Mac on your Tailscale network, for example) appear in
   the sidebar at the top, each in its own lightly tinted block with its name centred. Their Rex
   spaces fold like your workspaces, and Roost can show and type into their terminals.
+- Right-click a host's name, a workspace or a Rex space to give it a background colour. A space
+  keeps its colour inside its host's block, so you can see what belongs where.
 - Rex's command palette gets an "Open in Roost" action for the terminal you're looking at.
 
 Without Rex, Roost uses its own terminals, which stop when Roost closes. Settings > Rex chooses

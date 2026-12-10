@@ -20,7 +20,7 @@
   import { emit, onEvent } from "$lib/events";
   import { mods } from "$lib/mods.svelte";
   import ModPanel from "$lib/ModPanel.svelte";
-  import { prefs, applyPrefs, THEMES } from "$lib/prefs.svelte";
+  import { prefs, applyPrefs, THEMES, ACCENTS } from "$lib/prefs.svelte";
   import Palette, { type PaletteItem } from "$lib/Palette.svelte";
   import { panel, showPanel } from "$lib/files.svelte";
   import { t } from "$lib/i18n.svelte";
@@ -94,6 +94,32 @@
       { label: t("Hibernate all"), hint: t("closes Rex tabs"), action: () => store.hibernateAll(deep) },
     ];
   };
+  /** Background colours picked by right-click (prefs.tints): a Rex host's block, a folder's. */
+  const tintOf = (key: string): string | undefined => prefs.p.tints[key];
+  function setTint(key: string, c: string | null) {
+    const next = { ...prefs.p.tints };
+    if (c) next[key] = c;
+    else delete next[key];
+    prefs.set("tints", next);
+  }
+  // The colour picker lives outside the menu: the menu closes when the picker takes the focus.
+  let picker = $state<HTMLInputElement>();
+  let picking = "";
+  let menuPos = { x: 0, y: 0 };
+  $effect(() => {
+    if (menu) menuPos = { x: menu.x, y: menu.y };
+  });
+  function pickTint(key: string) {
+    if (!picker) return;
+    picking = key;
+    picker.value = tintOf(key) ?? prefs.p.accent;
+    picker.style.left = `${menuPos.x}px`;
+    picker.style.top = `${menuPos.y}px`;
+    picker.click();
+  }
+  const tintItems = (key: string): MenuItem[] => [
+    { label: t("Background colour"), swatches: ACCENTS, current: tintOf(key), pick: (c) => setTint(key, c), custom: () => pickTint(key) },
+  ];
   const workspaceItems = (w: Workspace): MenuItem[] => {
     const awake = awakeIn(rows(w).map((r) => r.id)), deep = deepIn(rows(w).map((r) => r.id));
     const imported = store.folders.some((f) => folderKey(f) === folderKey(w.path)) && !w.sessions.length;
@@ -105,6 +131,8 @@
       { label: t("Show in file manager"), icon: "folder", action: () => revealItemInDir(w.path) },
       ...modItems("workspace", { cwd: w.path, name: w.name }),
       ...(imported ? [{ label: t("Remove from list"), action: () => store.removeFolder(w.path) } as MenuItem] : []),
+      "-",
+      ...tintItems("ws:" + folderKey(w.path)),
     ];
   };
   const shellsIn = (w: Workspace) => Object.values(store.shells).filter((s) => folderKey(s.cwd) === folderKey(w.path));
@@ -295,8 +323,8 @@
     const o = store.open;
     if (o && !o.shell && !o.host && !o.sub)
       for (const it of conversationItems(o.key, o.cwd, o.title))
-        if (it !== "-" && !it.confirm && it.label !== t("Open")) out.push({ group: o.title, label: it.label, hint: it.hint, run: it.action });
-    for (const it of headItems()) if (it !== "-") out.push({ group: A, label: it.label, hint: it.hint, run: it.action });
+        if (it !== "-" && "action" in it && !it.confirm && it.label !== t("Open")) out.push({ group: o.title, label: it.label, hint: it.hint, run: it.action });
+    for (const it of headItems()) if (it !== "-" && "action" in it) out.push({ group: A, label: it.label, hint: it.hint, run: it.action });
     for (const w of store.workspaces) out.push({ group: A, label: t("New conversation in {name}", { name: w.name }), run: () => store.newConversation(w.path) });
     if (o && !o.host) out.push({ group: A, label: panel.open ? t("Hide Files and Git") : t("Show Files and Git"), run: () => showPanel(!panel.open) });
     out.push({ group: A, label: prefs.p.sideHidden ? t("Show sidebar") : t("Hide sidebar"), run: () => prefs.set("sideHidden", !prefs.p.sideHidden) });
@@ -341,6 +369,10 @@
 {/snippet}
 
 <!-- Every terminal stays here, running, and is moved into the pane that shows it. -->
+<!-- The colour picker of "Other colour…" (pickTint): invisible, placed where the menu was. -->
+<input type="color" class="picker" bind:this={picker} tabindex="-1" aria-hidden="true"
+  oninput={(e) => picking && setTint(picking, e.currentTarget.value)} />
+
 <div class="pool">
   {#each Object.values(store.runs) as run (run.key)}
     {@const pane = store.paneOf(run.key)}
@@ -362,8 +394,9 @@
         {@const r = store.remotes[h.label]}
         <!-- Another computer: its own tinted block, the name centred on a stronger tint; its Rex
              spaces look and fold like the workspaces here. -->
-        <div class="group host-block" class:closed={!store.isExpanded("rex:" + h.label)}>
+        <div class="group host-block" class:closed={!store.isExpanded("rex:" + h.label)} style:--tint={tintOf("host:" + h.label)}>
           <div class="g-row host-head" role="button" tabindex="0" onclick={() => store.toggle("rex:" + h.label)}
+            oncontextmenu={(e) => (menu = menuAt(e, tintItems("host:" + h.label)))}
             onkeydown={(e) => e.key === "Enter" && store.toggle("rex:" + h.label)} title={`${t("Rex host {name}", { name: h.label })}\n${h.endpoint}`}>
             <Icon name="computer" size={14} />
             <span class="h-name">{h.label}</span>
@@ -375,8 +408,10 @@
             {:else if r}
               {#each r.sessions as s (s.session_id)}
                 {@const sk = `rex:${h.label}:${s.session_id}`}
-                <div class="group">
+                {@const tk = `space:${h.label}:${s.label}`}
+                <div class="group" class:tinted={!!tintOf(tk)} style:--tint={tintOf(tk)}>
                   <div class="g-row" role="button" tabindex="0" onclick={() => store.toggle(sk)}
+                    oncontextmenu={(e) => (menu = menuAt(e, tintItems(tk)))}
                     onkeydown={(e) => e.key === "Enter" && store.toggle(sk)} title={s.label}>
                     {#if prefs.p.wsIcon !== "none"}
                       <span class="g-icon {prefs.p.wsIcon}" style:--h={hue(s.label)}>
@@ -423,7 +458,8 @@
         {@const listed = open ? (showAll[w.path] ? all : all.slice(0, SHOWN)) : []}
         {@const unlisted = notes.filter((n) => all.some((r) => r.id === n.id) && !listed.some((r) => r.id === n.id))}
         {@const nested = !!w.worktreeOf && store.workspaces.some((m) => folderKey(m.path) === folderKey(w.worktreeOf!))}
-        <div class="group" class:wt={nested}>
+        {@const tk = "ws:" + folderKey(w.path)}
+        <div class="group" class:wt={nested} class:tinted={!!tintOf(tk)} style:--tint={tintOf(tk)}>
           <div class="g-row" role="button" tabindex="0" onclick={() => store.toggle(w.path)}
             style:anchor-name={unlisted.length ? unlisted.map((n) => anchorOf(n.id)).join(", ") : undefined}
             oncontextmenu={(e) => (menu = menuAt(e, workspaceItems(w)))}
@@ -876,14 +912,14 @@
     margin: 4px -6px 8px;
     padding: 0 6px 4px;
     border-radius: 8px;
-    background: color-mix(in srgb, var(--accent) 5%, transparent);
+    background: color-mix(in srgb, var(--tint, var(--accent)) 5%, transparent);
   }
   .host-head {
     justify-content: center;
     gap: 6px;
     margin: 0 -6px 2px;
     border-radius: 8px 8px 0 0;
-    background: color-mix(in srgb, var(--accent) 13%, transparent);
+    background: color-mix(in srgb, var(--tint, var(--accent)) 13%, transparent);
     color: var(--fg);
     font-weight: 600;
   }
@@ -895,7 +931,31 @@
     border-radius: 8px;
   }
   .host-head:hover {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    background: color-mix(in srgb, var(--tint, var(--accent)) 18%, transparent);
+  }
+  /* A folder given a colour (right-click): its whole block on a wash of it. Inside a host's block
+     it stays a little inside the host's edge, so the host's colour frames it. */
+  .group.tinted {
+    margin: 3px -6px 4px;
+    padding: 0 6px 2px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--tint) 10%, transparent);
+  }
+  .group.wt.tinted {
+    margin-left: 8px;
+  }
+  .host-block .group.tinted {
+    margin: 3px -3px 4px;
+    padding: 0 3px 2px;
+  }
+  .picker {
+    position: fixed;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
   }
   .host-block .empty {
     padding-left: 10px;

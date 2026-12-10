@@ -1,8 +1,10 @@
 <script module lang="ts">
   /** One line of a menu, or "-" for a divider. `confirm`: the click first asks with this text,
-   *  a second click does it. */
+   *  a second click does it. A line of `swatches` picks a colour (`null`: none); `custom` opens
+   *  a colour picker that outlives the menu. */
   export type MenuItem =
     | { label: string; icon?: string; hint?: string; danger?: boolean; confirm?: string; action: () => void }
+    | { label: string; swatches: readonly string[]; current?: string; pick: (c: string | null) => void; custom: () => void }
     | "-";
   export type MenuAt = { x: number; y: number; items: MenuItem[] };
 
@@ -18,6 +20,7 @@
 
 <script lang="ts">
   import Icon from "./Icon.svelte";
+  import { t } from "./i18n.svelte";
 
   let { at, onclose }: { at: MenuAt; onclose: () => void } = $props();
   let el = $state<HTMLDivElement>();
@@ -33,7 +36,7 @@
 
   function pick(i: number) {
     const it = at.items[i];
-    if (it === "-") return;
+    if (it === "-" || !("action" in it)) return;
     if (it.confirm && asking !== i) return void (asking = i);
     onclose();
     it.action();
@@ -50,6 +53,16 @@
   {#each at.items as it, i}
     {#if it === "-"}
       <div class="sep"></div>
+    {:else if "swatches" in it}
+      <div class="swatches" role="group" aria-label={it.label}>
+        <span class="sw-label">{it.label}</span>
+        <button class="sw none" class:on={!it.current} title={t("No colour")} onclick={() => (onclose(), it.pick(null))}></button>
+        {#each it.swatches as c}
+          <button class="sw" class:on={it.current?.toLowerCase() === c.toLowerCase()} style:background={c} title={c} onclick={() => (onclose(), it.pick(c))}></button>
+        {/each}
+        <button class="sw custom" class:on={!!it.current && !it.swatches.some((c) => c.toLowerCase() === it.current?.toLowerCase())}
+          style:background={it.current && !it.swatches.includes(it.current) ? it.current : undefined} title={t("Other colour…")} onclick={() => (onclose(), it.custom())}>+</button>
+      </div>
     {:else}
       <button role="menuitem" class:danger={it.danger} class:asking={asking === i} onclick={() => pick(i)}>
         <span class="ic">{#if it.icon}<Icon name={it.icon as any} size={14} />{/if}</span>
@@ -116,6 +129,46 @@
   }
   .asking {
     background: var(--error-bg);
+  }
+  .swatches {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 6px 8px;
+  }
+  .sw-label {
+    width: 100%;
+    color: var(--fg-3);
+    font-size: 12px;
+  }
+  .sw {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid #0004;
+    display: grid;
+    place-items: center;
+    color: var(--fg-2);
+    font-size: 13px;
+    line-height: 1;
+  }
+  .sw:hover {
+    background-color: inherit;
+    transform: scale(1.15);
+  }
+  .sw.on {
+    outline: 2px solid var(--fg);
+    outline-offset: 1px;
+  }
+  /* No colour: a struck-through circle. */
+  .sw.none {
+    background: linear-gradient(135deg, transparent 45%, var(--fg-3) 45% 55%, transparent 55%);
+    border-color: var(--line-2);
+  }
+  .sw.custom {
+    border: 1px dashed var(--fg-3);
   }
   .sep {
     height: 1px;

@@ -38,6 +38,9 @@ const DEFAULTS = {
   termFont: "MonaspaceArgon NF",
   termSize: 14,
   wsIcon: "folder" as WsIcon,
+  /** Background colours picked by right-click in the sidebar: `host:<label>` (a Rex host's
+   *  block), `ws:<folder>` (a workspace), `space:<host>:<name>` (a Rex space on that host). */
+  tints: {} as Record<string, string>,
   /** Chat: the model and effort Claude Code starts with ("": its own setting). */
   chatModel: "",
   chatEffort: "",
