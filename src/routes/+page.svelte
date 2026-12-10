@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
+  import { chime, readySound } from "$lib/sound";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open as pickFolder } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir, openUrl } from "@tauri-apps/plugin-opener";
@@ -111,6 +112,7 @@
   onMount(() => {
     store.init();
     checkUpdate();
+    readySound();
   });
 
   type Row = { id: string; title: string; modified: number };
@@ -162,6 +164,23 @@
     if (!update.pending || busy) return;
     const timer = setTimeout(() => update.pending && !busy && install(), 10_000);
     return () => clearTimeout(timer);
+  });
+  // A sound when a conversation finishes, or Claude needs an answer, unless it is the one being
+  // looked at (Roost in front and the conversation on screen).
+  let heard: Record<string, Status> = {};
+  $effect(() => {
+    const now: Record<string, Status> = {};
+    for (const w of store.workspaces) for (const r of rows(w)) now[r.id] = stateOf(r.id);
+    const mode = prefs.p.sounds;
+    untrack(() => {
+      for (const [id, s] of Object.entries(now)) {
+        const was = heard[id];
+        if (!was || was === s || mode === "off" || (document.hasFocus() && store.shown(id))) continue;
+        if (s === "blocked") chime("input");
+        else if (s === "done" && mode === "all" && (was === "working" || was === "starting")) chime("done");
+      }
+      heard = now;
+    });
   });
   let totals = $derived(
     store.workspaces.map(counts).reduce((a, c) => ({ working: a.working + c.working, blocked: a.blocked + c.blocked }), { working: 0, blocked: 0 }),

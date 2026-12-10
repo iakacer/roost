@@ -45,6 +45,8 @@ const DEFAULTS = {
   /** The empty circle of a hibernated conversation in the sidebar. */
   asleepDots: true,
   statusBar: true,
+  /** A sound when a conversation finishes and when Claude needs an answer (sound.ts). */
+  sounds: "all" as "all" | "input" | "off",
   /** Ask GitHub once a day for a newer Roost (update.svelte.ts). */
   updates: true,
 };

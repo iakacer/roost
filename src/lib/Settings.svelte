@@ -8,6 +8,7 @@
   import Icon from "./Icon.svelte";
   import { t, LANGS, lang } from "./i18n.svelte";
   import { update, checkUpdate, available, RELEASES } from "./update.svelte";
+  import { chime } from "./sound";
 
   const REPO = "https://github.com/iakacer/roost";
 
@@ -102,6 +103,14 @@
           {@render seg([["chat", "Chat"], ["terminal", "Terminal"]] as const, store.defaultView, (v) => store.setDefaultView(v))}
         </div>
         <div class="hint">{t("Each conversation remembers what you last picked for it.")}</div>
+      </section>
+      <section>
+        <div class="line">
+          <span class="grow">{t("Sounds")}</span>
+          {@render seg([["all", "Finished and needs you"], ["input", "Needs you"], ["off", "Off"]] as const, prefs.p.sounds,
+            (v) => (prefs.set("sounds", v), v !== "off" && chime(v === "all" ? "done" : "input")))}
+        </div>
+        <div class="hint">{t("A sound when a conversation finishes or Claude needs an answer, unless you are looking at it.")}</div>
       </section>
       <section>
         <div class="line">
