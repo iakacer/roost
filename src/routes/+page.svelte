@@ -16,7 +16,7 @@
   import { prefs, applyPrefs } from "$lib/prefs.svelte";
   import { panel, showPanel } from "$lib/files.svelte";
   import { t } from "$lib/i18n.svelte";
-  import { update, checkUpdate, available, RELEASES } from "$lib/update.svelte";
+  import { update, checkUpdate, available, RELEASES, canInstall, installUpdate } from "$lib/update.svelte";
 
   /** A workspace's badge colour, the same every time for the same name. */
   const HUES = ["#3fae8f", "#d9677a", "#5b8def", "#e08a3c", "#9b7be0", "#4aa8c9"];
@@ -145,6 +145,24 @@
     }
     return { working, blocked };
   }
+  /** Conversations in the middle of something: working, or waiting for an answer to go on. */
+  let busy = $derived(
+    store.workspaces.reduce((n, w) => n + rows(w).filter((r) => ["working", "starting", "blocked"].includes(stateOf(r.id))).length, 0),
+  );
+  const install = () => installUpdate().catch((e) => (store.error = t("Couldn't update: {e}", { e: String(e?.message ?? e) })));
+  const updateItems = (): MenuItem[] => [
+    busy
+      ? { label: t("Update once nothing is working ({n} now)", { n: busy }), icon: "refresh", action: () => (update.pending = true) }
+      : { label: t("Update now"), icon: "refresh", action: install },
+    ...(busy ? [{ label: t("Update now anyway"), action: install }] : []),
+    { label: t("What's new"), action: () => openUrl(RELEASES) },
+  ];
+  // Waiting to update: once nothing has worked for 10 s (not just between two steps of a task).
+  $effect(() => {
+    if (!update.pending || busy) return;
+    const timer = setTimeout(() => update.pending && !busy && install(), 10_000);
+    return () => clearTimeout(timer);
+  });
   let totals = $derived(
     store.workspaces.map(counts).reduce((a, c) => ({ working: a.working + c.working, blocked: a.blocked + c.blocked }), { working: 0, blocked: 0 }),
   );
@@ -443,7 +461,15 @@
       {/if}
       <span class="grow"></span>
       {#if available(version)}
-        <button class="st-item update" title={RELEASES} onclick={() => openUrl(RELEASES)}>{t("Roost {v} is out", { v: update.latest })}</button>
+        {#if update.installing}
+          <span class="st-item update">{t("Installing Roost {v}…", { v: update.latest })}</span>
+        {:else if update.pending}
+          <button class="st-item update" title={t("Click to stop waiting")} onclick={() => (update.pending = false)}>{t("Roost {v} installs once nothing is working", { v: update.latest })}</button>
+        {:else if canInstall}
+          <button class="st-item update" onclick={(e) => (menu = menuAt(e, updateItems()))}>{t("Roost {v} is out", { v: update.latest })}</button>
+        {:else}
+          <button class="st-item update" title={RELEASES} onclick={() => openUrl(RELEASES)}>{t("Roost {v} is out", { v: update.latest })}</button>
+        {/if}
       {/if}
       <button class="st-item dim" title={t("Settings")} onclick={() => (settings = true)}>{t("Terminals open in {where}", { where: store.useRex ? "Rex" : "Roost" })} · {store.sleepMinutes ? t("hibernate after {n} min idle", { n: store.sleepMinutes }) : t("never hibernate")}</button>
     </footer>

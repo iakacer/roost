@@ -67,6 +67,13 @@ pub fn cmdlines(pids: &[u32]) -> HashMap<u32, Vec<String>> {
         .collect()
 }
 
+/// Whether any process runs under `pid` (a holder with nothing under it is only its waiting screen).
+pub fn has_children(pid: u32) -> bool {
+    let Ok(mut sys) = System::new() else { return true };
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing());
+    sys.processes().values().any(|p| p.parent() == Some(Pid::from_u32(pid)))
+}
+
 /// Claude conversations running on this machine right now.
 #[tauri::command]
 pub async fn claude_running() -> Vec<Running> {

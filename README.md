@@ -48,6 +48,10 @@ Roost uses the Claude Code you already have and its login. It doesn't ask for an
 
 Once a day Roost asks GitHub for the latest release and shows a link in the status bar when there
 is a newer one. Nothing about you or your projects is sent. Settings > General turns it off.
+On Windows that link can install the update: right away, or once no conversation is working.
+Roost checks the installer against the SHA-256 GitHub lists for it, quits, installs, and starts
+again. Hibernated Rex tabs then get the new waiting screen; a tab with Claude running in it gets
+it after it hibernates.
 
 ## Works with Rex (optional)
 

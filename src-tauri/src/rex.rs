@@ -206,8 +206,14 @@ pub struct RexConv {
     held: bool,
     /// Held, and Claude isn't running: the tab waits for Enter.
     asleep: bool,
+    /// Asleep, and its holder's pid (to check nothing runs under it before swapping it).
+    #[serde(skip)]
+    holder_pid: Option<u32>,
+    /// Held by an earlier Roost's holder: once waiting, the tab can get this Roost's.
+    old: bool,
     /// The tab's name.
     label: String,
+    cwd: String,
 }
 
 #[derive(Serialize)]
@@ -245,6 +251,8 @@ fn inner_snapshot() -> RexState {
         .filter_map(|b| b.child_pid)
         .collect();
     let held = running::cmdlines(&holders);
+    let current = hold_name();
+    let stem = |n: &str| n.strip_suffix(".exe").unwrap_or(n).to_ascii_lowercase();
     let mut convs = Vec::new();
     let mut idle = Vec::new();
     for s in &snap.sessions {
@@ -277,7 +285,10 @@ fn inner_snapshot() -> RexState {
                 kind: status.and_then(|r| r.kind.clone()),
                 held: holder.is_some(),
                 asleep: holder.is_some() && status.is_none(),
+                holder_pid: holder.as_ref().and(b.child_pid),
+                old: holder.is_some() && current.as_ref().is_some_and(|c| b.child_name.as_deref().is_some_and(|n| stem(n) != stem(c))),
                 label: b.label.clone().unwrap_or_default(),
+                cwd: b.cwd.clone().unwrap_or_default(),
             });
         }
     }
@@ -364,6 +375,20 @@ fn select(session_id: &str, window_id: &str, block_id: &str) -> usize {
     shown
 }
 
+/// This Roost's holder copy's file name (Windows; elsewhere the holder isn't copied). Named by
+/// its contents, so a Roost update that leaves the holder as it was leaves the tabs alone too.
+fn hold_name() -> Option<String> {
+    static NAME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| {
+        use sha2::Digest;
+        let src = std::env::current_exe().ok()?.with_file_name("roost-hold.exe");
+        let hash = sha2::Sha256::digest(std::fs::read(src).ok()?);
+        let short: String = hash.iter().take(6).map(|b| format!("{b:02x}")).collect();
+        cfg!(windows).then(|| format!("roost-hold-{short}.exe"))
+    })
+    .clone()
+}
+
 /// The holder Rex terminals run (see hold.rs). Windows keeps a running program's file locked, so
 /// a sleeping terminal's holder would stop an update from replacing it: run a copy per version.
 fn hold_exe() -> Result<String, String> {
@@ -373,9 +398,8 @@ fn hold_exe() -> Result<String, String> {
         return Err(format!("{name} is missing; try reinstalling Roost"));
     }
     if cfg!(windows) {
-        let size = std::fs::metadata(&src).map_err(|e| e.to_string())?.len();
         let dir = dirs::data_local_dir().ok_or("No local data folder")?.join("Roost").join("hold");
-        let dst = dir.join(format!("roost-hold-{}-{size}.exe", env!("CARGO_PKG_VERSION")));
+        let dst = dir.join(hold_name().ok_or("roost-hold.exe is missing")?);
         if !dst.is_file() {
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             std::fs::copy(&src, &dst).map_err(|e| e.to_string())?;
@@ -477,6 +501,31 @@ pub async fn rex_open(id: String, cwd: String, title: String, workspace: String,
     tauri::async_runtime::spawn_blocking(move || open(&id, &cwd, &title, &workspace, fresh, apps))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// A waiting tab held by an earlier Roost's holder gets this Roost's: a new tab with the same
+/// name, folder and session, waiting the same way, then the old one closes (Rex can't swap the
+/// program inside a tab). Nothing runs in it, so nothing is lost; the tab moves to the end.
+#[tauri::command]
+pub async fn rex_rehold(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = snapshot();
+        // On Windows Rex names the holder as the program in front even while Claude (or the shell
+        // `q` opens) runs under it: only a holder with nothing under it is just waiting.
+        let c = state.convs.iter().find(|c| c.id == id && c.asleep && c.old).ok_or("not an earlier holder asleep")?;
+        if c.holder_pid.is_none_or(running::has_children) {
+            return Err("something runs in this tab".into());
+        }
+        let workspace = state.sessions.iter().find(|s| s.session_id == c.session_id).map(|s| s.label.clone()).ok_or("no session")?;
+        // Already done once, but the old tab didn't close: only close it now.
+        if !state.convs.iter().any(|x| x.id == id && x.held && !x.old) {
+            let hold = hold_exe()?;
+            new_window(&state, &c.cwd, &c.label, &workspace, &[&hold, &id, "wait"], false)?;
+        }
+        rex(&["block", "close", "-s", &c.session_id, &c.block_id], None).map(|_| ())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Another Rex host this machine's Rex knows (`rex hosts`), such as the Mac's server.

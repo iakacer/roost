@@ -6,6 +6,7 @@ mod rexlink;
 mod running;
 mod sessions;
 mod term;
+mod update;
 
 use tauri::Manager;
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -135,6 +136,7 @@ pub fn run() {
             chat::chat_stop,
             chat::chat_stamp,
             chat::attach_image,
+            update::update_install,
             files::fs_list,
             files::fs_read,
             files::fs_stat,
@@ -144,6 +146,7 @@ pub fn run() {
             running::claude_running,
             rex::rex_state,
             rex::rex_open,
+            rex::rex_rehold,
             rex::rex_hosts,
             rex::rex_remote,
             rex::rex_action_installed,

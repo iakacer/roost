@@ -47,6 +47,8 @@ export const claudeRunning = () => invoke<Running[]>("claude_running");
 export type RexConv = {
   id: string; session_id: string; window_id: string; block_id: string; state: string | null; kind: string | null;
   held: boolean; asleep: boolean; label: string;
+  old: boolean; // held by an earlier Roost's holder
+  cwd: string;
 };
 export type RexState = {
   found: boolean; // rex is installed
@@ -61,6 +63,10 @@ export const rexState = () => invoke<RexState>("rex_state");
 /** Show the conversation in Rex, starting it there if it isn't running. shown: Rex apps that show it. */
 export type RexOpened = { shown: number; started: boolean; session_id: string; window_id: string; block_id: string };
 /** Run a conversation in Rex (its terminal if it runs there already); apps: also show it in every Rex app. */
+/** Give an asleep tab held by an earlier Roost's holder this Roost's (rex.rs). */
+export const rexRehold = (id: string) => invoke<void>("rex_rehold", { id });
+/** Download the installer, check it, then quit; it installs and starts the new Roost (update.rs). */
+export const updateInstall = (url: string, sha256: string, version: string) => invoke<string>("update_install", { url, sha256, version });
 export const rexOpen = (id: string, cwd: string, title: string, workspace: string, fresh: boolean, apps: boolean) =>
   invoke<RexOpened>("rex_open", { id, cwd, title, workspace, fresh, apps });
 /** Show a Rex terminal in Roost: its screen, then what it prints. Roost takes its size. */

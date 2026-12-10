@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import {
-  listWorkspaces, newSessionId, resetRuns, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexKeys, rexLabel, rexWrite, chatStamp,
+  listWorkspaces, newSessionId, resetRuns, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexRehold, rexKeys, rexLabel, rexWrite, chatStamp,
   rexHosts, rexRemote, listSubagents, rexShell, rexClose, deleteConversation, type SubAgent, type Workspace, type Running, type RexState, type RexConv, type RexHost, type Remote, type RemoteTerm,
 } from "./api";
 import { Chat } from "./chat.svelte";
@@ -119,6 +119,7 @@ class Store {
   private stamps: Record<string, number> = {};
   /** Tab names asked for, by window (not again while Rex catches up). */
   private labeled: Record<string, string> = {};
+  private reheld = new Set<string>(); // asked once: an earlier holder's tab gets this Roost's
   /** Being restarted (store.restart): once Claude has quit, it is resumed. */
   private restarting = new Set<string>();
   private pollingRemotes = false;
@@ -384,6 +385,12 @@ class Store {
         if (run?.rex?.block_id === c.block_id && c.asleep && !run.wake && (!this.shown(c.id) || this.viewOf(c.id) === "chat")) delete this.runs[c.id];
         if (run || c.asleep || (c.state !== "idle" && c.state !== "done")) delete this.rexIdle[c.id];
         else this.rexIdle[c.id] ??= now;
+        // After an update, an asleep tab still waiting in an earlier Roost's holder gets this one's
+        // (not while Roost shows it: its terminal is attached).
+        if (c.old && c.asleep && !run && !this.shown(c.id) && !this.reheld.has(c.id)) {
+          this.reheld.add(c.id);
+          rexRehold(c.id).catch(() => {});
+        }
         // Roost's tabs carry the conversation's name, also once a new one gets its title.
         const title = this.titleOf(c.id);
         if (c.held && title && c.label !== title && this.labeled[c.window_id] !== title) {

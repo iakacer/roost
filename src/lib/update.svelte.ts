@@ -1,12 +1,39 @@
 // A newer Roost: once a day GitHub is asked for the latest release (nothing else is sent), unless
 // Settings > General turns it off. The answer is kept, so a restart doesn't ask again.
 import { prefs } from "./prefs.svelte";
+import { updateInstall } from "./api";
 
 export const RELEASES = "https://github.com/iakacer/roost/releases/latest";
 const API = "https://api.github.com/repos/iakacer/roost/releases/latest";
 const DAY = 86_400_000;
 
-export const update = $state({ latest: localStorage.getItem("latest") ?? "" });
+export const update = $state({
+  latest: localStorage.getItem("latest") ?? "",
+  /** Install once no conversation is working or waiting for an answer. */
+  pending: false,
+  installing: false,
+});
+/** Roost installs itself only on Windows (update.rs); elsewhere the release page opens. */
+export const canInstall = navigator.userAgent.includes("Windows");
+
+/** Download the newest installer, check it against GitHub's SHA-256, then Roost quits, it
+ *  installs, and the new Roost starts. */
+export async function installUpdate() {
+  update.pending = false;
+  update.installing = true;
+  try {
+    const r = await fetch(API, { headers: { Accept: "application/vnd.github+json" } });
+    if (!r.ok) throw new Error(`GitHub: ${r.status}`);
+    const j = await r.json();
+    const a = (j.assets ?? []).find((x: any) => /_x64-setup\.exe$/.test(x.name));
+    if (!a?.digest) throw new Error("no installer in the release");
+    await updateInstall(a.browser_download_url, a.digest, String(j.tag_name).replace(/^v/, ""));
+    setTimeout(() => (update.installing = false), 15_000); // still here: something stopped it
+  } catch (e) {
+    update.installing = false;
+    throw e;
+  }
+}
 
 export async function checkUpdate() {
   if (!prefs.p.updates || Date.now() - Number(localStorage.getItem("latestAt") ?? 0) < DAY) return;
