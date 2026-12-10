@@ -643,9 +643,13 @@ class Store {
   async deleteConversation(key: string) {
     if (this.awake(key) || this.away(key)) return void (this.error = t("This conversation is still running. Put it to sleep first, then delete it."));
     try {
-      if (!this.fresh[key]) await deleteConversation(key);
       const tab = this.sleepingTab(key);
-      if (tab) rexClose(null, tab.session_id, tab.block_id).catch(() => {});
+      if (!this.fresh[key])
+        await deleteConversation(key).catch((e) => {
+          // A Rex tab whose conversation was never sent has no file: closing the tab deletes it.
+          if (!(tab && String(e).includes("Can't find this conversation's file"))) throw e;
+        });
+      if (tab) await rexClose(null, tab.session_id, tab.block_id).then(() => this.refreshRex(), () => {});
       delete this.fresh[key];
       delete this.chats[key];
       this.unshow(key);
