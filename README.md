@@ -90,6 +90,9 @@ its own:
   spaces fold like your workspaces, and Roost can show and type into their terminals.
 - Right-click a host's name, a workspace or a Rex space to give it a background colour. A space
   keeps its colour inside its host's block, so you can see what belongs where.
+- The sort button at the top of the sidebar picks the order: Recent (the latest conversation
+  first) or Custom. In Custom, drag a workspace, host or Rex space up or down (or Alt+Up/Down).
+  Roost keeps the custom order while Recent is on, so switching back brings it back.
 - Rex's command palette gets an "Open in Roost" action for the terminal you're looking at.
 
 Without Rex, Roost uses its own terminals, which stop when Roost closes. Settings > Rex chooses

@@ -1,7 +1,7 @@
 [package]
 name = "roost"
 default-run = "roost"
-version = "0.20.0"
+version = "0.21.0"
 description = "Roost: Claude Code workspaces, conversations, files and Rex terminals"
 authors = ["iakacer"]
 license = "MIT"

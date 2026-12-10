@@ -24,6 +24,8 @@
     min: "M6 12h12",
     max: "M6.5 6.5h11v11h-11z",
     close: "M6.5 6.5l11 11 M17.5 6.5l-11 11",
+    sort: "M7 4v16 M4 17l3 3l3-3 M17 20V4 M14 7l3-3l3 3",
+    check: "M5 12.5l4.5 4.5L19 7",
   } as const;
   let { name, size = 15 }: { name: keyof typeof paths; size?: number } = $props();
 </script>

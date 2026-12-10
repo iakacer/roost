@@ -338,5 +338,10 @@ const dict: Dict = {
   "Restart Claude Code": "重新啟動 Claude Code",
   "Claude Code starts again with your next message": "下一則訊息會重新啟動 Claude Code",
   "Claude Code was updated: restart to use the new version": "Claude Code 已更新：重新啟動後使用新版本",
+  "Sidebar order": "側欄順序",
+  "Recent": "最近",
+  "Custom": "自訂",
+  "latest conversation first": "最近的對話在前",
+  "drag to reorder (or Alt+↑/↓)": "拖曳排序（或 Alt+↑/↓）",
 };
 export default dict;

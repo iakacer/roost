@@ -338,5 +338,10 @@ const dict: Dict = {
   "Restart Claude Code": "Reiniciar o Claude Code",
   "Claude Code starts again with your next message": "O Claude Code reinicia com a sua próxima mensagem",
   "Claude Code was updated: restart to use the new version": "O Claude Code foi atualizado: reinicie para usar a nova versão",
+  "Sidebar order": "Ordem da barra lateral",
+  "Recent": "Recentes",
+  "Custom": "Personalizada",
+  "latest conversation first": "a conversa mais recente primeiro",
+  "drag to reorder (or Alt+↑/↓)": "arraste para reordenar (ou Alt+↑/↓)",
 };
 export default dict;

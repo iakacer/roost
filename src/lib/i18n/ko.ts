@@ -338,5 +338,10 @@ const dict: Dict = {
   "Restart Claude Code": "Claude Code 다시 시작",
   "Claude Code starts again with your next message": "다음 메시지를 보내면 Claude Code가 다시 시작됩니다",
   "Claude Code was updated: restart to use the new version": "Claude Code가 업데이트되었습니다: 다시 시작하면 새 버전을 사용합니다",
+  "Sidebar order": "사이드바 순서",
+  "Recent": "최근",
+  "Custom": "사용자 지정",
+  "latest conversation first": "최근 대화 먼저",
+  "drag to reorder (or Alt+↑/↓)": "끌어서 순서 변경 (또는 Alt+↑/↓)",
 };
 export default dict;

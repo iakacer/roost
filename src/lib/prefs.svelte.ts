@@ -41,6 +41,11 @@ const DEFAULTS = {
   /** Background colours picked by right-click in the sidebar: `host:<label>` (a Rex host's
    *  block), `ws:<folder>` (a workspace), `space:<host>:<name>` (a Rex space on that host). */
   tints: {} as Record<string, string>,
+  /** The sidebar's order: "recent" (the latest conversation first) or "custom" (`order`). */
+  sort: "recent" as "recent" | "custom",
+  /** The custom order, kept while "recent" is on, by the same keys as `tints`. Each list (hosts,
+   *  a host's spaces, workspaces, a repository's worktrees) sorts by it; one not in it comes first. */
+  order: [] as string[],
   /** Chat: the model and effort Claude Code starts with ("": its own setting). */
   chatModel: "",
   chatEffort: "",

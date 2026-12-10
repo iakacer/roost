@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, untrack, tick } from "svelte";
   import { chime, readySound } from "$lib/sound";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { open as pickFolder } from "@tauri-apps/plugin-dialog";
@@ -120,6 +120,83 @@
   const tintItems = (key: string): MenuItem[] => [
     { label: t("Background colour"), swatches: ACCENTS, current: tintOf(key), pick: (c) => setTint(key, c), custom: () => pickTint(key) },
   ];
+
+  /** The sidebar's order (prefs.sort): "recent" as listed, or "custom" (prefs.order). One not in
+   *  the custom order yet (a new folder) comes first, in recent order. */
+  function arranged<T>(list: T[], key: (x: T) => string): T[] {
+    if (prefs.p.sort !== "custom") return list;
+    const at = new Map(prefs.p.order.map((k, i) => [k, i]));
+    return list.map((x, i) => ({ x, i, o: at.get(key(x)) ?? -1 })).sort((a, b) => a.o - b.o || a.i - b.i).map((v) => v.x);
+  }
+  const wsKey = (w: Workspace) => "ws:" + folderKey(w.path);
+  /** A worktree listed under its repository (which is in the list too). */
+  const nestedWt = (w: Workspace) => !!w.worktreeOf && store.workspaces.some((m) => folderKey(m.path) === folderKey(w.worktreeOf!));
+  /** Workspaces in sidebar order; a repository's worktrees stay right after it. */
+  let sideWs = $derived.by(() => {
+    const ws = store.workspaces;
+    if (prefs.p.sort !== "custom") return ws;
+    const wts = (top: Workspace) => ws.filter((w) => nestedWt(w) && folderKey(w.worktreeOf!) === folderKey(top.path));
+    return arranged(ws.filter((w) => !nestedWt(w)), wsKey).flatMap((top) => [top, ...arranged(wts(top), wsKey)]);
+  });
+  let sideHosts = $derived(arranged(store.hosts, (h) => "host:" + h.label));
+  const sortItems = (): MenuItem[] => [
+    { label: t("Recent"), hint: t("latest conversation first"), icon: prefs.p.sort === "recent" ? "check" : undefined, action: () => prefs.set("sort", "recent") },
+    { label: t("Custom"), hint: t("drag to reorder (or Alt+↑/↓)"), icon: prefs.p.sort === "custom" ? "check" : undefined, action: () => prefs.set("sort", "custom") },
+  ];
+
+  // Custom order by hand: a heading drags up or down within its own list (`data-sort`: hosts, a
+  // host's spaces, workspaces, a repository's worktrees); Alt+Up/Down moves it from the keyboard.
+  let moving = $state<{ key: string; over: string; after: boolean } | null>(null);
+  const rowsOf = (list: string) => [...document.querySelectorAll<HTMLElement>(`aside [data-sort="${CSS.escape(list)}"]`)];
+  function reorder(list: string, key: string, over: string, after: boolean) {
+    if (over === key) return;
+    const keys = rowsOf(list).map((r) => r.dataset.key!).filter((k) => k !== key);
+    keys.splice(keys.indexOf(over) + (after ? 1 : 0), 0, key);
+    prefs.set("order", [...keys, ...prefs.p.order.filter((k) => !keys.includes(k) && k !== key)]);
+  }
+  function sortDrag(e: PointerEvent) {
+    const row = e.currentTarget as HTMLElement;
+    const { sort: list, key } = row.dataset as { sort: string; key: string };
+    if (prefs.p.sort !== "custom" || e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    const y0 = e.clientY;
+    const move = (m: PointerEvent) => {
+      if (!moving) {
+        if (Math.abs(m.clientY - y0) < 5) return;
+        row.setPointerCapture(m.pointerId);
+      }
+      const rows = rowsOf(list);
+      const hit = rows.find((r) => {
+        const b = r.getBoundingClientRect();
+        return m.clientY < b.top + b.height / 2;
+      });
+      moving = hit ? { key, over: hit.dataset.key!, after: false } : { key, over: rows[rows.length - 1].dataset.key!, after: true };
+    };
+    const up = () => {
+      removeEventListener("pointermove", move);
+      if (!moving) return;
+      reorder(list, moving.key, moving.over, moving.after);
+      moving = null;
+      // The click that ends a drag doesn't also fold the heading.
+      const swallow = (c: Event) => c.stopPropagation();
+      addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => removeEventListener("click", swallow, { capture: true }));
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up, { once: true });
+  }
+  /** Alt+Up/Down on a heading, in custom order. True when it moved (or tried to). */
+  function nudge(e: KeyboardEvent) {
+    if (prefs.p.sort !== "custom" || !e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return false;
+    e.preventDefault();
+    const { sort: list, key } = (e.currentTarget as HTMLElement).dataset as { sort: string; key: string };
+    const keys = rowsOf(list).map((r) => r.dataset.key!);
+    const j = keys.indexOf(key) + (e.key === "ArrowUp" ? -1 : 1);
+    if (j < 0 || j >= keys.length) return true;
+    reorder(list, key, keys[j], e.key === "ArrowDown");
+    tick().then(() => rowsOf(list).find((r) => r.dataset.key === key)?.focus());
+    return true;
+  }
+
   const workspaceItems = (w: Workspace): MenuItem[] => {
     const awake = awakeIn(rows(w).map((r) => r.id)), deep = deepIn(rows(w).map((r) => r.id));
     const imported = store.folders.some((f) => folderKey(f) === folderKey(w.path)) && !w.sessions.length;
@@ -328,6 +405,7 @@
     for (const w of store.workspaces) out.push({ group: A, label: t("New conversation in {name}", { name: w.name }), run: () => store.newConversation(w.path) });
     if (o && !o.host) out.push({ group: A, label: panel.open ? t("Hide Files and Git") : t("Show Files and Git"), run: () => showPanel(!panel.open) });
     out.push({ group: A, label: prefs.p.sideHidden ? t("Show sidebar") : t("Hide sidebar"), run: () => prefs.set("sideHidden", !prefs.p.sideHidden) });
+    for (const it of sortItems()) if (it !== "-" && "action" in it) out.push({ group: S, label: `${t("Sidebar order")}: ${it.label}`, hint: it.icon ? "✓" : it.hint, run: it.action });
     for (const [tab, name] of [["general", "General"], ["look", "Appearance"], ["rex", "Rex"], ["mods", "Mods"], ["running", "Running"]] as const)
       if (tab !== "rex" || store.rex) out.push({ group: S, label: `${S} › ${t(name)}`, run: () => openSettings(tab) });
     for (const [id, th] of Object.entries(THEMES)) out.push({ group: S, label: `${t("Theme")}: ${t(th.name)}`, hint: prefs.p.theme === id ? "✓" : "", run: () => prefs.set("theme", id) });
@@ -386,18 +464,23 @@
   <aside class:mac={navigator.userAgent.includes("Mac")} class:quiet={!prefs.p.asleepDots}>
     <div class="brand" data-tauri-drag-region>
       <img src="/logo.svg" alt="" /><span class="grow" data-tauri-drag-region>Roost</span>
+      <button class="icon-btn" class:on={prefs.p.sort === "custom"} title={`${t("Sidebar order")}: ${t(prefs.p.sort === "custom" ? "Custom" : "Recent")}`}
+        onclick={(e) => (menu = menuAt(e, sortItems()))}><Icon name="sort" size={15} /></button>
       <button class="icon-btn" title={t("New conversation, import folder, hibernate all")} onclick={(e) => (menu = menuAt(e, headItems()))}><Icon name="plus" size={16} /></button>
       <button class="icon-btn" title={t("Hide sidebar")} onclick={() => prefs.set("sideHidden", true)}><Icon name="sidebar" size={15} /></button>
     </div>
-    <div class="list">
-      {#each store.hosts as h (h.label)}
+    <div class="list" class:custom={prefs.p.sort === "custom"} class:moving={!!moving}>
+      {#each sideHosts as h (h.label)}
         {@const r = store.remotes[h.label]}
         <!-- Another computer: its own tinted block, the name centred on a stronger tint; its Rex
              spaces look and fold like the workspaces here. -->
-        <div class="group host-block" class:closed={!store.isExpanded("rex:" + h.label)} style:--tint={tintOf("host:" + h.label)}>
+        {@const hk = "host:" + h.label}
+        <div class="group host-block" class:closed={!store.isExpanded("rex:" + h.label)} style:--tint={tintOf(hk)}
+          class:lifted={moving?.key === hk} class:drop-before={moving?.over === hk && !moving.after} class:drop-after={moving?.over === hk && moving.after}>
           <div class="g-row host-head" role="button" tabindex="0" onclick={() => store.toggle("rex:" + h.label)}
-            oncontextmenu={(e) => (menu = menuAt(e, tintItems("host:" + h.label)))}
-            onkeydown={(e) => e.key === "Enter" && store.toggle("rex:" + h.label)} title={`${t("Rex host {name}", { name: h.label })}\n${h.endpoint}`}>
+            data-sort="hosts" data-key={hk} onpointerdown={sortDrag}
+            oncontextmenu={(e) => (menu = menuAt(e, tintItems(hk)))}
+            onkeydown={(e) => nudge(e) || (e.key === "Enter" && store.toggle("rex:" + h.label))} title={`${t("Rex host {name}", { name: h.label })}\n${h.endpoint}`}>
             <Icon name="computer" size={14} />
             <span class="h-name">{h.label}</span>
             {#if !r || !r.online}<span class="g-tag">{!r ? "…" : t("offline")}</span>{/if}
@@ -406,13 +489,15 @@
             {#if r && !r.online}
               <div class="empty">{t("Can't reach it (asleep or offline)")}</div>
             {:else if r}
-              {#each r.sessions as s (s.session_id)}
+              {#each arranged(r.sessions, (s) => `space:${h.label}:${s.label}`) as s (s.session_id)}
                 {@const sk = `rex:${h.label}:${s.session_id}`}
                 {@const tk = `space:${h.label}:${s.label}`}
-                <div class="group" class:tinted={!!tintOf(tk)} style:--tint={tintOf(tk)}>
+                <div class="group" class:tinted={!!tintOf(tk)} style:--tint={tintOf(tk)}
+                  class:lifted={moving?.key === tk} class:drop-before={moving?.over === tk && !moving.after} class:drop-after={moving?.over === tk && moving.after}>
                   <div class="g-row" role="button" tabindex="0" onclick={() => store.toggle(sk)}
+                    data-sort={"spaces:" + h.label} data-key={tk} onpointerdown={sortDrag}
                     oncontextmenu={(e) => (menu = menuAt(e, tintItems(tk)))}
-                    onkeydown={(e) => e.key === "Enter" && store.toggle(sk)} title={s.label}>
+                    onkeydown={(e) => nudge(e) || (e.key === "Enter" && store.toggle(sk))} title={s.label}>
                     {#if prefs.p.wsIcon !== "none"}
                       <span class="g-icon {prefs.p.wsIcon}" style:--h={hue(s.label)}>
                         {#if prefs.p.wsIcon === "folder"}<Icon name="folder" size={15} />{:else}{[...s.label][0]?.toUpperCase()}{/if}
@@ -451,19 +536,21 @@
           {/if}
         </div>
       {/each}
-      {#each store.workspaces as w (w.path)}
+      {#each sideWs as w (w.path)}
         {@const c = counts(w)}
         {@const all = rows(w)}
         {@const open = store.isExpanded(w.path)}
         {@const listed = open ? (showAll[w.path] ? all : all.slice(0, SHOWN)) : []}
         {@const unlisted = notes.filter((n) => all.some((r) => r.id === n.id) && !listed.some((r) => r.id === n.id))}
-        {@const nested = !!w.worktreeOf && store.workspaces.some((m) => folderKey(m.path) === folderKey(w.worktreeOf!))}
-        {@const tk = "ws:" + folderKey(w.path)}
-        <div class="group" class:wt={nested} class:tinted={!!tintOf(tk)} style:--tint={tintOf(tk)}>
+        {@const nested = nestedWt(w)}
+        {@const tk = wsKey(w)}
+        <div class="group" class:wt={nested} class:tinted={!!tintOf(tk)} style:--tint={tintOf(tk)}
+          class:lifted={moving?.key === tk} class:drop-before={moving?.over === tk && !moving.after} class:drop-after={moving?.over === tk && moving.after}>
           <div class="g-row" role="button" tabindex="0" onclick={() => store.toggle(w.path)}
+            data-sort={nested ? "wt:" + folderKey(w.worktreeOf!) : "ws"} data-key={tk} onpointerdown={sortDrag}
             style:anchor-name={unlisted.length ? unlisted.map((n) => anchorOf(n.id)).join(", ") : undefined}
             oncontextmenu={(e) => (menu = menuAt(e, workspaceItems(w)))}
-            onkeydown={(e) => e.key === "Enter" && store.toggle(w.path)} title={w.path}>
+            onkeydown={(e) => nudge(e) || (e.key === "Enter" && store.toggle(w.path))} title={w.path}>
             {#if prefs.p.wsIcon !== "none"}
               <span class="g-icon {prefs.p.wsIcon}" style:--h={hue(w.name)}>
                 {#if prefs.p.wsIcon === "folder"}<Icon name={w.worktreeOf ? "branch" : "folder"} size={15} />{:else}{[...w.name][0]?.toUpperCase()}{/if}
@@ -959,6 +1046,23 @@
   }
   .host-block .empty {
     padding-left: 10px;
+  }
+  /* Custom order: headings drag (sortDrag); a line shows where the one dragged will land. */
+  .list.custom [data-sort] {
+    user-select: none;
+  }
+  .list.moving,
+  .list.moving * {
+    cursor: grabbing;
+  }
+  .group.lifted {
+    opacity: 0.45;
+  }
+  .group.drop-before {
+    box-shadow: 0 -2px 0 var(--accent);
+  }
+  .group.drop-after {
+    box-shadow: 0 2px 0 var(--accent);
   }
   .g-name {
     flex: 1;
