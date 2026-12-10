@@ -1,6 +1,6 @@
 <script lang="ts">
   // The Git tab of the side panel: branch and upstream, the changes (passed in as children),
-  // worktrees (open one, start a conversation in it, make a new one) and the latest commits.
+  // worktrees (start a conversation in one, make one, remove one) and the latest commits.
   import type { Snippet } from "svelte";
   import { gitInfo, gitWorktreeAdd, type GitInfo } from "./api";
   import { store } from "./store.svelte";
@@ -20,7 +20,8 @@
     return () => clearInterval(id);
   });
 
-  async function addWorktree() {
+  /** Make a worktree for the branch typed; `talk`: start a conversation in it right away. */
+  async function addWorktree(talk = false) {
     if (!branch.trim()) return;
     busy = true;
     try {
@@ -29,13 +30,37 @@
       branch = "";
       adding = false;
       await load();
+      if (talk) store.newConversation(path);
     } catch (e) {
-      store.error = `git worktree：${e}`;
+      store.error = `git worktree: ${e}`;
     } finally {
       busy = false;
     }
   }
   const base = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+
+  /** Removing one: a first click asks; "dirty" (changes not committed) asks again, then forces. */
+  let removing = $state<Record<string, "ask" | "dirty">>({});
+  async function remove(path: string) {
+    const step = removing[path];
+    if (!step) return void (removing = { [path]: "ask" });
+    busy = true;
+    try {
+      const r = await store.removeWorktree(cwd, path, step === "dirty");
+      if (r === "dirty") {
+        store.error = t("This worktree has changes not committed: click Remove anyway to lose them.");
+        return void (removing = { [path]: "dirty" });
+      }
+      if (r === "busy") store.error = t("Something still runs in this worktree: hibernate its conversations and close its terminals first.");
+      removing = {};
+      await load();
+    } catch (e) {
+      store.error = `git worktree: ${e}`;
+      removing = {};
+    } finally {
+      busy = false;
+    }
+  }
 </script>
 
 {#if info === null}
@@ -58,13 +83,14 @@
     <button class="icon" title={t("New worktree")} onclick={() => (adding = !adding)}><Icon name="plus" size={13} /></button>
   </div>
   {#if adding}
-    <form class="add" onsubmit={(e) => (e.preventDefault(), addWorktree())}>
+    <form class="add" onsubmit={(e) => (e.preventDefault(), addWorktree(true))}>
       <!-- svelte-ignore a11y_autofocus -->
       <input class="field" bind:value={branch} placeholder={t("Branch name (made from the current commit if it doesn't exist)")} spellcheck="false" autofocus />
-      <button class="btn" disabled={busy || !branch.trim()}>{busy ? "…" : t("Create")}</button>
+      <button class="btn primary" disabled={busy || !branch.trim()}>{busy ? "…" : t("Create and start a conversation")}</button>
+      <button type="button" class="btn" disabled={busy || !branch.trim()} onclick={() => addWorktree()}>{t("Create")}</button>
     </form>
   {/if}
-  {#each info.worktrees as w (w.path)}
+  {#each info.worktrees as w, i (w.path)}
     <div class="wt" class:current={w.current} title={w.path}>
       <Icon name="folder" size={13} />
       <span class="wt-name">{base(w.path)}</span>
@@ -73,6 +99,13 @@
         <span class="wt-acts">
           <button title={t("Start a new Claude conversation in this worktree")} onclick={() => store.newConversation(w.path)}>{t("New conversation")}</button>
           <button title={t("Add to the workspace list on the left")} onclick={() => store.addFolder(w.path)}>{t("Add to sidebar")}</button>
+          {#if i > 0}
+            <!-- The first is the repository's own folder: git doesn't remove that one. -->
+            <button class="danger" class:asking={removing[w.path]} disabled={busy} onmouseleave={() => removing[w.path] === "ask" && (removing = {})}
+              title={t("git worktree remove: the folder goes; the branch and its commits stay")} onclick={() => remove(w.path)}>
+              {removing[w.path] === "dirty" ? t("Remove anyway") : removing[w.path] ? t("Click again to remove") : t("Remove")}
+            </button>
+          {/if}
         </span>
       {:else}
         <span class="here">{t("Current")}</span>
@@ -155,11 +188,12 @@
   }
   .add {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     padding: 2px 6px 6px;
   }
   .add .field {
-    flex: 1;
+    flex: 1 1 100%;
     min-width: 0;
     padding: 4px 8px;
   }
@@ -213,6 +247,14 @@
   }
   .wt-acts button:hover {
     color: var(--fg);
+  }
+  .wt-acts button.danger:hover,
+  .wt-acts button.asking {
+    color: var(--error);
+  }
+  /* Asking to remove: keep the buttons up even when the pointer leaves the row. */
+  .wt:has(.asking) .wt-acts {
+    display: flex;
   }
   .hash {
     font-family: var(--mono);

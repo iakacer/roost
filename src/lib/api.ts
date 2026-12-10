@@ -2,7 +2,11 @@ import { invoke, Channel } from "@tauri-apps/api/core";
 import { t, lang } from "./i18n.svelte";
 
 export type Session = { id: string; title: string; modified: number };
-export type Workspace = { name: string; path: string; saved: boolean; sessions: Session[] };
+export type Workspace = {
+  name: string; path: string; saved: boolean; sessions: Session[];
+  /** A linked git worktree: the repository's own folder and its branch (store.refresh fills these in). */
+  worktreeOf?: string; branch?: string | null;
+};
 
 export const listWorkspaces = () => invoke<Workspace[]>("list_workspaces");
 export type SubAgent = { id: string; description: string; finished: boolean; modified: number };
@@ -94,6 +98,9 @@ export type GitInfo = {
 export const fsFind = (dir: string, query: string) => invoke<string[]>("fs_find", { dir, query });
 export const gitInfo = (cwd: string) => invoke<GitInfo | null>("git_info", { cwd });
 export const gitWorktreeAdd = (cwd: string, branch: string) => invoke<string>("git_worktree_add", { cwd, branch });
+/** Fails with "dirty" when it has changes not committed (then `force` removes them too). */
+export const gitWorktreeRemove = (cwd: string, path: string, force: boolean) => invoke<void>("git_worktree_remove", { cwd, path, force });
+export const worktreeOf = (paths: string[]) => invoke<({ main: string; branch: string | null } | null)[]>("worktree_of", { paths });
 export const rexKeys = (server: string | null, sessionId: string, blockId: string, data: string) =>
   invoke<void>("rex_keys", { server, sessionId, blockId, data });
 /** Name a Rex tab. */

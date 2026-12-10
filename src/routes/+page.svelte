@@ -428,17 +428,19 @@
         {@const open = store.isExpanded(w.path) || filter.trim() !== ""}
         {@const listed = open ? (showAll[w.path] ? all : all.slice(0, SHOWN)) : []}
         {@const unlisted = notes.filter((n) => all.some((r) => r.id === n.id) && !listed.some((r) => r.id === n.id))}
-        <div class="group">
+        {@const nested = !!w.worktreeOf && store.workspaces.some((m) => folderKey(m.path) === folderKey(w.worktreeOf!))}
+        <div class="group" class:wt={nested}>
           <div class="g-row" role="button" tabindex="0" onclick={() => store.toggle(w.path)}
             style:anchor-name={unlisted.length ? unlisted.map((n) => anchorOf(n.id)).join(", ") : undefined}
             oncontextmenu={(e) => (menu = menuAt(e, workspaceItems(w)))}
             onkeydown={(e) => e.key === "Enter" && store.toggle(w.path)} title={w.path}>
             {#if prefs.p.wsIcon !== "none"}
               <span class="g-icon {prefs.p.wsIcon}" style:--h={hue(w.name)}>
-                {#if prefs.p.wsIcon === "folder"}<Icon name="folder" size={15} />{:else}{[...w.name][0]?.toUpperCase()}{/if}
+                {#if prefs.p.wsIcon === "folder"}<Icon name={w.worktreeOf ? "branch" : "folder"} size={15} />{:else}{[...w.name][0]?.toUpperCase()}{/if}
               </span>
             {/if}
             <span class="g-name">{w.name}</span>
+            {#if w.worktreeOf}<span class="g-tag" title={t("Git worktree of {path}", { path: w.worktreeOf })}>{w.branch ?? t("detached")}</span>{/if}
             {#if c.working}<span class="count working">{c.working}</span>{/if}
             {#if c.blocked}<span class="count blocked">{c.blocked}</span>{/if}
             <button class="add" title={t("New…")} onclick={(e) => (menu = menuAt(e, addItems(w.path)))}><Icon name="plus" size={14} /></button>
@@ -849,6 +851,16 @@
   .g-row {
     padding: calc(var(--row-y) + 1px) 8px;
     font-weight: 500;
+  }
+  /* A worktree under its repository: the whole group, its conversations too, steps in. */
+  .group.wt {
+    margin-left: 14px;
+  }
+  .group.wt .g-tag {
+    max-width: 40%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .g-row:hover,
   .row:hover {

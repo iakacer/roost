@@ -38,6 +38,9 @@ memory, and they pick up where they left off when you click them.
   list a right-click sleeps, hibernates or deletes a conversation.
 - A files and Git panel next to the conversation: file tree, search, changed files, a diff against
   the last commit, an editor (Ctrl+S saves), worktrees and recent commits.
+- Git worktrees: make one for a branch and start a conversation in it in one step. It shows in
+  the sidebar under its repository, with its branch. Remove it from the Git panel once nothing
+  runs in it (the folder goes; the branch and its commits stay).
 - Subagents listed under the conversation that started them, so you can read what they did.
 - Plain shells too (PowerShell, Command Prompt, Git Bash, zsh and so on) next to the conversations.
 - Five dark themes, accent colours, zoom, and the interface in 10 languages: English, 简体中文,

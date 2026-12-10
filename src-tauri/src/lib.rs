@@ -134,6 +134,8 @@ pub fn run() {
             files::git_info,
             files::fs_find,
             files::git_worktree_add,
+            files::git_worktree_remove,
+            files::worktree_of,
             rex::rex_shell,
             new_session_id,
             notify,

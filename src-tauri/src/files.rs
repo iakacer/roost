@@ -201,6 +201,57 @@ pub async fn git_info(cwd: String) -> Option<GitInfo> {
     .flatten()
 }
 
+/// Remove a worktree (not the repository's own folder). Without `force`, git refuses when it has
+/// changes not committed: the error is then "dirty", so the page can ask again.
+#[tauri::command]
+pub async fn git_worktree_remove(cwd: String, path: String, force: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = PathBuf::from(&cwd);
+        let mut args = vec!["worktree", "remove"];
+        if force {
+            args.push("--force");
+        }
+        args.push(&path);
+        git_run(&dir, &args).map(|_| ()).map_err(|e| if e.contains("modified or untracked files") { "dirty".into() } else { e })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+pub struct WorktreeOf {
+    /// The repository's own folder.
+    main: String,
+    /// None when its HEAD is detached.
+    branch: Option<String>,
+}
+
+/// For each folder that is a linked worktree (its `.git` is a file pointing into another repo's
+/// `.git/worktrees/`): that repo's folder and the worktree's branch. Read from the files: no
+/// git process per folder.
+#[tauri::command]
+pub fn worktree_of(paths: Vec<String>) -> Vec<Option<WorktreeOf>> {
+    paths
+        .iter()
+        .map(|p| {
+            let text = std::fs::read_to_string(Path::new(p).join(".git")).ok()?;
+            let gitdir = PathBuf::from(text.trim().strip_prefix("gitdir:")?.trim());
+            // <main>/.git/worktrees/<name>
+            if gitdir.parent()?.file_name()? != "worktrees" {
+                return None;
+            }
+            let main = gitdir.parent()?.parent()?.parent()?;
+            let head = std::fs::read_to_string(gitdir.join("HEAD")).unwrap_or_default();
+            let branch = head.trim().strip_prefix("ref: refs/heads/").map(str::to_string);
+            let mut main = main.to_string_lossy().into_owned();
+            if cfg!(windows) {
+                main = main.replace('/', "\\");
+            }
+            Some(WorktreeOf { main, branch })
+        })
+        .collect()
+}
+
 /// A new worktree for `branch` (made from HEAD if it doesn't exist), next to the repo:
 /// `<repo>-<branch>`. Returns its folder.
 #[tauri::command]
@@ -412,6 +463,24 @@ mod tests {
         assert!(hits[0].ends_with("api.ts"));
         assert_eq!(find(Path::new("r"), &files, "lib read").len(), 1);
         assert!(find(Path::new("r"), &files, "  ").is_empty());
+    }
+
+    #[test]
+    fn worktree_of() {
+        let tmp = std::env::temp_dir().join(format!("roost-wt-{}", std::process::id()));
+        let gitdir = tmp.join("repo").join(".git").join("worktrees").join("repo-x");
+        std::fs::create_dir_all(&gitdir).unwrap();
+        std::fs::write(gitdir.join("HEAD"), "ref: refs/heads/feature/x\n").unwrap();
+        let wt = tmp.join("repo-x");
+        std::fs::create_dir_all(&wt).unwrap();
+        std::fs::write(wt.join(".git"), format!("gitdir: {}\n", gitdir.to_string_lossy().replace('\\', "/"))).unwrap();
+        let plain = tmp.join("repo");
+        let r = super::worktree_of(vec![wt.to_string_lossy().into_owned(), plain.to_string_lossy().into_owned()]);
+        let w = r[0].as_ref().expect("a worktree");
+        assert_eq!(w.main.to_lowercase(), plain.to_string_lossy().to_lowercase());
+        assert_eq!(w.branch.as_deref(), Some("feature/x"));
+        assert!(r[1].is_none(), "the repo's own folder isn't a linked worktree");
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

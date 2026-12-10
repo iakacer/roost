@@ -3,6 +3,7 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import {
   listWorkspaces, newSessionId, resetRuns, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexRehold, rexOnlyWaiting, rexKeys, rexLabel, rexWrite, chatStamp,
   rexHosts, rexRemote, listSubagents, rexShell, rexClose, deleteConversation, type SubAgent, type Workspace, type Running, type RexState, type RexConv, type RexHost, type Remote, type RemoteTerm,
+  worktreeOf, gitWorktreeRemove,
 } from "./api";
 import { Chat } from "./chat.svelte";
 import { t } from "./i18n.svelte";
@@ -205,7 +206,10 @@ class Store {
         const hide = new Set(this.hidden);
         for (const w of ws) w.sessions = w.sessions.filter((s) => !hide.has(s.id) || this.awake(s.id) || this.away(s.id));
       }
-      this.workspaces = ws;
+      // An empty folder that isn't in Project Manager or imported came only from conversations
+      // now taken off the list (a worktree removed, say): nothing left to show.
+      const kept = ws.filter((w) => w.sessions.length || w.saved || this.folders.some((f) => folderKey(f) === folderKey(w.path)));
+      this.workspaces = await this.withWorktrees(kept);
       const listed = new Set(this.workspaces.flatMap((w) => w.sessions.map((s) => s.id)));
       for (const k of Object.keys(this.fresh)) if (listed.has(k)) delete this.fresh[k];
       // A new conversation gets its title from its first message: show it in the header too.
@@ -217,6 +221,45 @@ class Store {
     } catch (e) {
       this.error = String(e);
     }
+  }
+
+  /** Mark linked git worktrees (their repository and branch) and put each right after its
+   *  repository, when that is listed too. */
+  private async withWorktrees(ws: Workspace[]) {
+    const info = await worktreeOf(ws.map((w) => w.path)).catch(() => []);
+    ws.forEach((w, i) => info[i] && Object.assign(w, { worktreeOf: info[i]!.main, branch: info[i]!.branch }));
+    const out = ws.filter((w) => !w.worktreeOf || !ws.some((m) => folderKey(m.path) === folderKey(w.worktreeOf!)));
+    for (const w of ws.filter((x) => !out.includes(x))) {
+      const at = out.findIndex((m) => folderKey(m.path) === folderKey(w.worktreeOf!));
+      let end = at + 1;
+      while (end < out.length && out[end].worktreeOf && folderKey(out[end].worktreeOf!) === folderKey(w.worktreeOf!)) end++;
+      out.splice(end, 0, w);
+    }
+    return out;
+  }
+
+  /** Remove a git worktree (`git worktree remove`), and take its conversations off the list
+   *  (Claude's files stay). Not while anything runs in it: Windows can't delete a folder a
+   *  program is in. "dirty": it has changes not committed; ask, then call again with `force`. */
+  async removeWorktree(repo: string, path: string, force = false): Promise<"dirty" | "busy" | void> {
+    const k = folderKey(path);
+    const inside = (p: string) => folderKey(p) === k || folderKey(p).startsWith(k + "\\");
+    const ids = this.workspaces.filter((w) => inside(w.path)).flatMap((w) => w.sessions.map((s) => s.id));
+    const running =
+      ids.some((id) => this.canSleep(id) || this.sleepingTab(id)) ||
+      Object.values(this.runs).some((r) => inside(r.cwd)) ||
+      Object.values(this.shells).some((s) => inside(s.cwd));
+    if (running) return "busy";
+    try {
+      await gitWorktreeRemove(repo, path, force);
+    } catch (e) {
+      if (String(e) === "dirty") return "dirty";
+      throw e;
+    }
+    for (const id of ids) this.unshow(id);
+    this.setHidden([...this.hidden.filter((x) => !ids.includes(x)), ...ids]);
+    if (this.folders.some((f) => folderKey(f) === k)) this.removeFolder(path);
+    await this.refresh();
   }
 
   toggle(path: string) {
