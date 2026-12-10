@@ -13,7 +13,8 @@
   import Terminal from "$lib/Terminal.svelte";
   import FilePanel from "$lib/FilePanel.svelte";
   import Icon from "$lib/Icon.svelte";
-  import Settings from "$lib/Settings.svelte";
+  import Settings, { type SettingsTab } from "$lib/Settings.svelte";
+  import ConvList, { type Conv, type ConvGroup } from "$lib/ConvList.svelte";
   import { prefs, applyPrefs } from "$lib/prefs.svelte";
   import { panel, showPanel } from "$lib/files.svelte";
   import { t } from "$lib/i18n.svelte";
@@ -27,6 +28,8 @@
   let filter = $state("");
   let showAll = $state<Record<string, boolean>>({});
   let settings = $state(false);
+  let settingsTab = $state<SettingsTab>("general");
+  const openSettings = (tab: SettingsTab = "general") => ((settingsTab = tab), (settings = true));
   /** Windows: Roost draws its own title bar (the window has no frame; see tauri.windows.conf.json). */
   const ownFrame = navigator.userAgent.includes("Windows");
   const win = getCurrentWindow();
@@ -60,7 +63,7 @@
     { label: "Claude Code", hint: t("New conversation"), icon: "agent", action: () => store.newConversation(cwd) },
     ...shells.map(([name, argv]): MenuItem => ({ label: t(name), hint: t("Terminal"), icon: "rex", action: () => store.newShell(cwd, name, argv) })),
   ];
-  const awakeIn = (keys: string[]) => keys.filter((k) => store.awake(k));
+  const awakeIn = (keys: string[]) => keys.filter((k) => store.canSleep(k));
   async function importFolder() {
     const path = await pickFolder({ directory: true, title: t("Import a folder as a workspace") }).catch(() => null);
     if (typeof path === "string") store.addFolder(path);
@@ -73,7 +76,7 @@
     store.newConversation(path);
   }
   /** Running, or asleep in a Rex tab: what "Hibernate all" would end. */
-  const deepIn = (keys: string[]) => keys.filter((k) => store.awake(k) || store.sleepingTab(k));
+  const deepIn = (keys: string[]) => keys.filter((k) => store.canSleep(k) || store.sleepingTab(k));
   const headItems = (): MenuItem[] => {
     const ids = store.workspaces.flatMap((w) => rows(w).map((r) => r.id));
     const awake = awakeIn(ids), deep = deepIn(ids);
@@ -102,8 +105,8 @@
   };
   const conversationItems = (id: string, cwd: string, title: string): MenuItem[] => [
     { label: t("Open"), action: () => store.show(id, cwd, title) },
-    ...(store.awake(id) ? [{ label: t("Sleep"), icon: "moon", action: () => store.sleepAll([id]) } as MenuItem] : []),
-    ...(store.awake(id) || store.sleepingTab(id) ? [{ label: t("Hibernate"), hint: t("closes its Rex tab"), action: () => store.hibernateAll([id]) } as MenuItem] : []),
+    ...(store.canSleep(id) ? [{ label: t("Sleep"), icon: "moon", action: () => store.sleepAll([id]) } as MenuItem] : []),
+    ...(store.canSleep(id) || store.sleepingTab(id) ? [{ label: t("Hibernate"), hint: t("closes its Rex tab"), action: () => store.hibernateAll([id]) } as MenuItem] : []),
     ...(store.runs[id] || store.chats[id]?.running ? [{ label: t("Restart Claude Code"), hint: "/restart", action: () => store.restart(id) } as MenuItem] : []),
     { label: store.keep[id] ? t("Stop keeping running") : t("Keep running"), icon: "pin", action: () => store.toggleKeep(id) },
     { label: t("Copy conversation ID"), action: () => navigator.clipboard.writeText(id) },
@@ -111,6 +114,7 @@
     { label: t("Remove from list"), hint: t("Claude's file stays"), action: () => store.hide(id) },
     { label: t("Delete conversation"), hint: t("to the Recycle Bin"), icon: "close", danger: true, confirm: t("Click again: move to the Recycle Bin"), action: () => store.deleteConversation(id) },
   ];
+  const convItems = (c: Conv) => conversationItems(c.id, c.cwd, c.title).filter((it) => c.cwd || it === "-" || it.label !== t("Open"));
   const shellItems = (key: string): MenuItem[] => [
     { label: t("Open"), action: () => store.showShell(key) },
     { label: t("Close terminal"), icon: "close", danger: true, action: () => store.closeShell(key) },
@@ -230,9 +234,8 @@
   );
 
   /** The status bar's lists, shown while the pointer is on an item: what runs in Rex, what
-   *  works, what waits. A row jumps to its conversation. */
-  type PeekKind = "rex" | "working" | "blocked";
-  type Conv = { id: string; title: string; cwd: string; ws: string };
+   *  works, what waits (and, in Settings, all that runs). A row jumps to its conversation. */
+  type PeekKind = "rex" | "working" | "blocked" | "running";
   let peek = $state<{ kind: PeekKind; x: number; y: number } | null>(null);
   let peekTimer: ReturnType<typeof setTimeout> | undefined;
   function peekOpen(kind: PeekKind, e: Event) {
@@ -242,9 +245,9 @@
   }
   const peekClose = () => (clearTimeout(peekTimer), (peekTimer = setTimeout(() => (peek = null), 180)));
   const peekStay = () => clearTimeout(peekTimer);
-  const PEEK_HEAD = { rex: "Conversations in Rex", working: "Working", blocked: "Waiting for you" };
+  const PEEK_HEAD = { rex: "Conversations in Rex", working: "Working", blocked: "Waiting for you", running: "Running" };
 
-  function peekGroups(kind: PeekKind) {
+  function peekGroups(kind: PeekKind): ConvGroup[] {
     const all: Conv[] = store.workspaces.flatMap((w) => rows(w).map((r) => ({ id: r.id, title: r.title, cwd: w.path, ws: w.name })));
     let list: Conv[];
     if (kind === "rex") {
@@ -252,6 +255,9 @@
       list = (store.rex?.convs ?? []).map(
         (c) => byId.get(c.id) ?? { id: c.id, title: c.label || c.id.slice(0, 8), cwd: "", ws: store.rex?.sessions.find((s) => s.session_id === c.session_id)?.label ?? "Rex" },
       );
+    } else if (kind === "running") {
+      const rank = (c: Conv) => ["working", "starting", "blocked", "done"].indexOf(stateOf(c.id)) >>> 0; // working first, idle last
+      list = all.filter((c) => store.awake(c.id)).sort((a, b) => rank(a) - rank(b));
     } else {
       const want = kind === "working" ? ["working", "starting"] : ["blocked", "done"];
       list = all.filter((c) => want.includes(stateOf(c.id)));
@@ -262,6 +268,7 @@
   }
   function jump(c: Conv) {
     peek = null;
+    settings = false;
     if (c.cwd) store.show(c.id, c.cwd, c.title);
   }
 
@@ -463,7 +470,7 @@
       {/each}
     </div>
     <div class="side-foot">
-      <button class="btn ghost" onclick={() => (settings = true)}><Icon name="gear" size={14} />{t("Settings")}</button>
+      <button class="btn ghost" onclick={() => openSettings()}><Icon name="gear" size={14} />{t("Settings")}</button>
     </div>
   </aside>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -508,19 +515,19 @@
     {#if prefs.p.statusBar}
     <footer>
       {#if store.rex?.found}
-        <button class="st-item" onclick={() => (settings = true)} onpointerenter={(e) => store.rex?.running && peekOpen("rex", e)} onpointerleave={peekClose}>
+        <button class="st-item" onclick={() => ((peek = null), openSettings(store.rex?.running ? "inrex" : "rex"))} onpointerenter={(e) => store.rex?.running && peekOpen("rex", e)} onpointerleave={peekClose}>
           <span class="dot {store.rex.running && store.rex.apps ? 'working' : store.rex.running ? 'idle' : 'asleep'} still"></span>
           Rex · {#if !store.rex.found}{t("not found")}{:else if !store.rex.running}{t("The server isn't running")}{:else if store.rex.apps}{t("connected")}{:else}{t("no Rex app open")}{/if}
           {#if store.rex.convs.length}<span class="st-n">· {t("{n} conversations", { n: store.rex.convs.length })}</span>{/if}
         </button>
       {/if}
       {#if totals.working}
-        <button class="st-item" onclick={(e) => peekOpen("working", e)} onpointerenter={(e) => peekOpen("working", e)} onpointerleave={peekClose}>
+        <button class="st-item" onclick={() => ((peek = null), openSettings("running"))} onpointerenter={(e) => peekOpen("working", e)} onpointerleave={peekClose}>
           <span class="dot working still"></span>{t("{n} working", { n: totals.working })}
         </button>
       {/if}
       {#if totals.blocked}
-        <button class="st-item" onclick={(e) => peekOpen("blocked", e)} onpointerenter={(e) => peekOpen("blocked", e)} onpointerleave={peekClose}>
+        <button class="st-item" onclick={() => ((peek = null), openSettings("running"))} onpointerenter={(e) => peekOpen("blocked", e)} onpointerleave={peekClose}>
           <span class="dot blocked"></span>{t("{n} waiting for you", { n: totals.blocked })}
         </button>
       {/if}
@@ -536,7 +543,7 @@
           <button class="st-item update" title={RELEASES} onclick={() => openUrl(RELEASES)}>{t("Roost {v} is out", { v: update.latest })}</button>
         {/if}
       {/if}
-      <button class="st-item dim" title={t("Settings")} onclick={() => (settings = true)}>{t("Terminals open in {where}", { where: store.useRex ? "Rex" : "Roost" })} · {store.sleepMinutes ? t("sleep after {n} min idle", { n: store.sleepMinutes }) : t("never sleep")}</button>
+      <button class="st-item dim" title={t("Settings")} onclick={() => openSettings()}>{t("Terminals open in {where}", { where: store.useRex ? "Rex" : "Roost" })} · {store.sleepMinutes ? t("sleep after {n} min idle", { n: store.sleepMinutes }) : t("never sleep")}</button>
     </footer>
     {:else}
       <div class="foot-gap"></div>
@@ -560,17 +567,7 @@
           {t(PEEK_HEAD[peek.kind])}
           {#if peek.kind === "rex" && store.rex}<span class="pk-sub">{store.rex.apps ? t("{n} Rex apps connected", { n: store.rex.apps }) : t("no Rex app open")}</span>{/if}
         </div>
-        {#each peekGroups(peek.kind) as g (g.ws)}
-          <div class="pk-ws">{g.ws}</div>
-          {#each g.items as c (c.id)}
-            {@const st = stateOf(c.id)}
-            <button class="pk-row" class:active={store.shown(c.id)} disabled={!c.cwd} onclick={() => jump(c)}>
-              <span class="dot {st}"></span><span class="pk-title">{c.title}</span><span class="pk-state">{store.wordOf(c.id)}</span>
-            </button>
-          {/each}
-        {:else}
-          <div class="pk-empty">{t("None")}</div>
-        {/each}
+        <ConvList groups={peekGroups(peek.kind)} onopen={jump} onmenu={(e, c) => (menu = menuAt(e, convItems(c)))} />
       </div>
     {/if}
 
@@ -580,7 +577,7 @@
   </div>
 </div>
 
-<Settings bind:open={settings} />
+<Settings bind:open={settings} bind:tab={settingsTab} lists={peekGroups} itemsFor={convItems} onopen={jump} />
 {#if menu}<Menu at={menu} onclose={() => (menu = null)} />{/if}
 
 <style>
@@ -1130,42 +1127,6 @@
     color: var(--fg-3);
     font-weight: 400;
     font-size: 12px;
-  }
-  .pk-ws {
-    padding: 6px 8px 2px;
-    color: var(--fg-3);
-    font-size: 11px;
-  }
-  .pk-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    padding: 5px 8px;
-    border: 0;
-    border-radius: var(--r-sm);
-    background: none;
-    color: var(--fg);
-    text-align: left;
-  }
-  .pk-row:hover:not(:disabled),
-  .pk-row.active {
-    background: var(--sel);
-  }
-  .pk-title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .pk-state {
-    color: var(--fg-3);
-    font-size: 11.5px;
-  }
-  .pk-empty {
-    padding: 6px 8px 8px;
-    color: var(--fg-3);
   }
   .toast {
     position: absolute;

@@ -236,6 +236,8 @@ const dict: Dict = {
   "Delete conversation": "Удалить разговор",
   "Click again: move to the Recycle Bin": "Нажмите ещё раз: переместить в корзину",
   "Close terminal": "Закрыть терминал",
+  "Running": "Работают",
+  "Click a conversation to open it; right-click it to sleep, hibernate or delete it.": "Нажмите на разговор, чтобы открыть его; правой кнопкой его можно усыпить, перевести в гибернацию или удалить.",
   "Conversations in Rex": "Разговоры в Rex",
   "Search": "Поиск",
   "New conversation in a folder…": "Новый разговор в папке…",

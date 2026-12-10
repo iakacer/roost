@@ -29,6 +29,9 @@ memory, and they pick up where they left off when you click them.
   exits. In Rex its tab stays, waiting, so every Rex app still shows it. After a day asleep (or an
   hour, eight hours, or never) it hibernates: the tab closes too, and nothing of it runs until you
   click it. Pin the ones that should keep running.
+- The status bar counts what works, what waits for you and what Rex holds. Point at a count for a
+  quick list, or click it for the full list in Settings (Running, Conversations in Rex). In every
+  list a right-click sleeps, hibernates or deletes a conversation.
 - A files and Git panel next to the conversation: file tree, search, changed files, a diff against
   the last commit, an editor (Ctrl+S saves), worktrees and recent commits.
 - Subagents listed under the conversation that started them, so you can read what they did.

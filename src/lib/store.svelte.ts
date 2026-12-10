@@ -626,6 +626,11 @@ class Store {
       }
     }
   }
+  /** Running where Roost can put it to sleep: its own terminal or chat, or a Rex tab (not a
+   *  Claude someone started in VS Code or a terminal: Roost leaves those alone). */
+  canSleep(key: string) {
+    return !!(this.runs[key] || this.chats[key]?.running || this.rex?.convs.some((c) => c.id === key && !c.asleep));
+  }
   /** Running in Roost, in Rex or anywhere else on this machine. */
   awake(key: string) {
     const s = this.statusOf(key);

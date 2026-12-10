@@ -236,6 +236,8 @@ const dict: Dict = {
   "Delete conversation": "删除对话",
   "Click again: move to the Recycle Bin": "再点一次：移到回收站",
   "Close terminal": "关闭终端",
+  "Running": "运行中",
+  "Click a conversation to open it; right-click it to sleep, hibernate or delete it.": "点对话打开它；右键可以睡眠、休眠或删除。",
   "Conversations in Rex": "Rex 里的对话",
   "Search": "搜索",
   "New conversation in a folder…": "在某个文件夹里新建对话…",

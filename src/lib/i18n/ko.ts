@@ -236,6 +236,8 @@ const dict: Dict = {
   "Delete conversation": "대화 삭제",
   "Click again: move to the Recycle Bin": "한 번 더 클릭: 휴지통으로 이동",
   "Close terminal": "터미널 닫기",
+  "Running": "실행 중",
+  "Click a conversation to open it; right-click it to sleep, hibernate or delete it.": "대화를 클릭하면 열립니다. 오른쪽 클릭으로 절전, 최대 절전, 삭제를 할 수 있습니다.",
   "Conversations in Rex": "Rex의 대화",
   "Search": "검색",
   "New conversation in a folder…": "폴더를 골라 새 대화…",

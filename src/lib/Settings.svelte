@@ -1,27 +1,47 @@
+<script module lang="ts">
+  export type SettingsTab = "general" | "look" | "rex" | "running" | "inrex";
+</script>
+
 <script lang="ts">
-  // Settings, in tabs: General (language, sleep, how conversations open), Appearance (prefs.svelte.ts) and Rex.
+  // Settings, in tabs: General (language, sleep, how conversations open), Appearance (prefs.svelte.ts)
+  // and Rex; then two lists the status bar opens: what runs, and what Rex holds.
   import { getVersion } from "@tauri-apps/api/app";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { rexActionInstalled, rexInstallAction, rexStart, rexUse } from "./api";
   import { store } from "./store.svelte";
   import { prefs, THEMES, ACCENTS, ZOOMS, RADII, DENSITY, TERM_FONTS, WS_ICONS, type Theme } from "./prefs.svelte";
   import Icon from "./Icon.svelte";
+  import ConvList, { type Conv, type ConvGroup } from "./ConvList.svelte";
+  import Menu, { menuAt, type MenuAt, type MenuItem } from "./Menu.svelte";
   import { t, LANGS, lang } from "./i18n.svelte";
   import { update, checkUpdate, available, RELEASES } from "./update.svelte";
   import { chime } from "./sound";
 
   const REPO = "https://github.com/iakacer/roost";
 
-  let { open = $bindable() }: { open: boolean } = $props();
+  let {
+    open = $bindable(),
+    tab = $bindable("general"),
+    lists,
+    itemsFor,
+    onopen,
+  }: {
+    open: boolean;
+    tab: SettingsTab;
+    lists: (kind: "running" | "rex") => ConvGroup[];
+    itemsFor: (c: Conv) => MenuItem[];
+    onopen: (c: Conv) => void;
+  } = $props();
+  // A conversation's menu, inside the dialog (outside it, the modal dialog would cover it).
+  let menu = $state<MenuAt | null>(null);
   let dialog: HTMLDialogElement;
   $effect(() => {
     if (open && !dialog.open) dialog.showModal();
     else if (!open && dialog.open) dialog.close();
   });
 
-  type Tab = "general" | "look" | "rex";
-  let tab = $state<Tab>("general");
-  const TABS: [Tab, string][] = [["general", "General"], ["look", "Appearance"], ["rex", "Rex"]];
+  const TABS: [SettingsTab, string][] = [["general", "General"], ["look", "Appearance"], ["rex", "Rex"]];
+  const LISTS: [SettingsTab, string][] = [["running", "Running"], ["inrex", "Conversations in Rex"]];
 
   let version = $state("");
   getVersion().then((v) => (version = v));
@@ -57,11 +77,18 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={dialog} onclose={() => (open = false)} onclick={(e) => e.target === dialog && (open = false)}>
+<dialog bind:this={dialog} onclose={() => ((open = false), (menu = null))} onclick={(e) => e.target === dialog && (open = false)}
+  onkeydowncapture={(e) => menu && e.key === "Escape" && e.preventDefault()}>
   <nav>
     <div class="title">{t("Settings")}</div>
     {#each TABS as [id, name]}
       {#if id !== "rex" || store.rex}
+        <button class:on={tab === id} onclick={() => (tab = id)}>{t(name)}</button>
+      {/if}
+    {/each}
+    <div class="sep"></div>
+    {#each LISTS as [id, name]}
+      {#if id !== "inrex" || store.rex?.running}
         <button class:on={tab === id} onclick={() => (tab = id)}>{t(name)}</button>
       {/if}
     {/each}
@@ -245,8 +272,19 @@
           {#if store.rex.error}<div class="hint">{t("Rex says: {e}", { e: store.rex.error })}</div>{/if}
         </section>
       {/if}
+    {:else if tab === "running" || tab === "inrex"}
+      <h2>
+        {tab === "running" ? t("Running") : t("Conversations in Rex")}
+        {#if tab === "inrex" && store.rex}<span class="h-sub">{store.rex.apps ? t("{n} Rex apps connected", { n: store.rex.apps }) : t("no Rex app open")}</span>{/if}
+      </h2>
+      <div class="hint list-hint">{t("Click a conversation to open it; right-click it to sleep, hibernate or delete it.")}</div>
+      {#if store.error}<div class="hint err">{store.error}</div>{/if}
+      <section class="list">
+        <ConvList groups={lists(tab === "running" ? "running" : "rex")} {onopen} onmenu={(e, c) => (menu = menuAt(e, itemsFor(c)))} />
+      </section>
     {/if}
   </div>
+  {#if menu}<Menu at={menu} onclose={() => (menu = null)} />{/if}
 </dialog>
 
 <style>
@@ -361,6 +399,29 @@
     color: var(--fg-3);
     font-size: 12px;
     line-height: 1.5;
+  }
+  nav .sep {
+    height: 1px;
+    margin: 8px 10px;
+    background: var(--line);
+  }
+  .h-sub {
+    margin-left: 8px;
+    color: var(--fg-3);
+    font-size: 12px;
+    font-weight: 400;
+  }
+  .list-hint {
+    margin: -6px 0 12px;
+  }
+  .err {
+    margin-bottom: 12px;
+    color: var(--error);
+  }
+  section.list {
+    gap: 0;
+    padding: 6px;
+    font-size: 13px;
   }
   .ellipsis {
     overflow: hidden;
