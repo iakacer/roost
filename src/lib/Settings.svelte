@@ -110,6 +110,10 @@
           {@render seg([["all", "Finished and needs you"], ["input", "Needs you"], ["off", "Off"]] as const, prefs.p.sounds,
             (v) => (prefs.set("sounds", v), v !== "off" && chime(v === "all" ? "done" : "input")))}
         </div>
+        <div class="line">
+          <span class="grow">{t("Notes beside the sidebar")}</span>
+          {@render seg([[true, "Show"], [false, "Off"]] as const, prefs.p.notes, (v) => prefs.set("notes", v))}
+        </div>
         <div class="hint">{t("A sound when a conversation finishes or Claude needs an answer, unless you are looking at it.")}</div>
       </section>
       <section>

@@ -165,23 +165,47 @@
     const timer = setTimeout(() => update.pending && !busy && install(), 10_000);
     return () => clearTimeout(timer);
   });
-  // A sound when a conversation finishes, or Claude needs an answer, unless it is the one being
-  // looked at (Roost in front and the conversation on screen).
+  // A sound and a note beside the sidebar when a conversation finishes, or Claude needs an
+  // answer, unless it is the one being looked at (Roost in front and the conversation on screen).
   let heard: Record<string, Status> = {};
   $effect(() => {
     const now: Record<string, Status> = {};
-    for (const w of store.workspaces) for (const r of rows(w)) now[r.id] = stateOf(r.id);
+    const where: Record<string, [string, string]> = {};
+    for (const w of store.workspaces) for (const r of rows(w)) (now[r.id] = stateOf(r.id)), (where[r.id] = [r.title, w.path]);
     const mode = prefs.p.sounds;
     untrack(() => {
       for (const [id, s] of Object.entries(now)) {
         const was = heard[id];
-        if (!was || was === s || mode === "off" || (document.hasFocus() && store.shown(id))) continue;
-        if (s === "blocked") chime("input");
-        else if (s === "done" && mode === "all" && (was === "working" || was === "starting")) chime("done");
+        if (!was || was === s || (document.hasFocus() && store.shown(id))) continue;
+        if (s === "blocked") {
+          if (mode !== "off") chime("input");
+          popNote(id, "input", ...where[id]);
+        } else if (s === "done" && (was === "working" || was === "starting")) {
+          if (mode === "all") chime("done");
+          popNote(id, "done", ...where[id]);
+        }
       }
       heard = now;
     });
   });
+
+  /** The notes: at most three, each tied (CSS anchor positioning) to its conversation's status
+   *  light in the sidebar, so it moves with the list as it scrolls. Its fading line counts 3 s
+   *  (held while the pointer is on it); then it fades out. */
+  type Note = { key: number; id: string; kind: "done" | "input"; title: string; cwd: string; leaving?: boolean };
+  let notes = $state<Note[]>([]);
+  let noteKey = 0;
+  const anchorOf = (id: string) => "--n-" + id.replace(/[^\w-]/g, "");
+  const noted = (id: string) => notes.some((n) => n.id === id);
+  function popNote(id: string, kind: Note["kind"], title: string, cwd: string) {
+    if (!prefs.p.notes) return;
+    notes = [...notes.filter((n) => n.id !== id), { key: ++noteKey, id, kind, title, cwd }].slice(-3);
+    (document as any).ariaNotify?.(`${title}: ${kind === "done" ? t("Finished") : t("Needs you")}`);
+  }
+  function noteEnded(e: AnimationEvent, n: Note) {
+    if (e.pseudoElement === "::after") n.leaving = true; // its 3 s are up
+    else if (n.leaving) notes = notes.filter((x) => x !== n);
+  }
   let totals = $derived(
     store.workspaces.map(counts).reduce((a, c) => ({ working: a.working + c.working, blocked: a.blocked + c.blocked }), { working: 0, blocked: 0 }),
   );
@@ -344,8 +368,11 @@
         {@const c = counts(w)}
         {@const all = rows(w)}
         {@const open = store.isExpanded(w.path) || filter.trim() !== ""}
+        {@const listed = open ? (showAll[w.path] ? all : all.slice(0, SHOWN)) : []}
+        {@const unlisted = notes.filter((n) => all.some((r) => r.id === n.id) && !listed.some((r) => r.id === n.id))}
         <div class="group">
           <div class="g-row" role="button" tabindex="0" onclick={() => store.toggle(w.path)}
+            style:anchor-name={unlisted.length ? unlisted.map((n) => anchorOf(n.id)).join(", ") : undefined}
             oncontextmenu={(e) => (menu = menuAt(e, workspaceItems(w)))}
             onkeydown={(e) => e.key === "Enter" && store.toggle(w.path)} title={w.path}>
             {#if prefs.p.wsIcon !== "none"}
@@ -382,7 +409,7 @@
                     title={`${s.title}\n${label[st]}${where(s.id)}`}>
                     <span class="r-title">{s.title}</span>
                     {#if prefs.p.times}<span class="r-meta">{ago(s.modified)}</span>{/if}
-                    <span class="dot {st}"></span>
+                    <span class="dot {st}" class:ping={noted(s.id)} style:anchor-name={noted(s.id) ? anchorOf(s.id) : undefined}></span>
                   </div>
                   {#if subs.length}
                     <div class="tree">
@@ -496,6 +523,17 @@
       <div class="foot-gap"></div>
     {/if}
 
+    {#if notes.length && !settings && !prefs.p.sideHidden}
+      <div class="notes" role="region" aria-label={t("Notifications")}>
+        {#each notes as n (n.key)}
+          <button class="note {n.kind}" class:leaving={n.leaving} style:position-anchor={anchorOf(n.id)}
+            onclick={() => ((notes = notes.filter((x) => x !== n)), store.show(n.id, n.cwd, n.title))}
+            onanimationend={(e) => noteEnded(e, n)}>
+            <span class="n-dot"></span><span class="n-title">{n.title}</span><span class="n-what">{n.kind === "done" ? t("Finished") : t("Needs you")}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
     {#if peek}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="peek" style:left="{peek.x}px" style:bottom="{peek.y}px" onpointerenter={peekStay} onpointerleave={peekClose}>
@@ -536,6 +574,133 @@
   }
 
   /* Sidebar */
+  /* A note beside the sidebar, its arrow on the status light it is about. */
+  .notes {
+    display: contents;
+  }
+  @supports not (anchor-name: --a) {
+    .notes {
+      display: none; /* the sound still plays */
+    }
+  }
+  .note {
+    --c: var(--done);
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    top: anchor(center);
+    left: anchor(right);
+    translate: 14px -50%;
+    position-visibility: anchors-visible;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 340px;
+    padding: 6px 12px 6px 10px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--c) 40%, var(--line-2));
+    background: var(--raised);
+    color: var(--fg);
+    font-size: 12.5px;
+    white-space: nowrap;
+    box-shadow: 0 8px 24px #0009, 0 0 16px color-mix(in srgb, var(--c) 22%, transparent);
+    cursor: pointer;
+    animation: note-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+  .note.input {
+    --c: var(--blocked);
+  }
+  .note::before {
+    content: "";
+    position: absolute;
+    left: -5px;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    background: var(--raised);
+    border-left: 1px solid color-mix(in srgb, var(--c) 40%, var(--line-2));
+    border-bottom: 1px solid color-mix(in srgb, var(--c) 40%, var(--line-2));
+    transform: translateY(-50%) rotate(45deg);
+  }
+  /* The 3 s, as a line running out; held while the pointer is on the note. */
+  .note::after {
+    content: "";
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 0;
+    height: 1.5px;
+    border-radius: 1px;
+    background: var(--c);
+    opacity: 0.7;
+    transform-origin: left;
+    animation: note-time 3s linear both;
+  }
+  .note:hover::after {
+    animation-play-state: paused;
+  }
+  .note.leaving {
+    animation: note-out 0.25s ease-in both;
+  }
+  .n-dot {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--c);
+    box-shadow: 0 0 8px var(--c);
+  }
+  .n-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 220px;
+  }
+  .n-what {
+    flex: none;
+    color: var(--c);
+    font-size: 11.5px;
+  }
+  @keyframes note-in {
+    from {
+      opacity: 0;
+      translate: 4px -50%;
+      scale: 0.94;
+    }
+  }
+  @keyframes note-out {
+    to {
+      opacity: 0;
+      translate: 8px -50%;
+    }
+  }
+  @keyframes note-time {
+    to {
+      transform: scaleX(0);
+    }
+  }
+  /* The light the note is about rings, a few times. */
+  .dot.ping {
+    animation: ping 1s ease-out 3;
+  }
+  @keyframes ping {
+    from {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--fg) 55%, transparent);
+    }
+    to {
+      box-shadow: 0 0 0 7px transparent;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .note,
+    .note.leaving,
+    .dot.ping {
+      animation-name: none;
+    }
+    .note::after {
+      animation-duration: 3s;
+    }
+  }
   aside {
     width: var(--side-w);
     flex: none;

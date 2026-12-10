@@ -23,7 +23,7 @@ memory, and they pick up where they left off when you click them.
   idle or hibernated. Conversations running somewhere else (VS Code, another terminal) show up too.
 - Each conversation as a chat or as the real Claude Code terminal. Switch whenever you like.
 - In chat, pick the model and effort under the message box, and send images (paste, drop or +) and files along with a message.
-- A sound when a conversation finishes or Claude needs an answer, unless you are looking at it. Settings > General picks both, only "needs you", or off.
+- A sound and a short note beside the sidebar when a conversation finishes or Claude needs an answer, unless you are looking at it. The note points at the conversation's status light, moves with the list, goes after 3 seconds (it stays while the pointer is on it), and a click opens the conversation. Both can be turned off in Settings > General.
 - Panes: split left and right or top and bottom, and maximize one when you need room.
 - Hibernation: after 15 idle minutes (you can change that) a conversation's Claude process exits.
   Click it to resume. Pin the ones that should keep running.

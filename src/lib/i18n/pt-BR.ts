@@ -273,6 +273,8 @@ const dict: Dict = {
   "Needs you": "Quando precisa de você",
   "Off": "Desligados",
   "A sound when a conversation finishes or Claude needs an answer, unless you are looking at it.": "Um som quando uma conversa termina ou o Claude precisa de uma resposta, a não ser que você esteja olhando para ela.",
+  "Notifications": "Notificações",
+  "Notes beside the sidebar": "Avisos ao lado da barra lateral",
   "Check for updates": "Procurar atualizações",
   "Once a day": "Uma vez por dia",
   "Roost asks GitHub for the latest release and shows a link when there is a newer one. Nothing about you or your projects is sent.": "O Roost pergunta ao GitHub qual é a versão mais recente e mostra um link quando há uma mais nova. Nada sobre você ou seus projetos é enviado.",

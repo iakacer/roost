@@ -273,6 +273,8 @@ const dict: Dict = {
   "Needs you": "入力待ちのみ",
   "Off": "オフ",
   "A sound when a conversation finishes or Claude needs an answer, unless you are looking at it.": "会話が終わったとき、または Claude が返事を待っているときに鳴ります。見ている会話では鳴りません。",
+  "Notifications": "通知",
+  "Notes beside the sidebar": "サイドバー横の通知",
   "Check for updates": "アップデートを確認",
   "Once a day": "1 日 1 回",
   "Roost asks GitHub for the latest release and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost は GitHub に最新リリースを問い合わせ、新しい版があればリンクを表示します。あなたやプロジェクトの情報は送信しません。",

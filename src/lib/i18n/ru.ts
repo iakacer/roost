@@ -273,6 +273,8 @@ const dict: Dict = {
   "Needs you": "Нужен ответ",
   "Off": "Выкл.",
   "A sound when a conversation finishes or Claude needs an answer, unless you are looking at it.": "Звук, когда разговор закончен или Claude ждёт ответа, если только вы не смотрите на него.",
+  "Notifications": "Уведомления",
+  "Notes beside the sidebar": "Подсказки рядом с боковой панелью",
   "Check for updates": "Проверять обновления",
   "Once a day": "Раз в день",
   "Roost asks GitHub for the latest release and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost спрашивает у GitHub о последнем выпуске и показывает ссылку, если вышла новая версия. Никаких данных о вас или ваших проектах не отправляется.",

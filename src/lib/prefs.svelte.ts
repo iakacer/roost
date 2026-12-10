@@ -47,6 +47,8 @@ const DEFAULTS = {
   statusBar: true,
   /** A sound when a conversation finishes and when Claude needs an answer (sound.ts). */
   sounds: "all" as "all" | "input" | "off",
+  /** A short note beside the sidebar for the same moments (+page.svelte). */
+  notes: true,
   /** Ask GitHub once a day for a newer Roost (update.svelte.ts). */
   updates: true,
 };

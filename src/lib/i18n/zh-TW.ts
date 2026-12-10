@@ -273,6 +273,8 @@ const dict: Dict = {
   "Needs you": "需要你時",
   "Off": "關閉",
   "A sound when a conversation finishes or Claude needs an answer, unless you are looking at it.": "對話完成或 Claude 需要你回答時響一聲；你正在看的那個對話不響。",
+  "Notifications": "通知",
+  "Notes beside the sidebar": "側欄旁的小提示",
   "Check for updates": "檢查更新",
   "Once a day": "每天一次",
   "Roost asks GitHub for the latest release and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost 會向 GitHub 查詢最新版本，有新版時顯示一個連結。不會傳送任何關於你或你的專案的資訊。",
