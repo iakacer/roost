@@ -46,6 +46,11 @@ Roost runs on Windows 11. The Mac build exists in the code but hasn't been teste
    user only, without admin rights.
 3. The installer isn't code-signed, so Windows SmartScreen will warn you the first time. Click
    "More info", then "Run anyway".
+4. Microsoft Defender has also quarantined a Roost build as `Trojan:Win32/Bearfoos.A!ml`. The
+   `!ml` marks a machine-learning guess, which unsigned programs get more often, not a match with
+   known malware. If it happens to you: Windows Security > Virus & threat protection > Protection
+   history, open the entry, and choose Restore. The whole source is in this repository if you'd
+   rather build Roost yourself.
 
 Roost uses the Claude Code you already have and its login. It doesn't ask for an API key.
 
