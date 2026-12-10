@@ -115,7 +115,6 @@ const dict: Dict = {
   "Starting in Rex…": "Rex에서 시작하는 중…",
   "Open in Rex": "Rex에서 열기",
   "Resume conversation": "대화 재개",
-  "or press": "또는",
   "Pick a conversation on the left, or click + on a workspace to start a new one": "왼쪽에서 대화를 고르거나, 작업 공간의 +를 눌러 새 대화를 시작하세요",
   "Not a git repository: no branches, changes or diffs.": "git 저장소가 아닙니다: 브랜치, 변경 사항, 비교가 없습니다.",
   "(detached HEAD)": "(분리된 HEAD)",
@@ -343,5 +342,12 @@ const dict: Dict = {
   "Custom": "사용자 지정",
   "latest conversation first": "최근 대화 먼저",
   "drag to reorder (or Alt+↑/↓)": "끌어서 순서 변경 (또는 Alt+↑/↓)",
+  "Read-only: running in Rex": "읽기 전용: Rex에서 실행 중",
+  "Read-only: running elsewhere": "읽기 전용: 다른 곳에서 실행 중",
+  "Read-only: a subagent's work": "읽기 전용: 서브에이전트 작업",
+  "Message Claude": "Claude에게 메시지",
+  "Not a git repository": "git 저장소가 아님",
+  "Branch name": "브랜치 이름",
+  "{n} min": "{n}분",
 };
 export default dict;

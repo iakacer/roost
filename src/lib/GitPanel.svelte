@@ -64,7 +64,7 @@
 </script>
 
 {#if info === null}
-  <div class="note">{t("Not a git repository: no branches, changes or diffs.")}</div>
+  <div class="note" title={t("Not a git repository: no branches, changes or diffs.")}>{t("Not a git repository")}</div>
 {:else if info}
   <div class="branch">
     <Icon name="branch" size={14} />
@@ -85,7 +85,8 @@
   {#if adding}
     <form class="add" onsubmit={(e) => (e.preventDefault(), addWorktree(true))}>
       <!-- svelte-ignore a11y_autofocus -->
-      <input class="field" bind:value={branch} placeholder={t("Branch name (made from the current commit if it doesn't exist)")} spellcheck="false" autofocus />
+      <input class="field" bind:value={branch} placeholder={t("Branch name")}
+        title={t("Branch name (made from the current commit if it doesn't exist)")} spellcheck="false" autofocus />
       <button class="btn primary" disabled={busy || !branch.trim()}>{busy ? "…" : t("Create and start a conversation")}</button>
       <button type="button" class="btn" disabled={busy || !branch.trim()} onclick={() => addWorktree()}>{t("Create")}</button>
     </form>

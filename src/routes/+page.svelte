@@ -40,6 +40,9 @@
   const win = getCurrentWindow();
   const where = (key: string) => store.whereText(key);
   let panelW = $state(Number(localStorage.getItem("panelW")) || 520);
+  // On a narrow window the panel gives way, so the conversation keeps at least 400 px.
+  let winW = $state(innerWidth);
+  let panelShown = $derived(Math.max(260, Math.min(panelW, winW - (prefs.p.sideHidden ? 0 : prefs.p.sidebar) - 400)));
 
   const dragPanel = (e: PointerEvent) =>
     drag(e, (m) => (panelW = Math.max(260, Math.min(innerWidth - m.clientX - 8, innerWidth - prefs.p.sidebar - 320))),
@@ -430,7 +433,7 @@
 </script>
 
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} bind:innerWidth={winW} />
 
 {#snippet tree(n: Layout)}
   {#if "pane" in n}
@@ -661,7 +664,7 @@
       {#if store.open && panel.open && !store.open.host}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="splitter" onpointerdown={dragPanel} ondblclick={() => localStorage.setItem("panelW", String((panelW = 520)))} title={t("Drag to change the width, double-click to reset")}></div>
-        <section class="card files" style:width="{panelW}px">
+        <section class="card files" style:width="{panelShown}px">
           {#if mods.panel}
             {#key mods.panel.key}<ModPanel mod={mods.panel.mod} panel={mods.panel.panel} />{/key}
           {:else}
@@ -674,9 +677,11 @@
     {#if prefs.p.statusBar}
     <footer>
       {#if store.rex?.found}
-        <button class="st-item" onclick={() => ((peek = null), openSettings(store.rex?.running ? "inrex" : "rex"))} onpointerenter={(e) => store.rex?.running && peekOpen("rex", e)} onpointerleave={peekClose}>
+        <!-- Words only when something is wrong; the dot shows the rest, the tooltip says it. -->
+        <button class="st-item" onclick={() => ((peek = null), openSettings(store.rex?.running ? "inrex" : "rex"))} onpointerenter={(e) => store.rex?.running && peekOpen("rex", e)} onpointerleave={peekClose}
+          title={store.rex.running ? `Rex · ${store.rex.apps ? t("connected") : t("no Rex app open")}` : undefined}>
           <span class="dot {store.rex.running && store.rex.apps ? 'working' : store.rex.running ? 'idle' : 'asleep'} still"></span>
-          Rex · {#if !store.rex.found}{t("not found")}{:else if !store.rex.running}{t("The server isn't running")}{:else if store.rex.apps}{t("connected")}{:else}{t("no Rex app open")}{/if}
+          Rex{#if !store.rex.running} · {t("The server isn't running")}{/if}
           {#if store.rex.convs.length}<span class="st-n">· {t("{n} conversations", { n: store.rex.convs.length })}</span>{/if}
         </button>
       {/if}
@@ -702,7 +707,11 @@
           <button class="st-item update" title={RELEASES} onclick={() => openUrl(RELEASES)}>{t("Roost {v} is out", { v: update.latest })}</button>
         {/if}
       {/if}
-      <button class="st-item dim" title={t("Settings")} onclick={() => openSettings()}>{t("Terminals open in {where}", { where: store.useRex ? "Rex" : "Roost" })} · {store.sleepMinutes ? t("sleep after {n} min idle", { n: store.sleepMinutes }) : t("never sleep")}</button>
+      <button class="st-item dim" onclick={() => openSettings()}
+        title={`${t("Terminals open in {where}", { where: store.useRex ? "Rex" : "Roost" })} · ${store.sleepMinutes ? t("sleep after {n} min idle", { n: store.sleepMinutes }) : t("never sleep")}`}>
+        <Icon name={store.useRex ? "rex" : "computer"} size={13} />{store.useRex ? "Rex" : "Roost"}
+        <Icon name="moon" size={13} />{store.sleepMinutes ? t("{n} min", { n: store.sleepMinutes }) : t("Off")}
+      </button>
     </footer>
     {:else}
       <div class="foot-gap"></div>

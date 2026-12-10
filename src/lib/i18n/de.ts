@@ -115,7 +115,6 @@ const dict: Dict = {
   "Starting in Rex…": "Startet in Rex…",
   "Open in Rex": "In Rex öffnen",
   "Resume conversation": "Unterhaltung fortsetzen",
-  "or press": "oder drücke",
   "Pick a conversation on the left, or click + on a workspace to start a new one": "Wähle links eine Unterhaltung oder klicke bei einem Arbeitsbereich auf +, um eine neue zu beginnen",
   "Not a git repository: no branches, changes or diffs.": "Kein git-Repository: keine Branches, Änderungen oder Diffs.",
   "(detached HEAD)": "(losgelöster HEAD)",
@@ -343,5 +342,12 @@ const dict: Dict = {
   "Custom": "Eigene",
   "latest conversation first": "neueste Unterhaltung zuerst",
   "drag to reorder (or Alt+↑/↓)": "zum Ordnen ziehen (oder Alt+↑/↓)",
+  "Read-only: running in Rex": "Nur lesen: läuft in Rex",
+  "Read-only: running elsewhere": "Nur lesen: läuft woanders",
+  "Read-only: a subagent's work": "Nur lesen: Arbeit eines Subagenten",
+  "Message Claude": "Nachricht an Claude",
+  "Not a git repository": "Kein Git-Repository",
+  "Branch name": "Branch-Name",
+  "{n} min": "{n} Min.",
 };
 export default dict;

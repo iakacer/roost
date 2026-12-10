@@ -115,7 +115,6 @@ const dict: Dict = {
   "Starting in Rex…": "Rex で起動中…",
   "Open in Rex": "Rex で開く",
   "Resume conversation": "会話を再開",
-  "or press": "または",
   "Pick a conversation on the left, or click + on a workspace to start a new one": "左の会話を選ぶか、ワークスペースの + で新しい会話を始めてください",
   "Not a git repository: no branches, changes or diffs.": "git リポジトリではありません: ブランチ、変更、差分はありません。",
   "(detached HEAD)": "（デタッチされた HEAD）",
@@ -343,5 +342,12 @@ const dict: Dict = {
   "Custom": "カスタム",
   "latest conversation first": "最新の会話が先頭",
   "drag to reorder (or Alt+↑/↓)": "ドラッグで並べ替え（または Alt+↑/↓）",
+  "Read-only: running in Rex": "読み取り専用：Rex で実行中",
+  "Read-only: running elsewhere": "読み取り専用：別の場所で実行中",
+  "Read-only: a subagent's work": "読み取り専用：サブエージェントの作業",
+  "Message Claude": "Claude にメッセージ",
+  "Not a git repository": "git リポジトリではありません",
+  "Branch name": "ブランチ名",
+  "{n} min": "{n} 分",
 };
 export default dict;

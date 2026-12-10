@@ -296,12 +296,12 @@
   {#if away}
     <div class="awaybar">
       {#if away.where === "rex"}
-        {t("This conversation is running in Rex; it shows here read-only.")}
+        <span class="away-text" title={t("This conversation is running in Rex; it shows here read-only.")}>{t("Read-only: running in Rex")}</span>
         <button class="btn on" onclick={() => store.setView(chat.key, "terminal")}>{t("Open its terminal")}</button>
       {:else if away.where === "sub"}
-        {t("What a subagent did (read-only). It is a helper the conversation sent out, so you can't chat with it on its own.")}
+        <span class="away-text" title={t("What a subagent did (read-only). It is a helper the conversation sent out, so you can't chat with it on its own.")}>{t("Read-only: a subagent's work")}</span>
       {:else}
-        {t("This conversation is running elsewhere (VS Code or another terminal); it shows here read-only.")}
+        <span class="away-text" title={t("This conversation is running elsewhere (VS Code or another terminal); it shows here read-only.")}>{t("Read-only: running elsewhere")}</span>
       {/if}
     </div>
   {/if}
@@ -319,7 +319,8 @@
       </div>
     {/if}
     <textarea bind:this={box} bind:value={text} rows="1" disabled={Boolean(away)}
-      placeholder={away ? t("Reply where it is running") : t("Message Claude (Enter to send, Shift+Enter for a new line)")}
+      placeholder={away ? t("Reply where it is running") : t("Message Claude")}
+      title={away ? undefined : t("Message Claude (Enter to send, Shift+Enter for a new line)")}
       onkeydown={onKey} oninput={autosize} onpaste={onPaste}></textarea>
     <div class="bar">
       <button class="plus" title={t("Attach files or images (or paste or drop them here)")} disabled={Boolean(away)} onclick={pick}><Icon name="plus" size={16} /></button>
@@ -405,6 +406,7 @@
     background: var(--accent-bg); color: var(--fg-2); font-size: 12.5px; }
   .awaybar :global(b) { color: var(--fg); }
   .awaybar .btn { margin-left: 8px; padding: 2px 10px; }
+  .away-text { cursor: help; }
   .composer { display: flex; flex-direction: column; gap: 4px; margin: 0 16px 16px; padding: 8px 8px 6px 12px;
     background: var(--raised); border: 1px solid var(--line-2); border-radius: 12px; }
   .composer:focus-within, .composer.dropping { border-color: var(--accent); }

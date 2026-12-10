@@ -115,7 +115,6 @@ const dict: Dict = {
   "Starting in Rex…": "正在 Rex 里启动…",
   "Open in Rex": "在 Rex 里打开",
   "Resume conversation": "恢复对话",
-  "or press": "或按",
   "Pick a conversation on the left, or click + on a workspace to start a new one": "从左边选一个对话，或者在工作区上点 + 开始新对话",
   "Not a git repository: no branches, changes or diffs.": "不是 git 仓库：没有分支、改动和对比。",
   "(detached HEAD)": "（分离的 HEAD）",
@@ -343,5 +342,12 @@ const dict: Dict = {
   "Custom": "自定义",
   "latest conversation first": "最近的对话在前",
   "drag to reorder (or Alt+↑/↓)": "拖动排序（或 Alt+↑/↓）",
+  "Read-only: running in Rex": "只读：在 Rex 中运行",
+  "Read-only: running elsewhere": "只读：在别处运行",
+  "Read-only: a subagent's work": "只读：子代理的工作",
+  "Message Claude": "给 Claude 发消息",
+  "Not a git repository": "不是 git 仓库",
+  "Branch name": "分支名",
+  "{n} min": "{n} 分钟",
 };
 export default dict;

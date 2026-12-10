@@ -37,7 +37,8 @@
   let menu = $state<MenuAt | null>(null);
   let dialog: HTMLDialogElement;
   $effect(() => {
-    if (open && !dialog.open) dialog.showModal();
+    // The dialog itself takes the focus, so the first tab doesn't show a focus ring on a click.
+    if (open && !dialog.open) dialog.showModal(), dialog.focus();
     else if (!open && dialog.open) dialog.close();
   });
 
@@ -85,6 +86,11 @@
   ]);
 </script>
 
+<!-- More about a setting, on hover: the page stays short. -->
+{#snippet tip(text: string)}
+  <span class="tip" title={text} role="img" aria-label={text}><Icon name="info" size={13} /></span>
+{/snippet}
+
 {#snippet seg<T>(items: readonly (readonly [T, string])[], value: T, pick: (v: T) => void)}
   <div class="seg">
     {#each items as [v, name]}<button class:on={value === v} onclick={() => pick(v)}>{t(name)}</button>{/each}
@@ -92,7 +98,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={dialog} onclose={() => ((open = false), (menu = null))} onclick={(e) => e.target === dialog && (open = false)}
+<dialog bind:this={dialog} tabindex="-1" onclose={() => ((open = false), (menu = null))} onclick={(e) => e.target === dialog && (open = false)}
   onkeydowncapture={(e) => menu && e.key === "Escape" && e.preventDefault()}>
   <nav>
     <div class="title">{t("Settings")}</div>
@@ -134,26 +140,23 @@
       </section>
       <section>
         <div class="line">
-          <span class="grow">{t("Sleep after idle for")}</span>
+          <span class="grow">{t("Sleep after idle for")}{@render tip(t("Sleeping quits Claude and frees its memory. In Rex its tab stays, waiting, so every Rex app still shows it and Enter picks up again. Conversations marked Keep running, and the ones on screen, never sleep."))}</span>
           {@render seg(SLEEP, store.sleepMinutes, (m) => store.setSleepMinutes(m))}
         </div>
-        <div class="hint">{t("Sleeping quits Claude and frees its memory. In Rex its tab stays, waiting, so every Rex app still shows it and Enter picks up again. Conversations marked Keep running, and the ones on screen, never sleep.")}</div>
         <div class="line">
-          <span class="grow">{t("Hibernate Rex tabs asleep for")}</span>
+          <span class="grow">{t("Hibernate Rex tabs asleep for")}{@render tip(t("Hibernating also closes the tab: nothing of the conversation runs. Click it in Roost to open it again."))}</span>
           {@render seg([[60, "1 hour"], [480, "8 hours"], [1440, "1 day"], [0, "Never"]] as const, store.deepMinutes, (m) => store.setDeepMinutes(m))}
         </div>
-        <div class="hint">{t("Hibernating also closes the tab: nothing of the conversation runs. Click it in Roost to open it again.")}</div>
       </section>
       <section>
         <div class="line">
-          <span class="grow">{t("Open conversations as")}</span>
+          <span class="grow">{t("Open conversations as")}{@render tip(t("Each conversation remembers what you last picked for it."))}</span>
           {@render seg([["chat", "Chat"], ["terminal", "Terminal"]] as const, store.defaultView, (v) => store.setDefaultView(v))}
         </div>
-        <div class="hint">{t("Each conversation remembers what you last picked for it.")}</div>
       </section>
       <section>
         <div class="line">
-          <span class="grow">{t("Sounds")}</span>
+          <span class="grow">{t("Sounds")}{@render tip(t("A sound when a conversation finishes or Claude needs an answer, unless you are looking at it."))}</span>
           {@render seg([["all", "Finished and needs you"], ["input", "Needs you"], ["off", "Off"]] as const, prefs.p.sounds,
             (v) => (prefs.set("sounds", v), v !== "off" && chime(v === "all" ? "done" : "input")))}
         </div>
@@ -174,7 +177,6 @@
           <span class="grow">{t("System notifications")}</span>
           {@render seg([[true, "When Roost is in the background"], [false, "Off"]] as const, prefs.p.osNotes, (v) => prefs.set("osNotes", v))}
         </div>
-        <div class="hint">{t("A sound when a conversation finishes or Claude needs an answer, unless you are looking at it.")}</div>
       </section>
       {#if store.hidden.length}
         <section>
@@ -186,10 +188,9 @@
       {/if}
       <section>
         <div class="line">
-          <span class="grow">{t("Check for updates")}</span>
+          <span class="grow">{t("Check for updates")}{@render tip(t("Roost asks GitHub for the latest release and shows a link when there is a newer one. Nothing about you or your projects is sent."))}</span>
           {@render seg([[true, "Once a day"], [false, "Never"]] as const, prefs.p.updates, (v) => (prefs.set("updates", v), checkUpdate()))}
         </div>
-        <div class="hint">{t("Roost asks GitHub for the latest release and shows a link when there is a newer one. Nothing about you or your projects is sent.")}</div>
       </section>
     {:else if tab === "look"}
       <h2>{t("Appearance")}</h2>
@@ -239,7 +240,7 @@
       <section>
         <div class="label">{t("Terminal")}</div>
         <div class="line">
-          <span class="grow">{t("Font")}</span>
+          <span class="grow">{t("Font")}{@render tip(t("A font that isn't installed falls back to Cascadia Mono."))}</span>
           <input class="field font" list="term-fonts" value={prefs.p.termFont} spellcheck="false"
             onchange={(e) => prefs.set("termFont", e.currentTarget.value.trim() || "Cascadia Mono")} />
           <datalist id="term-fonts">{#each TERM_FONTS as f}<option value={f}></option>{/each}</datalist>
@@ -249,7 +250,6 @@
           <input type="range" min="11" max="20" value={prefs.p.termSize} oninput={(e) => prefs.set("termSize", +e.currentTarget.value)} />
           <span class="num">{prefs.p.termSize}</span>
         </div>
-        <div class="hint">{t("A font that isn't installed falls back to Cascadia Mono.")}</div>
       </section>
       <section>
         <div class="label">{t("Show")}</div>
@@ -264,7 +264,7 @@
     {:else if tab === "rex" && store.rex}
       <h2>Rex</h2>
       <section>
-        <div class="line">
+        <div class="line" title={store.rex.found ? t("rex is at {path}", { path: store.rex.path }) : undefined}>
           <span class="dot {store.rex.running ? 'working still' : 'asleep'}"></span>
           <span class="grow">
             {#if !store.rex.found}{t("rex not found")}{:else if !store.rex.running}{t("The server isn't running")}{:else if store.rex.apps}{t("The server is running and a Rex app is connected")}{:else}{t("The server is running; no Rex app is open")}{/if}
@@ -280,17 +280,14 @@
             <button class="btn" disabled={busy || !rexPath.trim()}>{t("Use this")}</button>
           </form>
           <div class="hint">{t("Not installed? Rex is a terminal multiplexer by Superlogical: download Rex Server from its website (on a Mac, the Rex app). Roost works without it, with its own terminals.")}</div>
-        {:else}
-          <div class="hint ellipsis" title={store.rex.path}>{t("rex is at {path}", { path: store.rex.path })}</div>
         {/if}
       </section>
       {#if store.rex.found}
         <section>
           <div class="line">
-            <span class="grow">{t("Open terminals in")}</span>
+            <span class="grow">{t("Open terminals in")}{@render tip(t("Auto and Rex: terminals run in Rex, keep running when Roost closes, and show in the Rex apps on your phone and Mac. Roost: its own terminals, which stop when Roost closes."))}</span>
             {@render seg(HOST, store.terminalHost, (v) => store.setTerminalHost(v))}
           </div>
-          <div class="hint">{t("Auto and Rex: terminals run in Rex, keep running when Roost closes, and show in the Rex apps on your phone and Mac. Roost: its own terminals, which stop when Roost closes.")}</div>
         </section>
         <section>
           <div class="line">
@@ -301,8 +298,7 @@
         </section>
       {/if}
     {:else if tab === "mods"}
-      <h2>{t("Mods")}</h2>
-      <div class="hint list-hint">{t("A mod adds themes, sounds, menu commands or panels. Each is a folder with a mod.json in the mods folder.")}</div>
+      <h2>{t("Mods")}{@render tip(t("A mod adds themes, sounds, menu commands or panels. Each is a folder with a mod.json in the mods folder."))}</h2>
       <div class="line mod-bar">
         <button class="btn" onclick={() => mods.openFolder().catch((e) => (store.error = String(e)))}>{t("Open the mods folder")}</button>
         <button class="btn ghost" onclick={() => mods.load()}>{t("Reload")}</button>
@@ -320,10 +316,7 @@
           {#if m.error}
             <div class="hint err">{t("Can't be used: {e}", { e: m.error })}</div>
           {:else}
-            <div class="hint">{adds(m)}</div>
-            {#if m.panels.length}
-              <div class="hint">{t("Panels show next to Files and Git. Each is the mod's own page, sealed off: no network, no access to Roost or your files.")}</div>
-            {/if}
+            <div class="hint">{adds(m)}{#if m.panels.length}{@render tip(t("Panels show next to Files and Git. Each is the mod's own page, sealed off: no network, no access to Roost or your files."))}{/if}</div>
             {#if m.permissions.includes("conversations")}
               <div class="hint">{t("Its panels may see your conversations (titles, folders, status) and open one.")}</div>
             {/if}
@@ -345,8 +338,8 @@
       <h2>
         {tab === "running" ? t("Running") : t("Conversations in Rex")}
         {#if tab === "inrex" && store.rex}<span class="h-sub">{store.rex.apps ? t("{n} Rex apps connected", { n: store.rex.apps }) : t("no Rex app open")}</span>{/if}
+        {@render tip(t("Click a conversation to open it; right-click it to sleep, hibernate or delete it."))}
       </h2>
-      <div class="hint list-hint">{t("Click a conversation to open it; right-click it to sleep, hibernate or delete it.")}</div>
       {#if store.error}<div class="hint err">{store.error}</div>{/if}
       <section class="list">
         <ConvList groups={lists(tab === "running" ? "running" : "rex")} {onopen} onmenu={(e, c) => (menu = menuAt(e, itemsFor(c)))} />
@@ -480,8 +473,18 @@
     font-size: 12px;
     font-weight: 400;
   }
-  .list-hint {
-    margin: -6px 0 12px;
+  .tip {
+    display: inline-flex;
+    vertical-align: -2px;
+    margin-left: 6px;
+    color: var(--fg-3);
+    cursor: help;
+  }
+  .tip:hover {
+    color: var(--fg-2);
+  }
+  dialog:focus {
+    outline: none;
   }
   .err {
     margin-bottom: 12px;
@@ -501,11 +504,6 @@
     gap: 0;
     padding: 6px;
     font-size: 13px;
-  }
-  .ellipsis {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .num {
     width: 28px;

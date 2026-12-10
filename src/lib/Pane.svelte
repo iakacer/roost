@@ -88,8 +88,9 @@
           <div class="c-sub">{t("This conversation runs in Rex")} · {label[away.state]}</div>
           <button class="btn primary" onclick={() => store.adopt(o!.key, o!.cwd, o!.title, away!.rex!, away!.state)}>{t("Show its terminal")}</button>
         {:else}
-          <div class="c-sub">{t("This conversation is running elsewhere (VS Code or another terminal)")} · {label[away.state]}</div>
-          <div class="c-hint">{t("Running it in two places at once makes them clash. Close it there, then carry on here; the chat view can follow along meanwhile.")}</div>
+          <div class="c-sub" title={t("Running it in two places at once makes them clash. Close it there, then carry on here; the chat view can follow along meanwhile.")}>
+            {t("This conversation is running elsewhere (VS Code or another terminal)")} · {label[away.state]}
+          </div>
         {/if}
       </div>
     {:else if o && view === "terminal" && store.launching[o.key]}
@@ -98,11 +99,10 @@
       <div class="center">
         <Icon name={o.shell ? "rex" : "moon"} size={26} />
         <div class="c-title">{o.title}</div>
-        <div class="c-sub">{o.cwd}{o.shell ? "" : ` · ${o.key.slice(0, 8)}`}</div>
-        <button class="btn primary" onclick={() => (o!.shell ? store.showShell(o!.key) : store.show(o!.key, o!.cwd, o!.title))}>
+        <div class="c-sub one" title={o.shell ? o.cwd : `${o.cwd}\n${o.key}`}>{o.cwd}</div>
+        <button class="btn primary" title="Enter" onclick={() => (o!.shell ? store.showShell(o!.key) : store.show(o!.key, o!.cwd, o!.title))}>
           {store.useRex ? t("Open in Rex") : o.shell ? t("Open terminal") : t("Resume conversation")}
         </button>
-        <div class="c-hint">{t("or press")} <kbd>Enter</kbd></div>
       </div>
     {:else if !o}
       <div class="center">
@@ -245,9 +245,11 @@
   .c-sub {
     color: var(--fg-2);
   }
-  .c-hint {
-    font-size: 12px;
-    max-width: 420px;
+  .c-sub.one {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .center :global(.btn.primary) {
     margin-top: 8px;
