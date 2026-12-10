@@ -1,6 +1,6 @@
 # Mods
 
-A mod adds themes, sounds, menu commands or panels to Roost. It is a folder with a `mod.json`,
+A mod adds themes, sounds, menu commands, hooks or panels to Roost. It is a folder with a `mod.json`,
 and nothing else is needed: no build step, and no code of the mod runs inside Roost. A panel is
 the mod's own web page, shown in a sealed-off frame.
 
@@ -34,6 +34,7 @@ Put a mod's folder there and click Reload. To share a mod, zip its folder.
   "commands": [
     { "id": "vscode", "label": "Open in VS Code", "in": ["conversation", "workspace"], "run": ["code", "{cwd}"] }
   ],
+  "hooks": [{ "on": ["done", "input"], "command": "vscode" }],
   "panels": [{ "id": "notes", "title": "Notes", "entry": "notes.html" }],
   "permissions": ["conversations"]
 }
@@ -49,6 +50,7 @@ Every field except `api` and `name` can be left out.
 | `themes` | Colour sets. They show under Settings > Appearance > Theme, after Roost's own. |
 | `sounds` | Files in the mod's folder for `done` (a conversation finished) and `input` (Claude needs an answer). wav or mp3, at most 10 MB each. Pick them in Settings > General > Sound set. |
 | `commands` | Items for the right-click menu of a conversation (`"conversation"`) or a workspace (`"workspace"`). With `"in": []` a command shows in no menu, and only the mod's panel can run it. |
+| `hooks` | Run one of the mod's commands when a conversation finishes (`"done"`) or needs an answer (`"input"`). See [Hooks](#hooks). |
 | `panels` | Pages in the mod's folder, shown as tabs next to Files and Git. See [Panels](#panels). |
 | `permissions` | What its panels may ask for beyond the basics. Roost 0.16 knows `"conversations"`; others are ignored. |
 
@@ -79,12 +81,31 @@ in, inside any argument:
 | `{id}` | the conversation ID | |
 | `{title}` | its title | |
 | `{name}` | | the workspace name |
+| `{event}` | `done` or `input`, when a hook runs it | |
 
 One that doesn't apply in that menu is empty. The program starts in `{cwd}`, and Roost doesn't
 wait for it.
 
 A mod with commands starts turned off. Settings > Mods shows each command exactly as it will run,
 so people can see what they turn on.
+
+## Hooks
+
+```json
+"commands": [
+  { "id": "push", "label": "Push to my phone", "in": [], "run": ["curl", "-d", "{title}: {event}", "https://ntfy.sh/my-private-topic"] }
+],
+"hooks": [{ "on": ["done", "input"], "command": "push" }]
+```
+
+A hook runs a command from `commands` at the same moments as Roost's sound: a conversation
+finished, or Claude needs an answer, unless it is the conversation you are looking at. The
+command gets `{id}`, `{title}`, `{cwd}` and `{event}` of that conversation. With `"in": []` it
+shows in no menu.
+
+A hook runs a command, so a mod with hooks starts turned off, like any mod with commands, and
+Settings > Mods shows what runs when. Sending something to the internet, as above, sends the
+conversation's title there: say so in your mod's description.
 
 ## Panels
 
@@ -183,7 +204,8 @@ This keeps a note per folder: open a conversation, write, and the note is there 
 - If a mod can't be used (bad JSON, a colour that isn't one, a sound file or panel page that
   isn't there, an API this Roost doesn't speak), Settings > Mods says why, and nothing of that
   mod loads.
-- Panels and permissions came in Roost 0.16: a mod with a panel should say `"roost": ">=0.16.0"`.
+- Panels and permissions came in Roost 0.16, hooks and `{event}` in 0.17: a mod that uses them
+  should say `"roost": ">=0.16.0"` or `">=0.17.0"`. An older Roost ignores what it doesn't know.
 
 ## Not here
 

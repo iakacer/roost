@@ -5,6 +5,7 @@
   import { open as pickFolder } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir, openUrl } from "@tauri-apps/plugin-opener";
   import { getVersion } from "@tauri-apps/api/app";
+  import { invoke } from "@tauri-apps/api/core";
   import { store, subRunning, STATUS_WORDS as label, type Status, type Layout } from "$lib/store.svelte";
   import Pane from "$lib/Pane.svelte";
   import { ago, folderKey, listShells, type Workspace, type SubAgent } from "$lib/api";
@@ -190,6 +191,9 @@
       for (const [id, s] of Object.entries(now)) {
         const was = heard[id];
         if (!was || was === s || (document.hasFocus() && store.shown(id))) continue;
+        // From asleep straight to waiting: one that already waited when Roost started (or first
+        // saw it), not news.
+        if (was === "asleep") continue;
         const [title, cwd] = where[id];
         if (s === "blocked") emit({ kind: "input", id, title, cwd });
         else if (s === "done" && (was === "working" || was === "starting")) emit({ kind: "done", id, title, cwd });
@@ -201,6 +205,10 @@
     const mode = prefs.p.sounds;
     if (mode === "all" || (mode === "input" && e.kind === "input")) chime(e.kind);
     popNote(e.id, e.kind, e.title, e.cwd);
+    // Roost behind other windows: the system's notification centre too.
+    if (prefs.p.osNotes && !document.hasFocus())
+      invoke("notify", { title: e.title, body: e.kind === "done" ? t("Finished") : t("Needs you") }).catch(() => {});
+    mods.fire(e, (msg) => (store.error = msg));
   });
 
   /** The notes: at most three, each tied (CSS anchor positioning) to its conversation's status

@@ -25,7 +25,7 @@ memory, and they pick up where they left off when you click them.
 - Copying in the terminal: selecting text copies it (Ctrl+C too, while text is selected), and so
   does Claude Code's own mouse selection. If the clipboard refuses, Roost says why.
 - In chat, pick the model and effort under the message box, and send images (paste, drop or +) and files along with a message.
-- A sound and a short note beside the sidebar when a conversation finishes or Claude needs an answer, unless you are looking at it. The note points at the conversation's status light, moves with the list, goes after 3 seconds (it stays while the pointer is on it), and a click opens the conversation. Both can be turned off in Settings > General.
+- A sound and a short note beside the sidebar when a conversation finishes or Claude needs an answer, unless you are looking at it (and a system notification while Roost is in the background). The note points at the conversation's status light, moves with the list, goes after 3 seconds (it stays while the pointer is on it), and a click opens the conversation. Each can be turned off in Settings > General.
 - Panes: split left and right or top and bottom, and maximize one when you need room.
 - Sleep and hibernation: after 15 idle minutes (you can change that) a conversation's Claude process
   exits. In Rex its tab stays, waiting, so every Rex app still shows it. After a day asleep (or an
@@ -40,7 +40,8 @@ memory, and they pick up where they left off when you click them.
 - Plain shells too (PowerShell, Command Prompt, Git Bash, zsh and so on) next to the conversations.
 - Five dark themes, accent colours, zoom, and the interface in 10 languages: English, 简体中文,
   繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil) and Русский.
-- Mods: a folder with a `mod.json` adds themes, sounds, commands in the right-click menus, or
+- Mods: a folder with a `mod.json` adds themes, sounds, commands in the right-click menus, hooks
+  (a command when a conversation finishes or needs you), or
   panels next to Files and Git (the mod's own page, sealed off from the network and from Roost).
   Settings > Mods turns each on or off. How to make one: [docs/mods.md](docs/mods.md).
 

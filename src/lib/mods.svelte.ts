@@ -6,6 +6,8 @@ import { invoke } from "@tauri-apps/api/core";
 export type ModTheme = { id: string; name: string; bg: string; panel: string; raised: string; line: string; line2: string; fg: string; fg2: string; fg3: string };
 export type ModCommand = { id: string; label: string; in: ("conversation" | "workspace")[]; run: string[] };
 export type ModPanel = { id: string; title: string; entry: string };
+/** Run one of its commands when a conversation finishes ("done") or needs an answer ("input"). */
+export type ModHook = { on: ("done" | "input")[]; command: string };
 export type Mod = {
   id: string;
   name: string;
@@ -17,6 +19,7 @@ export type Mod = {
   sounds: { done: string | null; input: string | null };
   commands: ModCommand[];
   panels: ModPanel[];
+  hooks: ModHook[];
   /** Granted to its panels: "conversations" (the list, events, opening one). */
   permissions: string[];
 };
@@ -95,6 +98,14 @@ class Mods {
   url(mod: string, file: string) {
     const path = [mod, ...file.split("/")].map(encodeURIComponent).join("/");
     return navigator.userAgent.includes("Windows") ? `http://roostmod.localhost/${path}` : `roostmod://localhost/${path}`;
+  }
+
+  /** A conversation finished or needs an answer (events.ts): run the hooks of mods that are on. */
+  fire(e: { kind: "done" | "input"; id: string; title: string; cwd: string }, onError: (msg: string) => void) {
+    for (const m of this.active)
+      for (const h of m.hooks)
+        if (h.on.includes(e.kind))
+          this.run(m.id, h.command, { id: e.id, title: e.title, cwd: e.cwd, event: e.kind }).catch((err) => onError(`${m.name}: ${err}`));
   }
 
   openFolder() {

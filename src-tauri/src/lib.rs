@@ -72,6 +72,14 @@ fn own_page(url: &tauri::Url) -> bool {
     url.host_str() == Some("tauri.localhost") || url.scheme() == "tauri" || (cfg!(debug_assertions) && url.host_str() == Some("localhost"))
 }
 
+/// A system notification (on Windows, a toast in the notification centre): a conversation
+/// finished or needs an answer while Roost isn't in front.
+#[tauri::command]
+fn notify(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn new_session_id() -> String {
     uuid::Uuid::new_v4().to_string()
@@ -102,6 +110,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .register_uri_scheme_protocol("roostmod", |_, request| mods::serve(&request))
         .plugin(tauri::plugin::Builder::<_, ()>::new("own-page").on_navigation(|_, url| own_page(url)).build())
         .setup(move |app| {
@@ -127,6 +136,7 @@ pub fn run() {
             files::git_worktree_add,
             rex::rex_shell,
             new_session_id,
+            notify,
             reset_runs,
             term::term_start,
             term::term_write,

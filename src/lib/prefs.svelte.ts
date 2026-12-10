@@ -53,6 +53,8 @@ const DEFAULTS = {
   soundSet: "",
   /** A short note beside the sidebar for the same moments (+page.svelte). */
   notes: true,
+  /** A system notification for the same moments, while Roost isn't in front. */
+  osNotes: true,
   /** Ask GitHub once a day for a newer Roost (update.svelte.ts). */
   updates: true,
 };

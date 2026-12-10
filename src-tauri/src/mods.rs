@@ -58,6 +58,13 @@ pub struct Panel {
     entry: String,
 }
 
+/// Run one of the mod's commands when a conversation finishes ("done") or needs an answer ("input").
+#[derive(Deserialize, Serialize, Clone)]
+pub struct Hook {
+    on: Vec<String>,
+    command: String,
+}
+
 #[derive(Deserialize)]
 struct Manifest {
     api: u32,
@@ -79,6 +86,8 @@ struct Manifest {
     commands: Vec<ModCommand>,
     #[serde(default)]
     panels: Vec<Panel>,
+    #[serde(default)]
+    hooks: Vec<Hook>,
     /// What its panels may ask Roost for beyond the basics ("conversations"); others are ignored.
     #[serde(default)]
     permissions: Vec<String>,
@@ -97,6 +106,7 @@ pub struct Mod {
     sounds: Sounds,
     commands: Vec<ModCommand>,
     panels: Vec<Panel>,
+    hooks: Vec<Hook>,
     permissions: Vec<String>,
 }
 
@@ -150,6 +160,11 @@ fn check(dir: &Path, m: &Manifest) -> Result<(), String> {
             return Err("every command needs an id, a label and something to run".into());
         }
     }
+    for h in &m.hooks {
+        if h.on.is_empty() || h.on.iter().any(|e| e != "done" && e != "input") || !m.commands.iter().any(|c| c.id == h.command) {
+            return Err(format!("hook for \"{}\": \"on\" takes \"done\" and \"input\", and the command must be in \"commands\"", h.command));
+        }
+    }
     for p in &m.panels {
         if p.id.is_empty() || p.title.is_empty() || !p.entry.ends_with(".html") || inside(dir, &p.entry).is_none() {
             return Err(format!("panel \"{}\": needs an id, a title and an .html page in the mod's folder", p.title));
@@ -181,6 +196,7 @@ fn read(dir: &Path) -> Mod {
         sounds: if ok { m.sounds } else { Sounds::default() },
         commands: if ok { m.commands } else { Vec::new() },
         panels: if ok { m.panels } else { Vec::new() },
+        hooks: if ok { m.hooks } else { Vec::new() },
         permissions: if ok { m.permissions.into_iter().filter(|p| PERMISSIONS.contains(&p.as_str())).collect() } else { Vec::new() },
     }
 }
@@ -217,8 +233,8 @@ pub fn mod_file(id: String, file: String) -> Result<tauri::ipc::Response, String
     std::fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
 }
 
-/// Run one of a mod's commands, as its mod.json has it, with `{cwd}`, `{id}`, `{title}` and
-/// `{name}` filled in. Started and left alone: Roost doesn't wait for it.
+/// Run one of a mod's commands, as its mod.json has it, with `{cwd}`, `{id}`, `{title}`, `{name}`
+/// and `{event}` filled in. Started and left alone: Roost doesn't wait for it.
 #[tauri::command]
 pub fn mod_run(id: String, command: String, vars: HashMap<String, String>) -> Result<(), String> {
     let dir = mod_dir(&id)?;
@@ -228,7 +244,7 @@ pub fn mod_run(id: String, command: String, vars: HashMap<String, String>) -> Re
     let c = m.commands.iter().find(|c| c.id == command).ok_or("no such command")?;
     // The ones that don't apply in that menu ({name} for a conversation …) are empty.
     let fill = |s: &str| {
-        ["cwd", "id", "title", "name"].iter().fold(s.to_string(), |s, k| s.replace(&format!("{{{k}}}"), vars.get(*k).map_or("", |v| v)))
+        ["cwd", "id", "title", "name", "event"].iter().fold(s.to_string(), |s, k| s.replace(&format!("{{{k}}}"), vars.get(*k).map_or("", |v| v)))
     };
     let program = fill(&c.run[0]);
     // A bare name is looked for on PATH (with .exe, .cmd …); a path is used as it is.

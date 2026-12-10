@@ -50,6 +50,7 @@
       (m.sounds.done || m.sounds.input) && t("Sounds"),
       m.commands.length && t("Commands: {n}", { n: m.commands.length }),
       m.panels.length && t("Panels: {n}", { n: m.panels.length }),
+      m.hooks.length && t("Hooks: {n}", { n: m.hooks.length }),
     ].filter(Boolean).join(" · ");
   const LISTS: [SettingsTab, string][] = [["running", "Running"], ["inrex", "Conversations in Rex"]];
 
@@ -168,6 +169,10 @@
         <div class="line">
           <span class="grow">{t("Notes beside the sidebar")}</span>
           {@render seg([[true, "Show"], [false, "Off"]] as const, prefs.p.notes, (v) => prefs.set("notes", v))}
+        </div>
+        <div class="line">
+          <span class="grow">{t("System notifications")}</span>
+          {@render seg([[true, "When Roost is in the background"], [false, "Off"]] as const, prefs.p.osNotes, (v) => prefs.set("osNotes", v))}
         </div>
         <div class="hint">{t("A sound when a conversation finishes or Claude needs an answer, unless you are looking at it.")}</div>
       </section>
@@ -322,6 +327,12 @@
             {#if m.permissions.includes("conversations")}
               <div class="hint">{t("Its panels may see your conversations (titles, folders, status) and open one.")}</div>
             {/if}
+            {#each m.hooks as h}
+              {@const label = m.commands.find((c) => c.id === h.command)?.label ?? h.command}
+              <div class="hint">
+                {h.on.length > 1 ? t("When a conversation finishes or needs you: “{label}”", { label }) : h.on[0] === "done" ? t("When a conversation finishes: “{label}”", { label }) : t("When a conversation needs you: “{label}”", { label })}
+              </div>
+            {/each}
             {#each m.commands as c (c.id)}
               <div class="hint">{t("“{label}” runs:", { label: c.label })} <code>{c.run.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ")}</code></div>
             {/each}
