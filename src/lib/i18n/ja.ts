@@ -244,7 +244,6 @@ const dict: Dict = {
   "New conversation in a folder…": "フォルダーを選んで新しい会話…",
   "New conversation, import folder, hibernate all": "新しい会話、フォルダーの取り込み、すべて休止",
   "Hide sidebar": "サイドバーを隠す",
-  "Search workspaces and conversations": "ワークスペースや会話を検索",
   "Rex host {name}": "Rex ホスト {name}",
   "offline": "オフライン",
   "Can't reach it (asleep or offline)": "接続できません（スリープ中かオフライン）",

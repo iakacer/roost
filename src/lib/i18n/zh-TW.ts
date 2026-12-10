@@ -244,7 +244,6 @@ const dict: Dict = {
   "New conversation in a folder…": "在某個資料夾裡新增對話…",
   "New conversation, import folder, hibernate all": "新對話、匯入資料夾、全部休眠",
   "Hide sidebar": "收合側欄",
-  "Search workspaces and conversations": "搜尋工作區或對話",
   "Rex host {name}": "Rex 主機 {name}",
   "offline": "離線",
   "Can't reach it (asleep or offline)": "連不上（休眠中或沒有網路）",

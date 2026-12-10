@@ -244,7 +244,6 @@ const dict: Dict = {
   "New conversation in a folder…": "폴더를 골라 새 대화…",
   "New conversation, import folder, hibernate all": "새 대화, 폴더 가져오기, 모두 최대 절전",
   "Hide sidebar": "사이드바 숨기기",
-  "Search workspaces and conversations": "작업 공간이나 대화 검색",
   "Rex host {name}": "Rex 호스트 {name}",
   "offline": "오프라인",
   "Can't reach it (asleep or offline)": "연결할 수 없음 (잠자기 중이거나 오프라인)",

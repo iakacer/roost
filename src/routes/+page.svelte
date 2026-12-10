@@ -31,7 +31,6 @@
   const hue = (name: string) => HUES[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
 
   const SHOWN = 6;
-  let filter = $state("");
   let showAll = $state<Record<string, boolean>>({});
   let settings = $state(false);
   let settingsTab = $state<SettingsTab>("general");
@@ -56,8 +55,6 @@
   const dragSide = (e: PointerEvent) =>
     drag(e, (m) => (prefs.p.sidebar = Math.max(200, Math.min(m.clientX, 520))), () => prefs.set("sidebar", prefs.p.sidebar));
 
-  let searching = $state(false);
-  let searchBox = $state<HTMLInputElement>();
 
   /** The open menu (a + button's or a right-click's). */
   let menu = $state<MenuAt | null>(null);
@@ -273,14 +270,6 @@
     if (c.cwd) store.show(c.id, c.cwd, c.title);
   }
 
-  let visibleWorkspaces = $derived.by(() => {
-    const f = filter.trim().toLowerCase();
-    if (!f) return store.workspaces;
-    return store.workspaces.filter(
-      (w) => w.name.toLowerCase().includes(f) || w.sessions.some((s) => s.title.toLowerCase().includes(f)),
-    );
-  });
-
   let openRun = $derived(store.open ? store.runs[store.open.key] : undefined);
   let openView = $derived(store.open ? store.viewOf(store.open.key) : "chat");
 
@@ -365,47 +354,52 @@
   <aside class:mac={navigator.userAgent.includes("Mac")} class:quiet={!prefs.p.asleepDots}>
     <div class="brand" data-tauri-drag-region>
       <img src="/logo.svg" alt="" /><span class="grow" data-tauri-drag-region>Roost</span>
-      <button class="icon-btn" class:on={searching || filter} title={t("Search")} onclick={() => { searching = !searching || !!filter; if (!searching) filter = ""; }}><Icon name="search" size={15} /></button>
       <button class="icon-btn" title={t("New conversation, import folder, hibernate all")} onclick={(e) => (menu = menuAt(e, headItems()))}><Icon name="plus" size={16} /></button>
       <button class="icon-btn" title={t("Hide sidebar")} onclick={() => prefs.set("sideHidden", true)}><Icon name="sidebar" size={15} /></button>
     </div>
-    {#if searching || filter}
-      <label class="search">
-        <Icon name="search" size={14} />
-        <!-- svelte-ignore a11y_autofocus -->
-        <input placeholder={t("Search workspaces and conversations")} bind:value={filter} bind:this={searchBox} autofocus
-          onkeydown={(e) => e.key === "Escape" && ((filter = ""), (searching = false))} />
-      </label>
-    {/if}
     <div class="list">
       {#each store.hosts as h (h.label)}
         {@const r = store.remotes[h.label]}
-        <div class="group">
-          <div class="g-row" role="button" tabindex="0" onclick={() => store.toggle("rex:" + h.label)}
+        <!-- Another computer: its own tinted block, the name centred on a stronger tint; its Rex
+             spaces look and fold like the workspaces here. -->
+        <div class="group host-block" class:closed={!store.isExpanded("rex:" + h.label)}>
+          <div class="g-row host-head" role="button" tabindex="0" onclick={() => store.toggle("rex:" + h.label)}
             onkeydown={(e) => e.key === "Enter" && store.toggle("rex:" + h.label)} title={`${t("Rex host {name}", { name: h.label })}\n${h.endpoint}`}>
-            <span class="g-icon host"><Icon name="computer" size={14} /></span>
-            <span class="g-name">{h.label}</span>
-            <span class="g-tag">{!r ? "…" : r.online ? "" : t("offline")}</span>
+            <Icon name="computer" size={14} />
+            <span class="h-name">{h.label}</span>
+            {#if !r || !r.online}<span class="g-tag">{!r ? "…" : t("offline")}</span>{/if}
           </div>
           {#if store.isExpanded("rex:" + h.label)}
-            <div class="tree">
-              {#if r && !r.online}
-                <div class="node"><div class="empty">{t("Can't reach it (asleep or offline)")}</div></div>
-              {:else if r}
-                {#each r.sessions as s (s.session_id)}
-                  <div class="node">
-                    <div class="heading">{s.label}</div>
+            {#if r && !r.online}
+              <div class="empty">{t("Can't reach it (asleep or offline)")}</div>
+            {:else if r}
+              {#each r.sessions as s (s.session_id)}
+                {@const sk = `rex:${h.label}:${s.session_id}`}
+                <div class="group">
+                  <div class="g-row" role="button" tabindex="0" onclick={() => store.toggle(sk)}
+                    onkeydown={(e) => e.key === "Enter" && store.toggle(sk)} title={s.label}>
+                    {#if prefs.p.wsIcon !== "none"}
+                      <span class="g-icon {prefs.p.wsIcon}" style:--h={hue(s.label)}>
+                        {#if prefs.p.wsIcon === "folder"}<Icon name="folder" size={15} />{:else}{[...s.label][0]?.toUpperCase()}{/if}
+                      </span>
+                    {/if}
+                    <span class="g-name">{s.label}</span>
+                  </div>
+                  {#if store.isExpanded(sk)}
                     <div class="tree">
                       {#each s.terms as term (term.block_id)}
                         {@const key = `rex:${h.label}:${term.block_id}`}
                         {@const st = remoteState(key, term)}
+                        {@const shell = !term.state && SHELLS.includes(term.program)}
+                        {@const dir = term.cwd.split(/[\\/]/).filter(Boolean).pop() ?? ""}
                         <div class="node">
-                          <div class="row" class:active={store.shown(key)} role="button" tabindex="0"
+                          <div class="row" class:shell class:active={store.shown(key)} role="button" tabindex="0"
                             onclick={() => store.showRemote(h, s.session_id, term)}
                             onkeydown={(e) => e.key === "Enter" && store.showRemote(h, s.session_id, term)}
                             title={`${term.label || term.title}\n${term.cwd}\n${label[st]}`}>
+                            {#if shell}<Icon name="rex" size={13} />{/if}
                             <span class="r-title">{term.label || term.title || term.program || t("Terminal")}</span>
-                            <span class="r-meta">{term.cwd.split(/[\\/]/).filter(Boolean).pop() ?? ""}</span>
+                            {#if dir !== s.label}<span class="r-meta">{dir}</span>{/if}
                             <span class="dot {st}"></span>
                           </div>
                         </div>
@@ -413,19 +407,19 @@
                         <div class="node"><div class="empty">{t("No terminals")}</div></div>
                       {/each}
                     </div>
-                  </div>
-                {:else}
-                  <div class="node"><div class="empty">{t("No sessions")}</div></div>
-                {/each}
-              {/if}
-            </div>
+                  {/if}
+                </div>
+              {:else}
+                <div class="empty">{t("No sessions")}</div>
+              {/each}
+            {/if}
           {/if}
         </div>
       {/each}
-      {#each visibleWorkspaces as w (w.path)}
+      {#each store.workspaces as w (w.path)}
         {@const c = counts(w)}
         {@const all = rows(w)}
-        {@const open = store.isExpanded(w.path) || filter.trim() !== ""}
+        {@const open = store.isExpanded(w.path)}
         {@const listed = open ? (showAll[w.path] ? all : all.slice(0, SHOWN)) : []}
         {@const unlisted = notes.filter((n) => all.some((r) => r.id === n.id) && !listed.some((r) => r.id === n.id))}
         {@const nested = !!w.worktreeOf && store.workspaces.some((m) => folderKey(m.path) === folderKey(w.worktreeOf!))}
@@ -802,31 +796,6 @@
     margin-right: 4px;
     pointer-events: none;
   }
-  .search {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 10px 8px;
-    padding: 0 10px;
-    border-radius: var(--r-sm);
-    background: var(--raised);
-    color: var(--fg-3);
-    border: 1px solid transparent;
-  }
-  .search:focus-within {
-    border-color: var(--accent);
-  }
-  .search input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: none;
-    background: none;
-    padding: 6px 0;
-  }
-  .search input::placeholder {
-    color: var(--fg-3);
-  }
   .list {
     flex: 1;
     overflow-y: auto;
@@ -900,8 +869,36 @@
     background: var(--h);
     color: #fff;
   }
-  .g-icon.host {
-    color: var(--fg-2);
+  /* Another computer (a Rex host): a faint wash of the accent over its whole block, a stronger
+     one behind its centred name. The block reaches into the list's padding, so what is inside
+     lines up with the workspaces of this computer. */
+  .host-block {
+    margin: 4px -6px 8px;
+    padding: 0 6px 4px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--accent) 5%, transparent);
+  }
+  .host-head {
+    justify-content: center;
+    gap: 6px;
+    margin: 0 -6px 2px;
+    border-radius: 8px 8px 0 0;
+    background: color-mix(in srgb, var(--accent) 13%, transparent);
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .host-block.closed {
+    padding-bottom: 0;
+  }
+  .host-block.closed .host-head {
+    margin-bottom: 0;
+    border-radius: 8px;
+  }
+  .host-head:hover {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .host-block .empty {
+    padding-left: 10px;
   }
   .g-name {
     flex: 1;
@@ -1012,11 +1009,6 @@
     color: var(--fg-3);
     font-size: 11px;
     flex: none;
-  }
-  .heading {
-    padding: calc(var(--row-y) + 1px) 8px 3px;
-    color: var(--fg-3);
-    font-size: 11.5px;
   }
   .empty {
     padding: var(--row-y) 8px;

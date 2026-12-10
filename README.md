@@ -86,7 +86,8 @@ its own:
 - A sleeping conversation keeps its tab in Rex, with its name and a short screen: press Enter to
   resume it, or q for a plain shell.
 - Other Rex servers your Rex knows about (a Mac on your Tailscale network, for example) appear in
-  the sidebar, and Roost can show and type into their terminals.
+  the sidebar at the top, each in its own lightly tinted block with its name centred. Their Rex
+  spaces fold like your workspaces, and Roost can show and type into their terminals.
 - Rex's command palette gets an "Open in Roost" action for the terminal you're looking at.
 
 Without Rex, Roost uses its own terminals, which stop when Roost closes. Settings > Rex chooses

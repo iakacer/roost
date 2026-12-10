@@ -244,7 +244,6 @@ const dict: Dict = {
   "New conversation in a folder…": "Nova conversa em uma pasta…",
   "New conversation, import folder, hibernate all": "Nova conversa, importar pasta, hibernar tudo",
   "Hide sidebar": "Ocultar barra lateral",
-  "Search workspaces and conversations": "Buscar espaços de trabalho e conversas",
   "Rex host {name}": "Host do Rex {name}",
   "offline": "offline",
   "Can't reach it (asleep or offline)": "Sem conexão (dormindo ou offline)",
