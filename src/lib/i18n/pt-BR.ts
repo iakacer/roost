@@ -15,6 +15,7 @@ const dict: Dict = {
   "Revert this chunk": "Reverter este trecho",
   "$ unchanged lines": "$ linhas sem alteração",
   "Couldn't start: {e}": "Não foi possível iniciar: {e}",
+  "Couldn't copy: {e}": "Não foi possível copiar: {e}",
   "Copied": "Copiado",
   "Working": "Trabalhando",
   "Waiting for you": "Aguardando você",

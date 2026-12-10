@@ -15,6 +15,7 @@ const dict: Dict = {
   "Revert this chunk": "还原这一段",
   "$ unchanged lines": "$ 行没变",
   "Couldn't start: {e}": "启动失败: {e}",
+  "Couldn't copy: {e}": "没能复制：{e}",
   "Copied": "已复制",
   "Working": "在干活",
   "Waiting for you": "等你回复",

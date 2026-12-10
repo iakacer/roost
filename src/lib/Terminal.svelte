@@ -76,11 +76,30 @@
   /** Copy the selection, and say so in the corner. */
   function copy() {
     const text = term.getSelection();
-    if (!text) return;
-    navigator.clipboard.writeText(text);
-    copied = true;
-    clearTimeout(copiedTimer);
-    copiedTimer = setTimeout(() => (copied = false), 1200);
+    if (text) toClipboard(text);
+  }
+  /** Put text on the clipboard; "Copied" in the corner, or the reason it failed. */
+  function toClipboard(text: string) {
+    navigator.clipboard.writeText(text).then(
+      () => {
+        copied = true;
+        clearTimeout(copiedTimer);
+        copiedTimer = setTimeout(() => (copied = false), 1200);
+      },
+      (e) => (store.error = t("Couldn't copy: {e}", { e: String(e) })),
+    );
+  }
+  /** OSC 52: the program asks the terminal to copy. Claude Code selects with the mouse itself and
+   *  copies this way. Writing only: a request to read the clipboard ("?") gets nothing. */
+  function osc52(data: string) {
+    const b64 = data.slice(data.indexOf(";") + 1);
+    if (!b64 || b64 === "?" || b64.length > 4_000_000) return true;
+    try {
+      toClipboard(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))));
+    } catch {
+      /* not base64: ignore */
+    }
+    return true;
   }
 
   // A terminal in Rex is shown over Rex's connection; Roost's own one runs here.
@@ -138,6 +157,7 @@
     fit = new FitAddon();
     term.loadAddon(fit);
     term.loadAddon(new Unicode11Addon());
+    term.parser.registerOscHandler(52, osc52);
     term.unicode.activeVersion = "11"; // Chinese and emoji take two columns
     term.loadAddon(new WebLinksAddon((_e, uri) => openLink(uri)));
     term.open(el);

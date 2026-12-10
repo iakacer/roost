@@ -15,6 +15,7 @@ const dict: Dict = {
   "Revert this chunk": "Annuler ce bloc",
   "$ unchanged lines": "$ lignes inchangées",
   "Couldn't start: {e}": "Démarrage impossible : {e}",
+  "Couldn't copy: {e}": "Copie impossible : {e}",
   "Copied": "Copié",
   "Working": "En cours",
   "Waiting for you": "Attend votre réponse",

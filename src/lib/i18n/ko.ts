@@ -15,6 +15,7 @@ const dict: Dict = {
   "Revert this chunk": "이 부분 되돌리기",
   "$ unchanged lines": "변경 없는 $줄",
   "Couldn't start: {e}": "시작하지 못했습니다: {e}",
+  "Couldn't copy: {e}": "복사하지 못했습니다: {e}",
   "Copied": "복사됨",
   "Working": "작업 중",
   "Waiting for you": "답장 대기",
