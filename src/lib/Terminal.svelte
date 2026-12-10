@@ -170,6 +170,11 @@
     }
     // Ctrl+C copies when text is selected (else it goes to the program); Ctrl+V pastes.
     term.attachCustomKeyEventHandler((e) => {
+      // Ctrl+Shift+K: Roost's search (+page.svelte). Ctrl+K stays with the program (Claude Code uses it).
+      if (e.type === "keydown" && e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+        dispatchEvent(new Event("roostpalette"));
+        return false;
+      }
       if (e.type !== "keydown" || !e.ctrlKey || e.shiftKey || e.altKey) return true;
       if (e.key === "c" && term.hasSelection()) {
         copy();

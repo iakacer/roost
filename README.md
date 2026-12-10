@@ -27,6 +27,8 @@ memory, and they pick up where they left off when you click them.
 - In chat, pick the model and effort under the message box, and send images (paste, drop or +) and files along with a message.
 - A sound and a short note beside the sidebar when a conversation finishes or Claude needs an answer, unless you are looking at it (and a system notification while Roost is in the background). The note points at the conversation's status light, moves with the list, goes after 3 seconds (it stays while the pointer is on it), and a click opens the conversation. Each can be turned off in Settings > General.
 - Panes: split left and right or top and bottom, and maximize one when you need room.
+- Search everything with Ctrl+K (Ctrl+Shift+K inside a terminal, where Ctrl+K belongs to the
+  program), or the search bar at the top: conversations, actions, settings pages and themes.
 - Sleep and hibernation: after 15 idle minutes (you can change that) a conversation's Claude process
   exits. In Rex its tab stays, waiting, so every Rex app still shows it. After a day asleep (or an
   hour, eight hours, or never) it hibernates: the tab closes too, and nothing of it runs until you

@@ -20,7 +20,8 @@
   import { emit, onEvent } from "$lib/events";
   import { mods } from "$lib/mods.svelte";
   import ModPanel from "$lib/ModPanel.svelte";
-  import { prefs, applyPrefs } from "$lib/prefs.svelte";
+  import { prefs, applyPrefs, THEMES } from "$lib/prefs.svelte";
+  import Palette, { type PaletteItem } from "$lib/Palette.svelte";
   import { panel, showPanel } from "$lib/files.svelte";
   import { t } from "$lib/i18n.svelte";
   import { update, checkUpdate, available, RELEASES, canInstall, installUpdate } from "$lib/update.svelte";
@@ -125,6 +126,7 @@
   onMount(() => {
     store.init();
     mods.load().catch(() => {});
+    addEventListener("roostpalette", () => (palette = true));
     checkUpdate();
     readySound();
   });
@@ -291,7 +293,38 @@
     return opened ? all.filter((s, i) => i < 5 || subRunning(s)) : all.filter(subRunning);
   }
 
+  /** Search everything (Palette.svelte): Ctrl+K, or Ctrl+Shift+K (a terminal keeps Ctrl+K for
+   *  its program and passes this one on: Terminal.svelte). */
+  let palette = $state(false);
+  function paletteItems(): PaletteItem[] {
+    const out: PaletteItem[] = [];
+    const convs = store.workspaces.flatMap((w) => rows(w).map((r) => ({ r, w }))).sort((a, b) => b.r.modified - a.r.modified);
+    const C = t("Conversations"), A = t("Actions"), S = t("Settings");
+    for (const { r, w } of convs) out.push({ group: C, label: r.title, hint: w.name, dot: stateOf(r.id), run: () => store.show(r.id, w.path, r.title) });
+    for (const sh of Object.values(store.shells)) out.push({ group: C, label: sh.title, hint: t("Terminal"), run: () => store.showShell(sh.key) });
+    // What the conversation on screen can do (not the ones that ask twice: delete).
+    const o = store.open;
+    if (o && !o.shell && !o.host && !o.sub)
+      for (const it of conversationItems(o.key, o.cwd, o.title))
+        if (it !== "-" && !it.confirm && it.label !== t("Open")) out.push({ group: o.title, label: it.label, hint: it.hint, run: it.action });
+    for (const it of headItems()) if (it !== "-") out.push({ group: A, label: it.label, hint: it.hint, run: it.action });
+    for (const w of store.workspaces) out.push({ group: A, label: t("New conversation in {name}", { name: w.name }), run: () => store.newConversation(w.path) });
+    if (o && !o.host) out.push({ group: A, label: panel.open ? t("Hide Files and Git") : t("Show Files and Git"), run: () => showPanel(!panel.open) });
+    out.push({ group: A, label: prefs.p.sideHidden ? t("Show sidebar") : t("Hide sidebar"), run: () => prefs.set("sideHidden", !prefs.p.sideHidden) });
+    for (const [tab, name] of [["general", "General"], ["look", "Appearance"], ["rex", "Rex"], ["mods", "Mods"], ["running", "Running"]] as const)
+      if (tab !== "rex" || store.rex) out.push({ group: S, label: `${S} › ${t(name)}`, run: () => openSettings(tab) });
+    for (const [id, th] of Object.entries(THEMES)) out.push({ group: S, label: `${t("Theme")}: ${t(th.name)}`, hint: prefs.p.theme === id ? "✓" : "", run: () => prefs.set("theme", id) });
+    for (const [id, th] of mods.themes) out.push({ group: S, label: `${t("Theme")}: ${th.name}`, hint: prefs.p.theme === id ? "✓" : "", run: () => prefs.set("theme", id) });
+    return out;
+  }
+
   function onKey(e: KeyboardEvent) {
+    // In a terminal its own handler decides (Ctrl+K is the program's).
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k" && !(e.target as HTMLElement)?.closest?.(".xterm")) {
+      e.preventDefault();
+      palette = !palette;
+      return;
+    }
     const t = e.target as HTMLElement;
     const typing = t?.tagName === "INPUT" || t?.tagName === "TEXTAREA" || t?.isContentEditable;
     if (e.key === "Enter" && store.open && !store.open.shell && !store.open.sub && openView === "terminal" && !openRun && !typing) {
@@ -482,6 +515,10 @@
         <button class="icon-btn" title={t("Show sidebar")} onclick={() => prefs.set("sideHidden", false)}><Icon name="sidebar" size={15} /></button>
       {/if}
       <span class="grow" data-tauri-drag-region></span>
+      <button class="search" title={t("Search conversations, actions and settings")} onclick={() => (palette = true)}>
+        <Icon name="search" size={13} /><span class="lbl">{t("Search")}</span><kbd>Ctrl K</kbd>
+      </button>
+      <span class="grow" data-tauri-drag-region></span>
       {#if store.open && !store.open.host}
         <button class="btn ghost" class:on={panel.open} title={t("Files, Git and the editor")} onclick={() => showPanel(!panel.open)}><Icon name="files" size={14} />{t("Files")} · Git</button>
       {/if}
@@ -580,6 +617,7 @@
   </div>
 </div>
 
+<Palette bind:open={palette} items={paletteItems} />
 <Settings bind:open={settings} bind:tab={settingsTab} lists={peekGroups} itemsFor={convItems} onopen={jump} />
 {#if menu}<Menu at={menu} onclose={() => (menu = null)} />{/if}
 
@@ -1002,6 +1040,29 @@
   }
   .topbar .grow {
     align-self: stretch;
+  }
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: min(340px, 40%);
+    padding: 4px 6px 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--panel);
+    color: var(--fg-3);
+    font-size: 12.5px;
+  }
+  .search:hover {
+    border-color: var(--line-2);
+    color: var(--fg-2);
+  }
+  .search .lbl {
+    flex: 1;
+    text-align: left;
+  }
+  .search kbd {
+    font-size: 11px;
   }
   .winbtns {
     display: flex;
