@@ -355,5 +355,14 @@ const dict: Dict = {
   "6 s": "6 秒",
   "10 s": "10 秒",
   "Until opened": "開くまで",
+  "Resources": "リソース",
+  "What Roost, the Rex server and Claude Code use on this computer, with what they start (the web view, shells, MCP servers, commands). Measured every 5 seconds while this is on; the last two hours are kept.": "このコンピュータで Roost、Rex サーバー、Claude Code が使っている量（それらが起動する Web ビュー、シェル、MCP サーバー、コマンドを含む）。オンの間 5 秒ごとに計測し、直近 2 時間を保持します。",
+  "Measure": "計測する",
+  "Memory": "メモリ",
+  "Measuring…": "計測中…",
+  "This computer": "このコンピュータ",
+  "{used} of {total}": "{total} 中 {used}",
+  "All three": "3 つの合計",
+  "2 hours": "2 時間",
 };
 export default dict;

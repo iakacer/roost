@@ -355,5 +355,14 @@ const dict: Dict = {
   "6 s": "6 с",
   "10 s": "10 с",
   "Until opened": "Пока не открыть",
+  "Resources": "Ресурсы",
+  "What Roost, the Rex server and Claude Code use on this computer, with what they start (the web view, shells, MCP servers, commands). Measured every 5 seconds while this is on; the last two hours are kept.": "Сколько используют Roost, сервер Rex и Claude Code на этом компьютере, вместе с тем, что они запускают (веб-представление, оболочки, MCP-серверы, команды). Измеряется каждые 5 секунд, пока включено; хранятся последние два часа.",
+  "Measure": "Измерять",
+  "Memory": "Память",
+  "Measuring…": "Измерение…",
+  "This computer": "Этот компьютер",
+  "{used} of {total}": "{used} из {total}",
+  "All three": "Все три",
+  "2 hours": "2 часа",
 };
 export default dict;

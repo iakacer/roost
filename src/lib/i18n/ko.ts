@@ -355,5 +355,14 @@ const dict: Dict = {
   "6 s": "6초",
   "10 s": "10초",
   "Until opened": "열 때까지",
+  "Resources": "리소스",
+  "What Roost, the Rex server and Claude Code use on this computer, with what they start (the web view, shells, MCP servers, commands). Measured every 5 seconds while this is on; the last two hours are kept.": "이 컴퓨터에서 Roost, Rex 서버, Claude Code가 사용하는 양(그들이 시작한 웹 뷰, 셸, MCP 서버, 명령 포함). 켜져 있는 동안 5초마다 측정하며 최근 2시간을 보관합니다.",
+  "Measure": "측정",
+  "Memory": "메모리",
+  "Measuring…": "측정 중…",
+  "This computer": "이 컴퓨터",
+  "{used} of {total}": "{total} 중 {used}",
+  "All three": "세 가지 합계",
+  "2 hours": "2시간",
 };
 export default dict;

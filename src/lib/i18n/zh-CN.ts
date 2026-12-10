@@ -355,5 +355,14 @@ const dict: Dict = {
   "6 s": "6 秒",
   "10 s": "10 秒",
   "Until opened": "直到打开",
+  "Resources": "资源",
+  "What Roost, the Rex server and Claude Code use on this computer, with what they start (the web view, shells, MCP servers, commands). Measured every 5 seconds while this is on; the last two hours are kept.": "Roost、Rex 服务器和 Claude Code 在这台电脑上的占用，包括它们启动的东西（网页视图、shell、MCP 服务器、命令）。开着时每 5 秒测一次，保留最近两小时。",
+  "Measure": "测量",
+  "Memory": "内存",
+  "Measuring…": "正在测量…",
+  "This computer": "这台电脑",
+  "{used} of {total}": "{used} / {total}",
+  "All three": "三者合计",
+  "2 hours": "2 小时",
 };
 export default dict;

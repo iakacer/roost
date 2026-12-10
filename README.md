@@ -36,6 +36,10 @@ memory, and they pick up where they left off when you click them.
 - The status bar counts what works, what waits for you and what Rex holds. Point at a count for a
   quick list, or click it for the full list in Settings (Running, Conversations in Rex). In every
   list a right-click sleeps, hibernates or deletes a conversation.
+- The status bar also shows the memory and CPU that Roost, the Rex server and Claude Code use on
+  this computer (with what they start, such as MCP servers), and nothing else. Point at it for each
+  one; click it for Settings > Resources, with charts of the last 5 minutes, 30 minutes or 2 hours.
+  It is measured every 5 seconds and can be turned off there.
 - A files and Git panel next to the conversation: file tree, search, changed files, a diff against
   the last commit, an editor (Ctrl+S saves), worktrees and recent commits.
 - Git worktrees: make one for a branch and start a conversation in it in one step. It shows in

@@ -8,6 +8,7 @@ mod running;
 mod sessions;
 mod term;
 mod update;
+mod usage;
 
 use tauri::Manager;
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -127,6 +128,8 @@ pub fn run() {
         .manage(rexlink::Link::default())
         .invoke_handler(tauri::generate_handler![
             hold::set_lang,
+            usage::usage,
+            usage::usage_on,
             list_workspaces,
             list_subagents,
             delete_conversation,

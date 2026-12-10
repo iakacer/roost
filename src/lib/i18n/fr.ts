@@ -355,5 +355,14 @@ const dict: Dict = {
   "6 s": "6 s",
   "10 s": "10 s",
   "Until opened": "Jusqu'à ouverture",
+  "Resources": "Ressources",
+  "What Roost, the Rex server and Claude Code use on this computer, with what they start (the web view, shells, MCP servers, commands). Measured every 5 seconds while this is on; the last two hours are kept.": "Ce qu'utilisent Roost, le serveur Rex et Claude Code sur cet ordinateur, avec ce qu'ils lancent (la vue web, les shells, les serveurs MCP, les commandes). Mesuré toutes les 5 secondes tant que c'est activé ; les deux dernières heures sont gardées.",
+  "Measure": "Mesurer",
+  "Memory": "Mémoire",
+  "Measuring…": "Mesure…",
+  "This computer": "Cet ordinateur",
+  "{used} of {total}": "{used} sur {total}",
+  "All three": "Les trois",
+  "2 hours": "2 heures",
 };
 export default dict;

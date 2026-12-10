@@ -27,6 +27,7 @@
     sort: "M7 4v16 M4 17l3 3l3-3 M17 20V4 M14 7l3-3l3 3",
     check: "M5 12.5l4.5 4.5L19 7",
     info: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 11v5 M12 7.5h.01",
+    pulse: "M3 12h4l3-7l4 14l3-7h4",
   } as const;
   let { name, size = 15 }: { name: keyof typeof paths; size?: number } = $props();
 </script>

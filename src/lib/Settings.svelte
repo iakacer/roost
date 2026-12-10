@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export type SettingsTab = "general" | "look" | "rex" | "mods" | "running" | "inrex";
+  export type SettingsTab = "general" | "look" | "rex" | "mods" | "running" | "inrex" | "usage";
 </script>
 
 <script lang="ts">
@@ -17,6 +17,8 @@
   import { update, checkUpdate, available, RELEASES } from "./update.svelte";
   import { chime } from "./sound";
   import { mods } from "./mods.svelte";
+  import { usage, GROUPS, COLORS, sum, cpuSum, bytes, pct } from "./usage.svelte";
+  import UsageChart from "./UsageChart.svelte";
 
   const REPO = "https://github.com/iakacer/roost";
 
@@ -53,7 +55,9 @@
       m.panels.length && t("Panels: {n}", { n: m.panels.length }),
       m.hooks.length && t("Hooks: {n}", { n: m.hooks.length }),
     ].filter(Boolean).join(" · ");
-  const LISTS: [SettingsTab, string][] = [["running", "Running"], ["inrex", "Conversations in Rex"]];
+  const LISTS: [SettingsTab, string][] = [["running", "Running"], ["inrex", "Conversations in Rex"], ["usage", "Resources"]];
+  /** The chart's time range, in ms. */
+  let range = $state(30 * 60000);
 
   let version = $state("");
   getVersion().then((v) => (version = v));
@@ -341,6 +345,41 @@
       {:else}
         <section><div class="hint">{t("No mods yet.")}</div></section>
       {/each}
+    {:else if tab === "usage"}
+      {@const now = usage.samples.at(-1)}
+      {@const to = now?.t ?? Date.now()}
+      <h2>{t("Resources")}{@render tip(t("What Roost, the Rex server and Claude Code use on this computer, with what they start (the web view, shells, MCP servers, commands). Measured every 5 seconds while this is on; the last two hours are kept."))}</h2>
+      <section>
+        <label class="line">
+          <span class="grow">{t("Measure")}</span>
+          <input type="checkbox" class="switch" checked={prefs.p.usage} onchange={(e) => prefs.set("usage", e.currentTarget.checked)} />
+        </label>
+      </section>
+      {#if prefs.p.usage}
+        <section>
+          <table class="use">
+            <thead><tr><th></th><th>{t("Memory")}</th><th>CPU</th></tr></thead>
+            <tbody>
+              {#each GROUPS as [g, name]}
+                <tr>
+                  <td><span class="key"><i style:background={COLORS[g]}></i>{name}{#if g === "claude" && now}<span class="hint meta">{t("{n} conversations", { n: now.claude.n })}</span>{/if}</span></td>
+                  <td>{now ? bytes(now[g].mem) : "…"}</td><td>{now ? pct(now[g].cpu) : "…"}</td>
+                </tr>
+              {/each}
+              <tr class="all"><td>{t("All three")}</td><td>{now ? bytes(sum(now)) : "…"}</td><td>{now ? pct(cpuSum(now)) : "…"}</td></tr>
+            </tbody>
+          </table>
+          {#if now}<div class="hint">{t("This computer")}: {t("{used} of {total}", { used: bytes(now.used), total: bytes(now.total) })}</div>{/if}
+        </section>
+        <section>
+          <div class="line">
+            <span class="grow"></span>
+            {@render seg([[5 * 60000, "5 min"], [30 * 60000, "30 min"], [120 * 60000, "2 hours"]] as const, range, (v) => (range = v))}
+          </div>
+          <UsageChart label={t("Memory")} samples={usage.samples} from={to - range} {to} get={(s, g) => s[g].mem} fmt={bytes} floor={256 * 1048576} />
+          <UsageChart label="CPU" samples={usage.samples} from={to - range} {to} get={(s, g) => s[g].cpu} fmt={pct} floor={5} />
+        </section>
+      {/if}
     {:else if tab === "running" || tab === "inrex"}
       <h2>
         {tab === "running" ? t("Running") : t("Conversations in Rex")}
@@ -479,6 +518,43 @@
     color: var(--fg-3);
     font-size: 12px;
     font-weight: 400;
+  }
+  .use {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .use th {
+    color: var(--fg-3);
+    font-size: 11.5px;
+    font-weight: 500;
+    text-align: right;
+  }
+  .use td {
+    padding: 3px 0;
+    text-align: right;
+  }
+  .use td:first-child {
+    text-align: left;
+  }
+  .use .key {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .use .key i {
+    width: 12px;
+    height: 2px;
+    border-radius: 1px;
+  }
+  .use .all td {
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+    font-weight: 600;
+  }
+  .use th:not(:first-child),
+  .use td:not(:first-child) {
+    width: 90px;
   }
   .tip {
     display: inline-flex;

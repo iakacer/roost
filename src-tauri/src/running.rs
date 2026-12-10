@@ -27,15 +27,27 @@ struct SessionFile {
     cwd: String,
 }
 
-/// Every live Claude process with its conversation, by pid.
-pub fn by_pid() -> HashMap<u32, Running> {
-    let Some(dir) = crate::sessions::home().map(|h| h.join(".claude").join("sessions")) else { return HashMap::new() };
-    let Ok(entries) = std::fs::read_dir(dir) else { return HashMap::new() };
-    let files: Vec<SessionFile> = entries
+fn session_files() -> Vec<SessionFile> {
+    let Some(dir) = crate::sessions::home().map(|h| h.join(".claude").join("sessions")) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    entries
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
         .filter_map(|e| serde_json::from_slice(&std::fs::read(e.path()).ok()?).ok())
-        .collect();
+        .collect()
+}
+
+/// The pids Claude Code lists as running (some may have ended without tidying up).
+pub fn session_pids() -> Vec<u32> {
+    session_files().into_iter().map(|f| f.pid).collect()
+}
+
+/// Every live Claude process with its conversation, by pid.
+pub fn by_pid() -> HashMap<u32, Running> {
+    let files = session_files();
+    if files.is_empty() {
+        return HashMap::new();
+    }
     // A file can outlive its process (a crash): keep only pids alive and still Claude.
     let pids: Vec<Pid> = files.iter().map(|f| Pid::from_u32(f.pid)).collect();
     let Ok(mut sys) = System::new() else { return HashMap::new() };

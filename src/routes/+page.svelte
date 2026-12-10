@@ -24,6 +24,7 @@
   import Palette, { type PaletteItem } from "$lib/Palette.svelte";
   import { panel, showPanel } from "$lib/files.svelte";
   import { t } from "$lib/i18n.svelte";
+  import { usage, watchUsage, GROUPS, COLORS, sum, cpuSum, bytes, pct } from "$lib/usage.svelte";
   import { update, checkUpdate, available, RELEASES, canInstall, installUpdate } from "$lib/update.svelte";
 
   /** A workspace's badge colour, the same every time for the same name. */
@@ -393,17 +394,19 @@
 
   /** The status bar's lists, shown while the pointer is on an item: what runs in Rex, what
    *  works, what waits (and, in Settings, all that runs). A row jumps to its conversation. */
-  type PeekKind = "rex" | "working" | "blocked" | "running";
+  type PeekKind = "rex" | "working" | "blocked" | "running" | "usage";
   let peek = $state<{ kind: PeekKind; x: number; y: number } | null>(null);
   let peekTimer: ReturnType<typeof setTimeout> | undefined;
   function peekOpen(kind: PeekKind, e: Event) {
     clearTimeout(peekTimer);
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    peek = { kind, x: r.left, y: innerHeight - r.top + 6 };
+    peek = { kind, x: Math.min(r.left, innerWidth - 316), y: innerHeight - r.top + 6 };
   }
   const peekClose = () => (clearTimeout(peekTimer), (peekTimer = setTimeout(() => (peek = null), 180)));
   const peekStay = () => clearTimeout(peekTimer);
-  const PEEK_HEAD = { rex: "Conversations in Rex", working: "Working", blocked: "Waiting for you", running: "Running" };
+  const PEEK_HEAD = { rex: "Conversations in Rex", working: "Working", blocked: "Waiting for you", running: "Running", usage: "Resources" };
+  $effect(() => watchUsage(prefs.p.usage));
+  let usageNow = $derived(usage.samples.at(-1));
 
   function peekGroups(kind: PeekKind): ConvGroup[] {
     const all: Conv[] = store.workspaces.flatMap((w) => rows(w).map((r) => ({ id: r.id, title: r.title, cwd: w.path, ws: w.name })));
@@ -759,6 +762,11 @@
           <button class="st-item update" title={RELEASES} onclick={() => openUrl(RELEASES)}>{t("Roost {v} is out", { v: update.latest })}</button>
         {/if}
       {/if}
+      {#if prefs.p.usage && usageNow}
+        <button class="st-item dim" onclick={() => ((peek = null), openSettings("usage"))} onpointerenter={(e) => peekOpen("usage", e)} onpointerleave={peekClose}>
+          <Icon name="pulse" size={13} />{bytes(sum(usageNow))}<span class="st-n">· {pct(cpuSum(usageNow))}</span>
+        </button>
+      {/if}
       <button class="st-item dim" onclick={() => openSettings()}
         title={`${t("Terminals open in {where}", { where: store.useRex ? "Rex" : "Roost" })} · ${store.sleepMinutes ? t("sleep after {n} min idle", { n: store.sleepMinutes }) : t("never sleep")}`}>
         <Icon name={store.useRex ? "rex" : "computer"} size={13} />{store.useRex ? "Rex" : "Roost"}
@@ -806,7 +814,18 @@
           {t(PEEK_HEAD[peek.kind])}
           {#if peek.kind === "rex" && store.rex}<span class="pk-sub">{store.rex.apps ? t("{n} Rex apps connected", { n: store.rex.apps }) : t("no Rex app open")}</span>{/if}
         </div>
-        <ConvList groups={peekGroups(peek.kind)} onopen={jump} onmenu={(e, c) => (menu = menuAt(e, convItems(c)))} />
+        {#if peek.kind === "usage"}
+          {#if usageNow}
+            <div class="pk-use">
+              {#each GROUPS as [g, name]}
+                <div><i style:background={COLORS[g]}></i><span class="grow">{name}</span><b>{bytes(usageNow[g].mem)}</b><span class="pk-cpu">{pct(usageNow[g].cpu)}</span></div>
+              {/each}
+              <div class="pk-all"><span class="grow">{t("This computer")}</span><span>{t("{used} of {total}", { used: bytes(usageNow.used), total: bytes(usageNow.total) })}</span></div>
+            </div>
+          {/if}
+        {:else}
+          <ConvList groups={peekGroups(peek.kind)} onopen={jump} onmenu={(e, c) => (menu = menuAt(e, convItems(c)))} />
+        {/if}
       </div>
     {/if}
 
@@ -1494,6 +1513,35 @@
     gap: 8px;
     padding: 6px 8px 4px;
     font-weight: 600;
+  }
+  .pk-use {
+    padding: 2px 8px 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .pk-use > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+  }
+  .pk-use i {
+    width: 12px;
+    height: 2px;
+    border-radius: 1px;
+  }
+  .pk-use b {
+    font-weight: 600;
+  }
+  .pk-cpu {
+    width: 44px;
+    text-align: right;
+    color: var(--fg-2);
+  }
+  .pk-all {
+    margin-top: 4px;
+    padding-top: 6px !important;
+    border-top: 1px solid var(--line);
+    color: var(--fg-2);
   }
   .pk-sub {
     color: var(--fg-3);

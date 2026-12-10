@@ -65,6 +65,8 @@ const DEFAULTS = {
   noteKinds: "all" as "all" | "input",
   /** How long a note stays, in seconds; 0: until it is opened or closed. */
   noteSecs: 3,
+  /** Measure what Roost, Rex and Claude Code use (usage.svelte.ts), shown in the status bar. */
+  usage: true,
   /** A system notification for the same moments, while Roost isn't in front. */
   osNotes: true,
   /** Ask GitHub once a day for a newer Roost (update.svelte.ts). */
