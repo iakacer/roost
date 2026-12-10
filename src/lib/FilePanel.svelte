@@ -196,7 +196,9 @@
         </button>
       {/each}
     {:else}
-      <span class="hint">{t("Drag a name to the middle to make tabs")}</span>
+      <!-- Both views on screen: one click back to tabs (dragging a name to the middle does it too). -->
+      <button class="vtab merge" title={t("Drag a name to the middle to make tabs")}
+        onclick={() => ((lay.mode = "tabs"), saveLay(), window.dispatchEvent(new Event("roost-relayout")))}>{t("Make tabs")}</button>
     {/if}
     <!-- Panels of mods (ModPanel.svelte), shown instead of Files and Git. -->
     {#each mods.panels as p (p.key)}
@@ -280,7 +282,9 @@
   .vtab { display: flex; align-items: center; gap: 6px; padding: 4px 10px; cursor: grab; border-radius: var(--r-sm); color: var(--fg-2); font-weight: 600; }
   .vtab:hover { background: var(--hover); color: var(--fg); }
   .vtab.on { background: var(--raised); color: var(--fg); }
-  .vtab.mod { cursor: pointer; }
+  .vtab.mod,
+  .vtab.merge { cursor: pointer; }
+  .vtab.merge { padding: 3px 10px; background: var(--raised); font-size: 12px; font-weight: 500; }
   .chip { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 2px 8px; border-radius: 5px; background: var(--raised);
     color: var(--fg-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chip:hover { color: var(--fg); }
@@ -299,7 +303,6 @@
     display: flex; align-items: center; gap: 6px; }
   .sec-head:hover { color: var(--fg); }
   .sec-body { flex: 1; min-height: 0; overflow: auto; padding: 6px; }
-  .hint { color: var(--fg-3); font-size: 12px; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .find-wrap { position: sticky; top: -6px; z-index: 1; margin: -6px -6px 6px; padding: 6px 6px 0; background: var(--panel); }
   .drop { position: absolute; z-index: 5; display: grid; place-items: center; pointer-events: none; border-radius: var(--r-sm);
     background: var(--accent-bg); outline: 2px solid var(--accent); outline-offset: -2px; transition: all 0.08s; }
