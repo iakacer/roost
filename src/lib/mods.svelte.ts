@@ -1,10 +1,11 @@
-// Mods: folders in Roost's mods folder that add themes, sounds and menu commands (mods.rs reads
-// them; the format is in docs/mods.md). Each can be turned off in Settings > Mods; one that runs
-// commands starts off, until the person has seen what it runs.
+// Mods: folders in Roost's mods folder that add themes, sounds, menu commands and panels (mods.rs
+// reads them; the format is in docs/mods.md). Each can be turned off in Settings > Mods; one that
+// runs commands or shows a panel starts off, until the person has seen what it does.
 import { invoke } from "@tauri-apps/api/core";
 
 export type ModTheme = { id: string; name: string; bg: string; panel: string; raised: string; line: string; line2: string; fg: string; fg2: string; fg3: string };
 export type ModCommand = { id: string; label: string; in: ("conversation" | "workspace")[]; run: string[] };
+export type ModPanel = { id: string; title: string; entry: string };
 export type Mod = {
   id: string;
   name: string;
@@ -15,6 +16,9 @@ export type Mod = {
   themes: ModTheme[];
   sounds: { done: string | null; input: string | null };
   commands: ModCommand[];
+  panels: ModPanel[];
+  /** Granted to its panels: "conversations" (the list, events, opening one). */
+  permissions: string[];
 };
 /** Where a command was picked, filled into its {cwd}, {id}, {title} and {name}. */
 export type ModVars = Record<string, string>;
@@ -25,6 +29,8 @@ class Mods {
   /** On or off, as the person set it; unset: on, unless it runs commands. */
   on = $state<Record<string, boolean>>(JSON.parse(localStorage.getItem("modsOn") ?? "{}"));
   private sounds = new Map<string, Promise<ArrayBuffer>>();
+  /** The panel in the right-hand column instead of Files and Git: `<mod>/<panel>`, or "". */
+  shown = $state(localStorage.getItem("modPanel") ?? "");
 
   async load() {
     const r = await invoke<{ dir: string; mods: Mod[] }>("mods_list");
@@ -34,7 +40,7 @@ class Mods {
   }
 
   enabled(m: Mod) {
-    return !m.error && (this.on[m.id] ?? !m.commands.length);
+    return !m.error && (this.on[m.id] ?? !(m.commands.length || m.panels.length));
   }
   get active() {
     return this.list.filter((m) => this.enabled(m));
@@ -72,6 +78,23 @@ class Mods {
   /** Run one, as its mod.json has it (mods.rs checks that again). */
   run(mod: string, command: string, vars: ModVars) {
     return invoke<void>("mod_run", { id: mod, command, vars });
+  }
+
+  /** The panels of mods that are on. */
+  get panels() {
+    return this.active.flatMap((m) => m.panels.map((p) => ({ key: `${m.id}/${p.id}`, mod: m, panel: p })));
+  }
+  /** The one shown, if its mod is still on. */
+  get panel() {
+    return this.panels.find((p) => p.key === this.shown);
+  }
+  show(key: string) {
+    localStorage.setItem("modPanel", (this.shown = key));
+  }
+  /** Where a mod's file is served (mods.rs `serve`). */
+  url(mod: string, file: string) {
+    const path = [mod, ...file.split("/")].map(encodeURIComponent).join("/");
+    return navigator.userAgent.includes("Windows") ? `http://roostmod.localhost/${path}` : `roostmod://localhost/${path}`;
   }
 
   openFolder() {

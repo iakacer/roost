@@ -8,6 +8,7 @@
   import GitPanel from "./GitPanel.svelte";
   import { drag } from "./drag";
   import { t } from "./i18n.svelte";
+  import { mods } from "./mods.svelte";
 
   /** The panel's two views, as tabs or both at once (side by side, or one over the other).
    *  Drag a view's name to place it: onto a side to split, onto the middle to make tabs. */
@@ -197,6 +198,10 @@
     {:else}
       <span class="hint">{t("Drag a name to the middle to make tabs")}</span>
     {/if}
+    <!-- Panels of mods (ModPanel.svelte), shown instead of Files and Git. -->
+    {#each mods.panels as p (p.key)}
+      <button class="vtab mod" title={p.mod.name} onclick={() => mods.show(p.key)}>{p.panel.title}</button>
+    {/each}
     <span class="fill"></span>
     <button class="chip" title={t("Open {path} in the file manager", { path: cwd })} onclick={() => revealItemInDir(cwd)}>
       <Icon name="folder" size={12} />{baseName(cwd.replace(/[\\/]+$/, "")) || cwd}
@@ -275,6 +280,7 @@
   .vtab { display: flex; align-items: center; gap: 6px; padding: 4px 10px; cursor: grab; border-radius: var(--r-sm); color: var(--fg-2); font-weight: 600; }
   .vtab:hover { background: var(--hover); color: var(--fg); }
   .vtab.on { background: var(--raised); color: var(--fg); }
+  .vtab.mod { cursor: pointer; }
   .chip { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 2px 8px; border-radius: 5px; background: var(--raised);
     color: var(--fg-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chip:hover { color: var(--fg); }

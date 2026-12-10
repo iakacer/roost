@@ -102,6 +102,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .register_uri_scheme_protocol("roostmod", |_, request| mods::serve(&request))
         .plugin(tauri::plugin::Builder::<_, ()>::new("own-page").on_navigation(|_, url| own_page(url)).build())
         .setup(move |app| {
             // The installer registers roost:// too; this covers a copy run straight from a folder.

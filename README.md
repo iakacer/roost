@@ -40,7 +40,8 @@ memory, and they pick up where they left off when you click them.
 - Plain shells too (PowerShell, Command Prompt, Git Bash, zsh and so on) next to the conversations.
 - Five dark themes, accent colours, zoom, and the interface in 10 languages: English, 简体中文,
   繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil) and Русский.
-- Mods: a folder with a `mod.json` adds themes, sounds or commands in the right-click menus.
+- Mods: a folder with a `mod.json` adds themes, sounds, commands in the right-click menus, or
+  panels next to Files and Git (the mod's own page, sealed off from the network and from Roost).
   Settings > Mods turns each on or off. How to make one: [docs/mods.md](docs/mods.md).
 
 ## Install

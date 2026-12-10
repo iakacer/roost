@@ -49,6 +49,7 @@
       m.themes.length && t("Themes: {n}", { n: m.themes.length }),
       (m.sounds.done || m.sounds.input) && t("Sounds"),
       m.commands.length && t("Commands: {n}", { n: m.commands.length }),
+      m.panels.length && t("Panels: {n}", { n: m.panels.length }),
     ].filter(Boolean).join(" · ");
   const LISTS: [SettingsTab, string][] = [["running", "Running"], ["inrex", "Conversations in Rex"]];
 
@@ -296,7 +297,7 @@
       {/if}
     {:else if tab === "mods"}
       <h2>{t("Mods")}</h2>
-      <div class="hint list-hint">{t("A mod adds themes, sounds or menu commands. Each is a folder with a mod.json in the mods folder.")}</div>
+      <div class="hint list-hint">{t("A mod adds themes, sounds, menu commands or panels. Each is a folder with a mod.json in the mods folder.")}</div>
       <div class="line mod-bar">
         <button class="btn" onclick={() => mods.openFolder().catch((e) => (store.error = String(e)))}>{t("Open the mods folder")}</button>
         <button class="btn ghost" onclick={() => mods.load()}>{t("Reload")}</button>
@@ -315,6 +316,12 @@
             <div class="hint err">{t("Can't be used: {e}", { e: m.error })}</div>
           {:else}
             <div class="hint">{adds(m)}</div>
+            {#if m.panels.length}
+              <div class="hint">{t("Panels show next to Files and Git. Each is the mod's own page, sealed off: no network, no access to Roost or your files.")}</div>
+            {/if}
+            {#if m.permissions.includes("conversations")}
+              <div class="hint">{t("Its panels may see your conversations (titles, folders, status) and open one.")}</div>
+            {/if}
             {#each m.commands as c (c.id)}
               <div class="hint">{t("“{label}” runs:", { label: c.label })} <code>{c.run.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ")}</code></div>
             {/each}

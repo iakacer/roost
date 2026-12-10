@@ -18,6 +18,7 @@
   import { conversationItems, convItems, shellItems, modItems } from "$lib/menus";
   import { emit, onEvent } from "$lib/events";
   import { mods } from "$lib/mods.svelte";
+  import ModPanel from "$lib/ModPanel.svelte";
   import { prefs, applyPrefs } from "$lib/prefs.svelte";
   import { panel, showPanel } from "$lib/files.svelte";
   import { t } from "$lib/i18n.svelte";
@@ -497,7 +498,11 @@
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="splitter" onpointerdown={dragPanel} ondblclick={() => localStorage.setItem("panelW", String((panelW = 520)))} title={t("Drag to change the width, double-click to reset")}></div>
         <section class="card files" style:width="{panelW}px">
-          {#key folderKey(store.open.cwd)}<FilePanel cwd={store.open.cwd} />{/key}
+          {#if mods.panel}
+            {#key mods.panel.key}<ModPanel mod={mods.panel.mod} panel={mods.panel.panel} />{/key}
+          {:else}
+            {#key folderKey(store.open.cwd)}<FilePanel cwd={store.open.cwd} />{/key}
+          {/if}
         </section>
       {/if}
     </div>

@@ -1,6 +1,8 @@
-//! Mods: folders in Roost's mods folder, each with a `mod.json` that adds themes, sounds or menu
-//! commands. Data only: no code of a mod runs inside Roost. A command is a program and its
-//! arguments, run without a shell, and only as its mod.json declares it. Format: docs/mods.md.
+//! Mods: folders in Roost's mods folder, each with a `mod.json` that adds themes, sounds, menu
+//! commands or panels. No code of a mod runs inside Roost's page: a command is a program and its
+//! arguments, run without a shell and only as its mod.json declares it; a panel is the mod's own
+//! page, served from `roostmod://` (`serve`) into a sandboxed frame that talks to Roost by
+//! messages only (ModPanel.svelte). Format: docs/mods.md.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -48,6 +50,14 @@ pub struct ModCommand {
     run: Vec<String>,
 }
 
+#[derive(Deserialize, Serialize, Clone)]
+pub struct Panel {
+    id: String,
+    title: String,
+    /// Its page, in the mod's folder.
+    entry: String,
+}
+
 #[derive(Deserialize)]
 struct Manifest {
     api: u32,
@@ -67,6 +77,11 @@ struct Manifest {
     sounds: Sounds,
     #[serde(default)]
     commands: Vec<ModCommand>,
+    #[serde(default)]
+    panels: Vec<Panel>,
+    /// What its panels may ask Roost for beyond the basics ("conversations"); others are ignored.
+    #[serde(default)]
+    permissions: Vec<String>,
 }
 
 #[derive(Serialize, Default)]
@@ -81,6 +96,8 @@ pub struct Mod {
     themes: Vec<Theme>,
     sounds: Sounds,
     commands: Vec<ModCommand>,
+    panels: Vec<Panel>,
+    permissions: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -133,6 +150,11 @@ fn check(dir: &Path, m: &Manifest) -> Result<(), String> {
             return Err("every command needs an id, a label and something to run".into());
         }
     }
+    for p in &m.panels {
+        if p.id.is_empty() || p.title.is_empty() || !p.entry.ends_with(".html") || inside(dir, &p.entry).is_none() {
+            return Err(format!("panel \"{}\": needs an id, a title and an .html page in the mod's folder", p.title));
+        }
+    }
     Ok(())
 }
 
@@ -158,8 +180,13 @@ fn read(dir: &Path) -> Mod {
         themes: if ok { m.themes } else { Vec::new() },
         sounds: if ok { m.sounds } else { Sounds::default() },
         commands: if ok { m.commands } else { Vec::new() },
+        panels: if ok { m.panels } else { Vec::new() },
+        permissions: if ok { m.permissions.into_iter().filter(|p| PERMISSIONS.contains(&p.as_str())).collect() } else { Vec::new() },
     }
 }
+
+/// The permissions this Roost knows (docs/mods.md).
+const PERMISSIONS: [&str; 1] = ["conversations"];
 
 /// Every mod in the folder, sorted by folder name; the folder itself.
 #[tauri::command]
@@ -226,4 +253,75 @@ pub fn mods_open_folder(app: tauri::AppHandle) -> Result<(), String> {
     let dir = mods_dir().ok_or("no mods folder")?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
+fn unescape(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// `roostmod://localhost/<mod>/<file>` (on Windows `http://roostmod.localhost/…`): a file of a
+/// mod, for its panel. The page may load only its own mod's files and reach nothing else: no
+/// network, not Roost (its frame is sandboxed too).
+pub fn serve(request: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+    let respond = |status: u16, kind: &str, body: Vec<u8>, csp: Option<String>| {
+        let mut r = tauri::http::Response::builder()
+            .status(status)
+            .header("Content-Type", kind)
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Cache-Control", "no-store")
+            .header("Access-Control-Allow-Origin", "*");
+        if let Some(csp) = csp {
+            r = r.header("Content-Security-Policy", csp);
+        }
+        r.body(body).unwrap_or_default()
+    };
+    let path = unescape(request.uri().path());
+    let mut parts = path.trim_start_matches('/').splitn(2, '/');
+    let (id, file) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let Some(full) = mod_dir(id).ok().and_then(|d| inside(&d, file)) else {
+        return respond(404, "text/plain", b"not found".to_vec(), None);
+    };
+    let ext = full.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let kind = match ext.as_str() {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "wav" => "audio/wav",
+        "mp3" => "audio/mpeg",
+        "txt" | "md" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    };
+    // Its own folder only, by address: the frame has no origin of its own ('self' means nothing there).
+    // The address as the page sees it: on Windows the webview shows roostmod:// as http://roostmod.localhost.
+    let own = if cfg!(windows) { format!("http://roostmod.localhost/{id}/") } else { format!("roostmod://localhost/{id}/") };
+    let csp = format!(
+        "default-src 'none'; script-src {own} 'unsafe-inline'; style-src {own} 'unsafe-inline'; img-src {own} data: blob:; \
+         font-src {own} data:; media-src {own} data: blob:; connect-src {own}; base-uri 'none'; form-action 'none'"
+    );
+    match std::fs::read(&full) {
+        Ok(body) => respond(200, kind, body, Some(csp)),
+        Err(_) => respond(404, "text/plain", b"not found".to_vec(), None),
+    }
 }
