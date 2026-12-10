@@ -65,9 +65,21 @@
     const path = await pickFolder({ directory: true, title: t("Import a folder as a workspace") }).catch(() => null);
     if (typeof path === "string") store.addFolder(path);
   }
+  /** A new conversation in a folder picked now (added to the list if it isn't there). */
+  async function newInFolder() {
+    const path = await pickFolder({ directory: true, title: t("New conversation in a folder…") }).catch(() => null);
+    if (typeof path !== "string") return;
+    if (!store.workspaces.some((w) => folderKey(w.path) === folderKey(path))) store.addFolder(path);
+    store.newConversation(path);
+  }
   const headItems = (): MenuItem[] => {
     const awake = awakeIn(store.workspaces.flatMap((w) => rows(w).map((r) => r.id)));
+    // A conversation belongs to a folder: the one of the conversation open now, else the first.
+    const here = store.workspaces.find((w) => store.open && folderKey(w.path) === folderKey(store.open.cwd)) ?? store.workspaces[0];
     return [
+      ...(here ? [{ label: t("New conversation"), hint: here.name, icon: "agent", action: () => store.newConversation(here.path) } as MenuItem] : []),
+      { label: t("New conversation in a folder…"), icon: "agent", action: newInFolder },
+      "-",
       { label: t("Import folder…"), hint: t("as a workspace"), icon: "folder", action: importFolder },
       { label: t("Hibernate all"), hint: awake.length ? t("{n} running", { n: awake.length }) : t("none running"), icon: "moon", action: () => store.sleepAll(awake) },
     ];
@@ -308,7 +320,7 @@
     <div class="brand" data-tauri-drag-region>
       <img src="/logo.svg" alt="" /><span class="grow" data-tauri-drag-region>Roost</span>
       <button class="icon-btn" class:on={searching || filter} title={t("Search")} onclick={() => { searching = !searching || !!filter; if (!searching) filter = ""; }}><Icon name="search" size={15} /></button>
-      <button class="icon-btn" title={t("Import folder, hibernate all")} onclick={(e) => (menu = menuAt(e, headItems()))}><Icon name="plus" size={16} /></button>
+      <button class="icon-btn" title={t("New conversation, import folder, hibernate all")} onclick={(e) => (menu = menuAt(e, headItems()))}><Icon name="plus" size={16} /></button>
       <button class="icon-btn" title={t("Hide sidebar")} onclick={() => prefs.set("sideHidden", true)}><Icon name="sidebar" size={15} /></button>
     </div>
     {#if searching || filter}
