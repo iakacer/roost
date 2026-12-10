@@ -72,8 +72,11 @@
     if (!store.workspaces.some((w) => folderKey(w.path) === folderKey(path))) store.addFolder(path);
     store.newConversation(path);
   }
+  /** Running, or asleep in a Rex tab: what "Hibernate all" would end. */
+  const deepIn = (keys: string[]) => keys.filter((k) => store.awake(k) || store.sleepingTab(k));
   const headItems = (): MenuItem[] => {
-    const awake = awakeIn(store.workspaces.flatMap((w) => rows(w).map((r) => r.id)));
+    const ids = store.workspaces.flatMap((w) => rows(w).map((r) => r.id));
+    const awake = awakeIn(ids), deep = deepIn(ids);
     // A conversation belongs to a folder: the one of the conversation open now, else the first.
     const here = store.workspaces.find((w) => store.open && folderKey(w.path) === folderKey(store.open.cwd)) ?? store.workspaces[0];
     return [
@@ -81,23 +84,26 @@
       { label: t("New conversation in a folder…"), icon: "agent", action: newInFolder },
       "-",
       { label: t("Import folder…"), hint: t("as a workspace"), icon: "folder", action: importFolder },
-      { label: t("Hibernate all"), hint: awake.length ? t("{n} running", { n: awake.length }) : t("none running"), icon: "moon", action: () => store.sleepAll(awake) },
+      { label: t("Sleep all"), hint: awake.length ? t("{n} running", { n: awake.length }) : t("none running"), icon: "moon", action: () => store.sleepAll(awake) },
+      { label: t("Hibernate all"), hint: t("closes Rex tabs"), action: () => store.hibernateAll(deep) },
     ];
   };
   const workspaceItems = (w: Workspace): MenuItem[] => {
-    const awake = awakeIn(rows(w).map((r) => r.id));
+    const awake = awakeIn(rows(w).map((r) => r.id)), deep = deepIn(rows(w).map((r) => r.id));
     const imported = store.folders.some((f) => folderKey(f) === folderKey(w.path)) && !w.sessions.length;
     return [
       ...addItems(w.path),
       "-",
-      { label: t("Hibernate all conversations here"), hint: awake.length ? String(awake.length) : "", icon: "moon", action: () => store.sleepAll(awake) },
+      { label: t("Sleep all conversations here"), hint: awake.length ? String(awake.length) : "", icon: "moon", action: () => store.sleepAll(awake) },
+      { label: t("Hibernate all conversations here"), hint: t("closes Rex tabs"), action: () => store.hibernateAll(deep) },
       { label: t("Show in file manager"), icon: "folder", action: () => revealItemInDir(w.path) },
       ...(imported ? [{ label: t("Remove from list"), action: () => store.removeFolder(w.path) } as MenuItem] : []),
     ];
   };
   const conversationItems = (id: string, cwd: string, title: string): MenuItem[] => [
     { label: t("Open"), action: () => store.show(id, cwd, title) },
-    ...(store.awake(id) ? [{ label: t("Hibernate"), icon: "moon", action: () => store.sleepAll([id]) } as MenuItem] : []),
+    ...(store.awake(id) ? [{ label: t("Sleep"), icon: "moon", action: () => store.sleepAll([id]) } as MenuItem] : []),
+    ...(store.awake(id) || store.sleepingTab(id) ? [{ label: t("Hibernate"), hint: t("closes its Rex tab"), action: () => store.hibernateAll([id]) } as MenuItem] : []),
     ...(store.runs[id] || store.chats[id]?.running ? [{ label: t("Restart Claude Code"), hint: "/restart", action: () => store.restart(id) } as MenuItem] : []),
     { label: store.keep[id] ? t("Stop keeping running") : t("Keep running"), icon: "pin", action: () => store.toggleKeep(id) },
     { label: t("Copy conversation ID"), action: () => navigator.clipboard.writeText(id) },
@@ -419,10 +425,10 @@
                     onclick={() => store.show(s.id, w.path, s.title)}
                     oncontextmenu={(e) => (menu = menuAt(e, conversationItems(s.id, w.path, s.title)))}
                     onkeydown={(e) => e.key === "Enter" && store.show(s.id, w.path, s.title)}
-                    title={`${s.title}\n${label[st]}${where(s.id)}`}>
+                    title={`${s.title}\n${store.wordOf(s.id)}${where(s.id)}`}>
                     <span class="r-title">{s.title}</span>
                     {#if prefs.p.times}<span class="r-meta">{ago(s.modified)}</span>{/if}
-                    <span class="dot {st}" class:ping={noted(s.id)} style:anchor-name={noted(s.id) ? anchorOf(s.id) : undefined}></span>
+                    <span class="dot {st}" class:deep={st === "asleep" && !store.sleepingTab(s.id)} class:ping={noted(s.id)} style:anchor-name={noted(s.id) ? anchorOf(s.id) : undefined}></span>
                   </div>
                   {#if subs.length}
                     <div class="tree">
@@ -530,7 +536,7 @@
           <button class="st-item update" title={RELEASES} onclick={() => openUrl(RELEASES)}>{t("Roost {v} is out", { v: update.latest })}</button>
         {/if}
       {/if}
-      <button class="st-item dim" title={t("Settings")} onclick={() => (settings = true)}>{t("Terminals open in {where}", { where: store.useRex ? "Rex" : "Roost" })} · {store.sleepMinutes ? t("hibernate after {n} min idle", { n: store.sleepMinutes }) : t("never hibernate")}</button>
+      <button class="st-item dim" title={t("Settings")} onclick={() => (settings = true)}>{t("Terminals open in {where}", { where: store.useRex ? "Rex" : "Roost" })} · {store.sleepMinutes ? t("sleep after {n} min idle", { n: store.sleepMinutes }) : t("never sleep")}</button>
     </footer>
     {:else}
       <div class="foot-gap"></div>
@@ -559,7 +565,7 @@
           {#each g.items as c (c.id)}
             {@const st = stateOf(c.id)}
             <button class="pk-row" class:active={store.shown(c.id)} disabled={!c.cwd} onclick={() => jump(c)}>
-              <span class="dot {st}"></span><span class="pk-title">{c.title}</span><span class="pk-state">{label[st]}</span>
+              <span class="dot {st}"></span><span class="pk-title">{c.title}</span><span class="pk-state">{store.wordOf(c.id)}</span>
             </button>
           {/each}
         {:else}
@@ -821,8 +827,12 @@
     font-size: 11px;
     font-weight: 700;
   }
-  /* Hibernated conversations without their circle: only the dots that say something stay (the column keeps its place). */
-  aside.quiet .dot.asleep {
+  /* Hibernated: nothing of it runs anywhere; fainter than one asleep in a Rex tab. Hidden in
+     the quiet list, so only the dots that say something stay (the column keeps its place). */
+  .dot.asleep.deep {
+    opacity: 0.45;
+  }
+  aside.quiet .dot.asleep.deep {
     visibility: hidden;
   }
   .g-icon.folder {

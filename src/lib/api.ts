@@ -64,6 +64,8 @@ export const rexState = () => invoke<RexState>("rex_state");
 export type RexOpened = { shown: number; started: boolean; session_id: string; window_id: string; block_id: string };
 /** Run a conversation in Rex (its terminal if it runs there already); apps: also show it in every Rex app. */
 /** Give an asleep tab held by an earlier Roost's holder this Roost's (rex.rs). */
+/** The tab of a conversation asleep in Rex with only the waiting screen in it (rex.rs). */
+export const rexOnlyWaiting = (id: string) => invoke<[string, string]>("rex_only_waiting", { id });
 export const rexRehold = (id: string) => invoke<void>("rex_rehold", { id });
 /** Download the installer, check it, then quit; it installs and starts the new Roost (update.rs). */
 export const updateInstall = (url: string, sha256: string, version: string) => invoke<string>("update_install", { url, sha256, version });

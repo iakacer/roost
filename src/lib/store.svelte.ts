@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import {
-  listWorkspaces, newSessionId, resetRuns, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexRehold, rexKeys, rexLabel, rexWrite, chatStamp,
+  listWorkspaces, newSessionId, resetRuns, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexRehold, rexOnlyWaiting, rexKeys, rexLabel, rexWrite, chatStamp,
   rexHosts, rexRemote, listSubagents, rexShell, rexClose, deleteConversation, type SubAgent, type Workspace, type Running, type RexState, type RexConv, type RexHost, type Remote, type RemoteTerm,
 } from "./api";
 import { Chat } from "./chat.svelte";
@@ -110,6 +110,11 @@ class Store {
   subs = $state<Record<string, SubAgent[]>>({});
   /** Idle conversations in the background sleep after this many minutes (0: never). */
   sleepMinutes = $state(Number(localStorage.getItem("sleepMinutes") ?? 15));
+  /** How long a conversation sleeps in its Rex tab before it hibernates (the tab closes); 0: never. */
+  deepMinutes = $state(Number(localStorage.getItem("deepMinutes") ?? 1440));
+  /** Since when each Rex tab has been asleep (kept across restarts, for the step to hibernate). */
+  private sleptAt: Record<string, number> = JSON.parse(localStorage.getItem("sleptAt") ?? "{}");
+  private toHibernate = new Set<string>(); // asked to hibernate: close the tab once Claude has quit
   private subSeen: Record<string, number> = {};
   shells = $state<Record<string, Shell>>(JSON.parse(localStorage.getItem("shells") ?? "{}"));
   /** Folders added by hand (Import folder), shown even with no conversation yet. */
@@ -261,6 +266,13 @@ class Store {
     localStorage.setItem("terminalHost", h);
   }
 
+  /** The word for its state: a conversation asleep in a Rex tab sleeps; one with nothing left
+   *  running anywhere is hibernated. */
+  wordOf(key: string) {
+    const s = this.statusOf(key);
+    return s === "asleep" && this.sleepingTab(key) ? t("Asleep") : STATUS_WORDS[s];
+  }
+
   /** Its tab in Rex, asleep (Claude quit, the tab waits for Enter). */
   sleepingTab(key: string) {
     return this.rex?.found ? this.rex.convs.find((c) => c.id === key && c.asleep) : undefined;
@@ -391,6 +403,11 @@ class Store {
         if (run?.rex?.block_id === c.block_id && c.asleep && !run.wake && (!this.shown(c.id) || this.viewOf(c.id) === "chat")) delete this.runs[c.id];
         if (run || c.asleep || (c.state !== "idle" && c.state !== "done")) delete this.rexIdle[c.id];
         else this.rexIdle[c.id] ??= now;
+        if (c.asleep && c.held && !(c.id in this.sleptAt)) {
+          this.sleptAt[c.id] = now;
+          localStorage.setItem("sleptAt", JSON.stringify(this.sleptAt));
+        } else if (!c.asleep) this.forgetSlept(c.id);
+        if (c.asleep && this.toHibernate.has(c.id)) this.closeSleeping(c.id);
         // After an update, an asleep tab still waiting in an earlier Roost's holder gets this one's
         // (not while Roost shows it: its terminal is attached).
         if (c.old && c.asleep && !run && !this.shown(c.id) && !this.reheld.has(c.id)) {
@@ -465,6 +482,10 @@ class Store {
   setSleepMinutes(m: number) {
     this.sleepMinutes = m;
     localStorage.setItem("sleepMinutes", String(m));
+  }
+  setDeepMinutes(m: number) {
+    this.deepMinutes = m;
+    localStorage.setItem("deepMinutes", String(m));
   }
 
   /** Idle long enough to sleep. */
@@ -563,6 +584,36 @@ class Store {
     this.unshow(key);
   }
 
+  /** Hibernate these: Claude quits and, in Rex, its tab closes too, so nothing of it runs (it
+   *  opens again from Roost). Only the waiting screen may be left in a tab that closes. */
+  hibernateAll(keys: string[]) {
+    for (const key of keys) {
+      if (isShell(key)) continue;
+      if (this.sleepingTab(key)) this.closeSleeping(key);
+      else if (this.awake(key) || this.away(key)?.where === "rex") {
+        if (this.rex?.convs.some((c) => c.id === key) || this.runs[key]?.rex) this.toHibernate.add(key);
+        this.sleepAll([key]);
+      }
+    }
+  }
+  private async closeSleeping(key: string) {
+    this.toHibernate.delete(key);
+    try {
+      const [session, block] = await rexOnlyWaiting(key);
+      delete this.runs[key];
+      await rexClose(null, session, block);
+      this.forgetSlept(key);
+      this.refreshRex();
+    } catch {
+      /* not only waiting (a shell runs in it, or it woke): leave it */
+    }
+  }
+  private forgetSlept(key: string) {
+    if (!(key in this.sleptAt)) return;
+    delete this.sleptAt[key];
+    localStorage.setItem("sleptAt", JSON.stringify(this.sleptAt));
+  }
+
   /** Put these conversations to sleep, wherever they run. */
   sleepAll(keys: string[]) {
     for (const key of keys) {
@@ -585,7 +636,7 @@ class Store {
   /** Move a conversation's file to the Recycle Bin, and close the tab Rex keeps for it. One never
    *  sent has no file yet: it only leaves the list. */
   async deleteConversation(key: string) {
-    if (this.awake(key) || this.away(key)) return void (this.error = t("This conversation is still running. Hibernate it first, then delete it."));
+    if (this.awake(key) || this.away(key)) return void (this.error = t("This conversation is still running. Put it to sleep first, then delete it."));
     try {
       if (!this.fresh[key]) await deleteConversation(key);
       const tab = this.sleepingTab(key);
@@ -839,6 +890,9 @@ class Store {
           rexKeys(null, c.session_id, c.block_id, "\x03").catch(() => {});
           setTimeout(() => rexKeys(null, c.session_id, c.block_id, "\x03").catch(() => {}), 150);
         }
+        // Asleep in its tab long enough: hibernate (the tab closes).
+        const slept = this.sleptAt[c.id];
+        if (c.asleep && slept && this.deepMinutes > 0 && Date.now() - slept > this.deepMinutes * 60_000 && !this.shown(c.id) && !this.keep[c.id]) this.closeSleeping(c.id);
       }
     }, 60_000);
   }

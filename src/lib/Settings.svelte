@@ -92,10 +92,15 @@
       </section>
       <section>
         <div class="line">
-          <span class="grow">{t("Hibernate after idle for")}</span>
+          <span class="grow">{t("Sleep after idle for")}</span>
           {@render seg(SLEEP, store.sleepMinutes, (m) => store.setSleepMinutes(m))}
         </div>
-        <div class="hint">{t("Hibernating quits Claude and frees its memory; click the conversation to pick up where it left off. Conversations marked Keep running, and the ones on screen, never hibernate.")}</div>
+        <div class="hint">{t("Sleeping quits Claude and frees its memory. In Rex its tab stays, waiting, so every Rex app still shows it and Enter picks up again. Conversations marked Keep running, and the ones on screen, never sleep.")}</div>
+        <div class="line">
+          <span class="grow">{t("Hibernate Rex tabs asleep for")}</span>
+          {@render seg([[60, "1 hour"], [480, "8 hours"], [1440, "1 day"], [0, "Never"]] as const, store.deepMinutes, (m) => store.setDeepMinutes(m))}
+        </div>
+        <div class="hint">{t("Hibernating also closes the tab: nothing of the conversation runs. Click it in Roost to open it again.")}</div>
       </section>
       <section>
         <div class="line">

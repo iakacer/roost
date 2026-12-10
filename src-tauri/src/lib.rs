@@ -147,6 +147,7 @@ pub fn run() {
             rex::rex_state,
             rex::rex_open,
             rex::rex_rehold,
+            rex::rex_only_waiting,
             rex::rex_hosts,
             rex::rex_remote,
             rex::rex_action_installed,

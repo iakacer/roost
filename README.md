@@ -9,7 +9,7 @@ which one finished and which one is waiting for your answer, and old sessions yo
 still holding memory in the background.
 
 Roost lists every project and every conversation in one sidebar. A dot next to each one tells you
-what Claude is doing right now. Conversations you stop looking at hibernate and free their
+what Claude is doing right now. Conversations you stop looking at go to sleep and free their
 memory, and they pick up where they left off when you click them.
 
 ![Roost with a conversation in chat view and the Git diff of the file Claude changed](docs/screenshot.png)
@@ -20,13 +20,15 @@ memory, and they pick up where they left off when you click them.
   VS Code's Project Manager and adds every folder that has Claude Code conversations. You can
   import any other folder.
 - A live status for each conversation, reported by Claude itself: working, waiting for you, done,
-  idle or hibernated. Conversations running somewhere else (VS Code, another terminal) show up too.
+  idle, asleep or hibernated. Conversations running somewhere else (VS Code, another terminal) show up too.
 - Each conversation as a chat or as the real Claude Code terminal. Switch whenever you like.
 - In chat, pick the model and effort under the message box, and send images (paste, drop or +) and files along with a message.
 - A sound and a short note beside the sidebar when a conversation finishes or Claude needs an answer, unless you are looking at it. The note points at the conversation's status light, moves with the list, goes after 3 seconds (it stays while the pointer is on it), and a click opens the conversation. Both can be turned off in Settings > General.
 - Panes: split left and right or top and bottom, and maximize one when you need room.
-- Hibernation: after 15 idle minutes (you can change that) a conversation's Claude process exits.
-  Click it to resume. Pin the ones that should keep running.
+- Sleep and hibernation: after 15 idle minutes (you can change that) a conversation's Claude process
+  exits. In Rex its tab stays, waiting, so every Rex app still shows it. After a day asleep (or an
+  hour, eight hours, or never) it hibernates: the tab closes too, and nothing of it runs until you
+  click it. Pin the ones that should keep running.
 - A files and Git panel next to the conversation: file tree, search, changed files, a diff against
   the last commit, an editor (Ctrl+S saves), worktrees and recent commits.
 - Subagents listed under the conversation that started them, so you can read what they did.
@@ -51,8 +53,8 @@ Once a day Roost asks GitHub for the latest release and shows a link in the stat
 is a newer one. Nothing about you or your projects is sent. Settings > General turns it off.
 On Windows that link can install the update: right away, or once no conversation is working.
 Roost checks the installer against the SHA-256 GitHub lists for it, quits, installs, and starts
-again. Hibernated Rex tabs then get the new waiting screen; a tab with Claude running in it gets
-it after it hibernates.
+again. Sleeping Rex tabs then get the new waiting screen; a tab with Claude running in it gets
+it after it goes to sleep.
 
 ## Works with Rex (optional)
 
@@ -62,7 +64,7 @@ its own:
 
 - Terminals keep running when you close Roost, and Roost picks them up again when it opens.
 - The same terminals show up in the Rex apps on your Mac, iPhone or iPad.
-- A hibernated conversation keeps its tab in Rex, with its name and a short screen: press Enter to
+- A sleeping conversation keeps its tab in Rex, with its name and a short screen: press Enter to
   resume it, or q for a plain shell.
 - Other Rex servers your Rex knows about (a Mac on your Tailscale network, for example) appear in
   the sidebar, and Roost can show and type into their terminals.
@@ -96,7 +98,7 @@ Roost is an independent project. It isn't made by, or affiliated with, Anthropic
 - [Rex](https://superlogical.com/rex) by Superlogical runs the terminals when it's installed. The
   status dots use OSC 7501, the program status protocol Superlogical published with Rex.
 - [herdr](https://herdr.dev) and the Rex apps shaped the look of the sidebar and the pane bars.
-  The screen of a hibernated tab follows an agent-sleep mod made for herdr.
+  The screen of a sleeping tab follows an agent-sleep mod made for herdr.
 - [Project Manager](https://marketplace.visualstudio.com/items?itemName=alefragnani.project-manager)
   by Alessandro Fragnani keeps the project list that Roost reads.
 - Built with [Tauri](https://tauri.app), [Svelte](https://svelte.dev),

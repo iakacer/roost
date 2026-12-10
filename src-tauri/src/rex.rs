@@ -508,6 +508,11 @@ pub async fn rex_open(id: String, cwd: String, title: String, workspace: String,
 /// program inside a tab). Nothing runs in it, so nothing is lost; the tab moves to the end.
 #[tauri::command]
 pub async fn rex_rehold(id: String) -> Result<(), String> {
+    // A test copy of Roost (ROOST_INSTANCE) leaves the real Roost's tabs alone: its own holder
+    // differs, and the two would swap the tabs back and forth.
+    if std::env::var_os("ROOST_INSTANCE").is_some() {
+        return Err("a test instance doesn't swap tabs".into());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let state = snapshot();
         // On Windows Rex names the holder as the program in front even while Claude (or the shell
@@ -523,6 +528,22 @@ pub async fn rex_rehold(id: String) -> Result<(), String> {
             new_window(&state, &c.cwd, &c.label, &workspace, &[&hold, &id, "wait"], false)?;
         }
         rex(&["block", "close", "-s", &c.session_id, &c.block_id], None).map(|_| ())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Before hibernating a conversation (closing its Rex tab): it is asleep there and only the
+/// waiting screen runs in the tab (not Claude, not the shell `q` opens). Gives the tab.
+#[tauri::command]
+pub async fn rex_only_waiting(id: String) -> Result<(String, String), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = snapshot();
+        let c = state.convs.iter().find(|c| c.id == id && c.asleep).ok_or("not asleep in Rex")?;
+        if c.holder_pid.is_none_or(running::has_children) {
+            return Err("something runs in this tab".into());
+        }
+        Ok((c.session_id.clone(), c.block_id.clone()))
     })
     .await
     .map_err(|e| e.to_string())?
