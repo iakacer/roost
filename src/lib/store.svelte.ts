@@ -114,6 +114,8 @@ class Store {
   shells = $state<Record<string, Shell>>(JSON.parse(localStorage.getItem("shells") ?? "{}"));
   /** Folders added by hand (Import folder), shown even with no conversation yet. */
   folders = $state<string[]>(JSON.parse(localStorage.getItem("folders") ?? "[]"));
+  /** Conversations taken off the list: Claude's files stay (a running one shows anyway). */
+  hidden = $state<string[]>(JSON.parse(localStorage.getItem("hidden") ?? "[]"));
   /** Since when each conversation running in Rex (and not shown in Roost) has been idle. */
   private rexIdle: Record<string, number> = {};
   private stamps: Record<string, number> = {};
@@ -193,6 +195,10 @@ class Store {
       const have = new Set(ws.map((w) => folderKey(w.path)));
       for (const f of this.folders) {
         if (!have.has(folderKey(f))) ws.push({ name: f.split(/[\\/]/).filter(Boolean).pop() ?? f, path: f, saved: false, sessions: [] });
+      }
+      if (this.hidden.length) {
+        const hide = new Set(this.hidden);
+        for (const w of ws) w.sessions = w.sessions.filter((s) => !hide.has(s.id) || this.awake(s.id) || this.away(s.id));
       }
       this.workspaces = ws;
       const listed = new Set(this.workspaces.flatMap((w) => w.sessions.map((s) => s.id)));
@@ -576,17 +582,35 @@ class Store {
   }
 
   /** Move a conversation to the Recycle Bin. Only once it no longer runs. */
+  /** Move a conversation's file to the Recycle Bin, and close the tab Rex keeps for it. One never
+   *  sent has no file yet: it only leaves the list. */
   async deleteConversation(key: string) {
     if (this.awake(key) || this.away(key)) return void (this.error = t("This conversation is still running. Hibernate it first, then delete it."));
     try {
-      await deleteConversation(key);
+      if (!this.fresh[key]) await deleteConversation(key);
+      const tab = this.sleepingTab(key);
+      if (tab) rexClose(null, tab.session_id, tab.block_id).catch(() => {});
       delete this.fresh[key];
       delete this.chats[key];
       this.unshow(key);
+      this.setHidden(this.hidden.filter((k) => k !== key));
       await this.refresh();
     } catch (e) {
       this.error = t("Couldn't delete: {e}", { e: String(e) });
     }
+  }
+
+  /** Take a conversation off Roost's list; Claude's file stays (VS Code, a terminal or "Show
+   *  them again" in Settings still find it). */
+  async hide(key: string) {
+    if (this.fresh[key]) return this.deleteConversation(key);
+    this.setHidden([...this.hidden.filter((k) => k !== key), key]);
+    if (!this.awake(key) && !this.away(key)) this.unshow(key);
+    await this.refresh();
+  }
+  setHidden(keys: string[]) {
+    this.hidden = keys;
+    localStorage.setItem("hidden", JSON.stringify(keys));
   }
 
   /** Show a conversation. Chat view shows its history without starting Claude (that waits for

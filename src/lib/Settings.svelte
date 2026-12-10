@@ -116,6 +116,14 @@
         </div>
         <div class="hint">{t("A sound when a conversation finishes or Claude needs an answer, unless you are looking at it.")}</div>
       </section>
+      {#if store.hidden.length}
+        <section>
+          <div class="line">
+            <span class="grow">{t("Removed from the list: {n}", { n: store.hidden.length })}</span>
+            <button class="btn" onclick={() => (store.setHidden([]), store.refresh())}>{t("Show them again")}</button>
+          </div>
+        </section>
+      {/if}
       <section>
         <div class="line">
           <span class="grow">{t("Check for updates")}</span>

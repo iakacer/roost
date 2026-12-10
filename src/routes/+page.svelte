@@ -102,7 +102,8 @@
     { label: store.keep[id] ? t("Stop keeping running") : t("Keep running"), icon: "pin", action: () => store.toggleKeep(id) },
     { label: t("Copy conversation ID"), action: () => navigator.clipboard.writeText(id) },
     "-",
-    { label: t("Delete conversation"), icon: "close", danger: true, confirm: t("Click again: move to the Recycle Bin"), action: () => store.deleteConversation(id) },
+    { label: t("Remove from list"), hint: t("Claude's file stays"), action: () => store.hide(id) },
+    { label: t("Delete conversation"), hint: t("to the Recycle Bin"), icon: "close", danger: true, confirm: t("Click again: move to the Recycle Bin"), action: () => store.deleteConversation(id) },
   ];
   const shellItems = (key: string): MenuItem[] => [
     { label: t("Open"), action: () => store.showShell(key) },
