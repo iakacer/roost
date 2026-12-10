@@ -78,10 +78,11 @@
     const text = term.getSelection();
     if (text) toClipboard(text);
   }
-  /** Put text on the clipboard; "Copied" in the corner, or the reason it failed. */
-  function toClipboard(text: string) {
+  /** Put text on the clipboard; "Copied" in the corner (`say`), or the reason it failed. */
+  function toClipboard(text: string, say = true) {
     navigator.clipboard.writeText(text).then(
       () => {
+        if (!say) return;
         copied = true;
         clearTimeout(copiedTimer);
         copiedTimer = setTimeout(() => (copied = false), 1200);
@@ -90,12 +91,13 @@
     );
   }
   /** OSC 52: the program asks the terminal to copy. Claude Code selects with the mouse itself and
-   *  copies this way. Writing only: a request to read the clipboard ("?") gets nothing. */
+   *  copies this way, and says so itself: no "Copied" here. Writing only: a request to read the
+   *  clipboard ("?") gets nothing. */
   function osc52(data: string) {
     const b64 = data.slice(data.indexOf(";") + 1);
     if (!b64 || b64 === "?" || b64.length > 4_000_000) return true;
     try {
-      toClipboard(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))));
+      toClipboard(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))), false);
     } catch {
       /* not base64: ignore */
     }

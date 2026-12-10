@@ -23,7 +23,7 @@ memory, and they pick up where they left off when you click them.
   idle, asleep or hibernated. Conversations running somewhere else (VS Code, another terminal) show up too.
 - Each conversation as a chat or as the real Claude Code terminal. Switch whenever you like.
 - Copying in the terminal: selecting text copies it (Ctrl+C too, while text is selected), and so
-  does Claude Code's own mouse selection. A corner note says "Copied", or why it couldn't.
+  does Claude Code's own mouse selection. If the clipboard refuses, Roost says why.
 - In chat, pick the model and effort under the message box, and send images (paste, drop or +) and files along with a message.
 - A sound and a short note beside the sidebar when a conversation finishes or Claude needs an answer, unless you are looking at it. The note points at the conversation's status light, moves with the list, goes after 3 seconds (it stays while the pointer is on it), and a click opens the conversation. Both can be turned off in Settings > General.
 - Panes: split left and right or top and bottom, and maximize one when you need room.
