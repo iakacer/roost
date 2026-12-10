@@ -349,5 +349,11 @@ const dict: Dict = {
   "Not a git repository": "git リポジトリではありません",
   "Branch name": "ブランチ名",
   "{n} min": "{n} 分",
+  "Notes stay for": "通知の表示時間",
+  "A line under the note runs out; the pointer on the note pauses it. When its conversation is scrolled out of sight, the note stays at the top or bottom of the list and points up or down.": "通知の下の線が減っていきます。ポインタを乗せると止まります。会話がスクロールで見えなくなると、通知はリストの上端か下端に留まり、上か下を指します。",
+  "3 s": "3 秒",
+  "6 s": "6 秒",
+  "10 s": "10 秒",
+  "Until opened": "開くまで",
 };
 export default dict;

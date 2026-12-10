@@ -61,6 +61,10 @@ const DEFAULTS = {
   soundSet: "",
   /** A short note beside the sidebar for the same moments (+page.svelte). */
   notes: true,
+  /** Which moments get a note: both, or only when Claude needs an answer. */
+  noteKinds: "all" as "all" | "input",
+  /** How long a note stays, in seconds; 0: until it is opened or closed. */
+  noteSecs: 3,
   /** A system notification for the same moments, while Roost isn't in front. */
   osNotes: true,
   /** Ask GitHub once a day for a newer Roost (update.svelte.ts). */

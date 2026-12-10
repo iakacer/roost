@@ -171,8 +171,15 @@
         {/if}
         <div class="line">
           <span class="grow">{t("Notes beside the sidebar")}</span>
-          {@render seg([[true, "Show"], [false, "Off"]] as const, prefs.p.notes, (v) => prefs.set("notes", v))}
+          {@render seg([["all", "Finished and needs you"], ["input", "Needs you"], ["off", "Off"]] as const, prefs.p.notes ? prefs.p.noteKinds : "off",
+            (v) => (v === "off" ? prefs.set("notes", false) : (prefs.set("notes", true), prefs.set("noteKinds", v))))}
         </div>
+        {#if prefs.p.notes}
+          <div class="line">
+            <span class="grow">{t("Notes stay for")}{@render tip(t("A line under the note runs out; the pointer on the note pauses it. When its conversation is scrolled out of sight, the note stays at the top or bottom of the list and points up or down."))}</span>
+            {@render seg([[3, "3 s"], [6, "6 s"], [10, "10 s"], [0, "Until opened"]] as const, prefs.p.noteSecs, (v) => prefs.set("noteSecs", v))}
+          </div>
+        {/if}
         <div class="line">
           <span class="grow">{t("System notifications")}</span>
           {@render seg([[true, "When Roost is in the background"], [false, "Off"]] as const, prefs.p.osNotes, (v) => prefs.set("osNotes", v))}

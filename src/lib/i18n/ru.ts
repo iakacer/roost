@@ -349,5 +349,11 @@ const dict: Dict = {
   "Not a git repository": "Не git-репозиторий",
   "Branch name": "Имя ветки",
   "{n} min": "{n} мин",
+  "Notes stay for": "Заметки видны",
+  "A line under the note runs out; the pointer on the note pauses it. When its conversation is scrolled out of sight, the note stays at the top or bottom of the list and points up or down.": "Линия под заметкой убывает; указатель на ней ставит паузу. Если разговор прокручен из виду, заметка остаётся у верхнего или нижнего края списка и указывает вверх или вниз.",
+  "3 s": "3 с",
+  "6 s": "6 с",
+  "10 s": "10 с",
+  "Until opened": "Пока не открыть",
 };
 export default dict;

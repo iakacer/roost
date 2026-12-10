@@ -349,5 +349,11 @@ const dict: Dict = {
   "Not a git repository": "No es un repositorio git",
   "Branch name": "Nombre de la rama",
   "{n} min": "{n} min",
+  "Notes stay for": "Los avisos duran",
+  "A line under the note runs out; the pointer on the note pauses it. When its conversation is scrolled out of sight, the note stays at the top or bottom of the list and points up or down.": "Una línea bajo el aviso se va acortando; el puntero encima la detiene. Si la conversación queda fuera de la vista, el aviso se queda arriba o abajo de la lista y señala hacia arriba o abajo.",
+  "3 s": "3 s",
+  "6 s": "6 s",
+  "10 s": "10 s",
+  "Until opened": "Hasta abrirlo",
 };
 export default dict;
