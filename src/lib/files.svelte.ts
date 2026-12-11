@@ -19,6 +19,8 @@ export type Tab = {
   gone: boolean; // deleted on disk
   closing: boolean; // asked to close with unsaved edits: the next click discards them
   error?: string;
+  /** Not a file: a pull request, an issue or a commit shown in this tab (GhView.svelte). */
+  view?: { kind: "pr" | "issue" | "commit"; ref: string };
 };
 
 const BOM = String.fromCharCode(0xfeff);
@@ -96,6 +98,14 @@ export class Files {
     this.active = path;
   }
 
+  /** A tab for a pull request, an issue or a commit (its number or hash in `ref`). */
+  openView(kind: "pr" | "issue" | "commit", ref: string, name: string) {
+    const path = `${kind}:${ref}`;
+    if (!this.tabs.some((t) => t.path === path))
+      this.tabs.push({ path, name, saved: "", mtime: 0, bom: false, crlf: false, dirty: false, diff: false, stale: false, gone: false, closing: false, view: { kind, ref } });
+    this.active = path;
+  }
+
   private async read(tab: Tab) {
     try {
       const r = await fsRead(tab.path);
@@ -153,10 +163,10 @@ export class Files {
         this.lastChanges = sig;
         this.changes = changes;
         // a commit changes the last committed text
-        for (const t of this.tabs) t.head = changes === null ? null : lf(await gitHead(t.path));
+        for (const t of this.tabs) if (!t.view) t.head = changes === null ? null : lf(await gitHead(t.path));
       }
 
-      const open = this.tabs.filter((t) => !t.error);
+      const open = this.tabs.filter((t) => !t.error && !t.view);
       const times = await fsStat(open.map((t) => t.path));
       open.forEach((t, i) => {
         const m = times[i];

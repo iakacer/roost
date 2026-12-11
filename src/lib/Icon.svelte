@@ -28,6 +28,8 @@
     check: "M5 12.5l4.5 4.5L19 7",
     info: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 11v5 M12 7.5h.01",
     pulse: "M3 12h4l3-7l4 14l3-7h4",
+    pr: "M6 3a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5z M6 8v8 M6 16a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5z M18 16a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5z M18 16V9a3 3 0 0 0-3-3h-4 M13 4l-2 2l2 2",
+    issue: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 10.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 0 0 0-3z",
   } as const;
   let { name, size = 15 }: { name: keyof typeof paths; size?: number } = $props();
 </script>

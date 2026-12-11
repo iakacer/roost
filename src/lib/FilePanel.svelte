@@ -6,6 +6,7 @@
   import Editor from "./Editor.svelte";
   import Icon from "./Icon.svelte";
   import GitPanel from "./GitPanel.svelte";
+  import GhView from "./GhView.svelte";
   import { drag } from "./drag";
   import { t } from "./i18n.svelte";
   import { mods } from "./mods.svelte";
@@ -163,7 +164,7 @@
 {/snippet}
 
 {#snippet gitView()}
-  <GitPanel {cwd}>
+  <GitPanel {cwd} onopen={(kind, ref, name) => files.openView(kind, ref, name)}>
     {#if files.changes?.length}
       <button class="sec" onclick={() => (files.showChanges = !files.showChanges)}>
         <span class="chev" class:open={files.showChanges}><Icon name="chevron" size={12} /></span>{t("Changes")} <span class="count">{files.changes.length}</span>
@@ -240,7 +241,7 @@
     <div class="area">
       <div class="tabs">
         {#each files.tabs as ft (ft.path)}
-          <div class="tab" class:on={ft.path === files.active} title={ft.path}>
+          <div class="tab" class:on={ft.path === files.active} title={ft.view ? ft.name : ft.path}>
             <button class="tname" onclick={() => { files.active = ft.path; ft.closing = false; }}>{ft.name}</button>
             {#if ft.closing}
               <button class="discard" onclick={() => files.close(ft.path, true)}>{t("Discard changes?")}</button>
@@ -267,6 +268,8 @@
       <div class="body">
         {#if tab?.error}
           <div class="msg">{tab.error}</div>
+        {:else if tab?.view}
+          {#key tab.path}<GhView {cwd} view={tab.view} />{/key}
         {:else if tab}
           <Editor {files} {tab} />
         {/if}

@@ -41,7 +41,13 @@ memory, and they pick up where they left off when you click them.
   one; click it for Settings > Resources, with charts of the last 5 minutes, 30 minutes or 2 hours.
   It is measured every 5 seconds and can be turned off there.
 - A files and Git panel next to the conversation: file tree, search, changed files, a diff against
-  the last commit, an editor (Ctrl+S saves), worktrees and recent commits.
+  the last commit, an editor (Ctrl+S saves), worktrees and recent commits. Click a commit to see
+  what it changed.
+- GitHub in the Git panel, read only: the current branch's pull request (review state and
+  checks), then the repository's open pull requests and issues. One opens in a tab below with its
+  description, checks, changed files with their diffs, and comments; "Open on GitHub" goes to the
+  browser. It reads through the GitHub CLI (`gh`) and its login, so Roost never handles a token:
+  install it and run `gh auth login` once.
 - Git worktrees: make one for a branch and start a conversation in it in one step. It shows in
   the sidebar under its repository, with its branch. Remove it from the Git panel once nothing
   runs in it (the folder goes; the branch and its commits stay).

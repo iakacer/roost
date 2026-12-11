@@ -2,6 +2,8 @@
 import type { Dict } from "../i18n.svelte";
 
 const dict: Dict = {
+  // "Open" is also the verb (open a file): the state of a pull request or issue has its own key.
+  "state: open": "Open",
   "{n} items": { one: "{n} item", other: "{n} items" },
   "({n} more characters)": { one: "({n} more character)", other: "({n} more characters)" },
   "{n} conversations": { one: "{n} conversation", other: "{n} conversations" },

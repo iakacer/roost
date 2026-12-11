@@ -348,6 +348,20 @@ pub async fn git_head(path: String) -> Option<String> {
     .flatten()
 }
 
+/// One commit: who, when, its message, then its patch (`git show`). `hash` must be a hash.
+#[tauri::command]
+pub async fn git_show(cwd: String, hash: String) -> Result<String, String> {
+    if hash.is_empty() || hash.len() > 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("not a commit hash".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let out = git_run(Path::new(&cwd), &["show", "--no-color", "--format=%H%n%an%n%aI%n%B%x00", "--patch", "--find-renames", &hash])?;
+        Ok(String::from_utf8_lossy(&out).into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Folders a search never goes into (outside git, which has its own ignore list).
 const SKIP: &[&str] = &[".git", "node_modules", "target", "build", "dist", ".svelte-kit", ".next", "__pycache__", ".venv"];
 const MAX_FILES: usize = 50_000;

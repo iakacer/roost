@@ -133,6 +133,10 @@ export const fsStat = (paths: string[]) => invoke<(number | null)[]>("fs_stat", 
 export const fsWrite = (path: string, text: string, expected: number | null) =>
   invoke<number>("fs_write", { path, text, expected });
 /** null: the folder is not in a git repo. */
+/** One fixed read from GitHub through the GitHub CLI (github.rs). */
+export const ghRead = <T>(cwd: string, what: string, n?: number) => invoke<T>("gh_read", { cwd, what, n });
+/** A commit's author, date and message (before a NUL), then its patch. */
+export const gitShow = (cwd: string, hash: string) => invoke<string>("git_show", { cwd, hash });
 export const gitStatus = (cwd: string) => invoke<Change[] | null>("git_status", { cwd });
 /** null: the file is not in the last commit. */
 export const gitHead = (path: string) => invoke<string | null>("git_head", { path });
