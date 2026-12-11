@@ -68,13 +68,13 @@ fn download(url: &str, to: &std::path::Path) -> Result<(), String> {
 }
 
 /// A small cmd, on its own, that waits for Roost to quit, runs the installer silently and starts
-/// the new Roost.
+/// the new Roost. /UPDATE: an update, so the installer leaves the shortcuts (and their pins) alone.
 #[cfg(windows)]
 fn install(installer: &std::path::Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let line = format!(
-        "/c ping -n 3 127.0.0.1 >nul & start \"\" /wait \"{}\" /S & start \"\" \"{}\"",
+        "/c ping -n 3 127.0.0.1 >nul & start \"\" /wait \"{}\" /S /UPDATE & start \"\" \"{}\"",
         installer.display(),
         exe.display()
     );
