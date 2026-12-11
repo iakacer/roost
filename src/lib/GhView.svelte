@@ -135,7 +135,7 @@
 
 {#snippet fileRow(path: string, add: number, del: number, f: FileDiff | undefined)}
   <button class="file" onclick={() => toggle(path)} title={path}>
-    <span class="chev" class:open={shown[path]}><Icon name="chevron" size={11} /></span>
+    <span class="chev" class:down={shown[path]}><Icon name="chevron" size={11} /></span>
     <span class="f-path">{path}</span>
     <span class="plus">+{add}</span><span class="minus">−{del}</span>
   </button>
@@ -156,7 +156,7 @@
     <span class="grow"></span>
     {#if loading}<span class="muted">…</span>{/if}
     <button class="icon" title={t("Refresh")} onclick={load}><Icon name="refresh" size={13} /></button>
-    {#if url}<button class="open" onclick={() => openUrl(url!)}>{t("Open on GitHub")}</button>{/if}
+    {#if url}<button class="on-gh" onclick={() => openUrl(url!)}>{t("Open on GitHub")}</button>{/if}
   </div>
   {#if error}<div class="err">{ERR[error] ? t(ERR[error]) : error}</div>{/if}
 
@@ -177,7 +177,7 @@
       {@const sorted = [...pr.statusCheckRollup].sort((a, b) => ORDER.indexOf(checkState(a)) - ORDER.indexOf(checkState(b)))}
       {@const urgent = sorted.filter((c) => ["fail", "wait"].includes(checkState(c)))}
       <button class="sec fold" onclick={() => (allChecks = !allChecks)}>
-        <span class="chev" class:open={allChecks}><Icon name="chevron" size={11} /></span>{t("Checks")}
+        <span class="chev" class:down={allChecks}><Icon name="chevron" size={11} /></span>{t("Checks")}
         <span class="sum">{checksText(pr.statusCheckRollup)}</span>
       </button>
       {#each allChecks ? sorted : urgent as c}
@@ -272,11 +272,11 @@
     color: var(--fg-3);
   }
   .icon:hover,
-  .open:hover {
+  .on-gh:hover {
     background: var(--hover);
     color: var(--fg);
   }
-  .open {
+  .on-gh {
     padding: 3px 10px;
     border: 0;
     border-radius: var(--r-sm);
@@ -443,7 +443,7 @@
     color: var(--fg-3);
     transition: transform 0.12s;
   }
-  .chev.open {
+  .chev.down {
     transform: rotate(90deg);
   }
   .f-path {

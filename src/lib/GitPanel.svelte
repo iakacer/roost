@@ -283,6 +283,7 @@
     align-items: center;
     gap: 6px;
     width: 100%;
+    box-sizing: border-box;
     padding: 4px 6px;
     border: 0;
     border-radius: 5px;
