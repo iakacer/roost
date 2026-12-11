@@ -12,53 +12,91 @@ Roost lists every project and every conversation in one sidebar. A dot next to e
 what Claude is doing right now. Conversations you stop looking at go to sleep and free their
 memory, and they pick up where they left off when you click them.
 
-![Roost with a conversation in chat view and the Git diff of the file Claude changed](docs/screenshot.png)
+![Roost with a conversation in chat view, a note that another conversation needs you, and the Git panel with the branch's pull request and the diff of the file Claude changed](docs/screenshot.png)
 
 ## What you get
+
+### Every conversation in one list
 
 - Your projects in a sidebar, each with its conversations, newest first. Roost reads the list from
   VS Code's Project Manager and adds every folder that has Claude Code conversations. You can
   import any other folder.
 - A live status for each conversation, reported by Claude itself: working, waiting for you, done,
-  idle, asleep or hibernated. Conversations running somewhere else (VS Code, another terminal) show up too.
-- Each conversation as a chat or as the real Claude Code terminal. Switch whenever you like.
-- Copying in the terminal: selecting text copies it (Ctrl+C too, while text is selected), and so
-  does Claude Code's own mouse selection. If the clipboard refuses, Roost says why.
-- In chat, pick the model and effort under the message box, and send images (paste, drop or +) and files along with a message.
-- A sound and a short note beside the sidebar when a conversation finishes or Claude needs an answer, unless you are looking at it (and a system notification while Roost is in the background). A line with an arrow runs from the note to the conversation's status light and follows the list; when the conversation is scrolled out of sight, the note stays at the top or bottom of the list and its line bends up or down. A click opens the conversation. A conversation open in a pane gets no note, even with Roost in the background, so nothing covers it. Settings > General picks which moments get a note, and how long it stays: 3, 6 or 10 seconds (it waits while the pointer is on it), or until you open or close it. Each can be turned off.
-- Panes: split left and right or top and bottom, and maximize one when you need room.
+  idle, asleep or hibernated. Conversations running somewhere else (VS Code, another terminal)
+  show up too.
+- The sort button at the top of the sidebar picks the order: Recent (the latest conversation
+  first) or Custom. In Custom, drag a workspace up or down (or Alt+Up/Down). Roost keeps the
+  custom order while Recent is on, so switching back brings it back.
+- Right-click a workspace to give it a background colour.
 - Search everything with Ctrl+K (Ctrl+Shift+K inside a terminal, where Ctrl+K belongs to the
   program), or the search bar at the top: conversations, actions, settings pages and themes.
-- Sleep and hibernation: after 15 idle minutes (you can change that) a conversation's Claude process
-  exits. In Rex its tab stays, waiting, so every Rex app still shows it. After a day asleep (or an
-  hour, eight hours, or never) it hibernates: the tab closes too, and nothing of it runs until you
-  click it. Pin the ones that should keep running.
-- The status bar counts what works, what waits for you and what Rex holds. Point at a count for a
-  quick list, or click it for the full list in Settings (Running, Conversations in Rex). In every
-  list a right-click sleeps, hibernates or deletes a conversation.
-- The status bar also shows the memory and CPU that Roost, the Rex server and Claude Code use on
-  this computer (with what they start, such as MCP servers), and nothing else. Point at it for each
-  one; click it for Settings > Resources, with charts of the last 5 minutes, 30 minutes or 2 hours.
-  It is measured every 5 seconds and can be turned off there.
-- A files and Git panel next to the conversation: file tree, search, changed files, a diff against
-  the last commit, an editor (Ctrl+S saves), worktrees and recent commits. Click a commit to see
-  what it changed.
+- Subagents listed under the conversation that started them, so you can read what they did.
+- Plain shells too (PowerShell, Command Prompt, Git Bash, zsh and so on) next to the conversations.
+
+### A note when Claude finishes or needs you
+
+- A sound and a short note beside the sidebar when a conversation finishes or Claude needs an
+  answer, unless you are looking at it (and a system notification while Roost is in the
+  background). A curved line runs from the note to the conversation's status light. When the
+  conversation is scrolled out of sight, the note stays at the top or bottom of the list and its
+  line bends up or down. A click opens the conversation.
+- A conversation open in a pane gets no note, even with Roost in the background, so nothing
+  covers it.
+- Settings > General picks which moments get a note, and how long it stays: 3, 6 or 10 seconds
+  (it waits while the pointer is on it), or until you open or close it. Each can be turned off.
+
+### Chat or terminal
+
+- Each conversation as a chat or as the real Claude Code terminal. Switch whenever you like.
+- In chat, pick the model and effort under the message box, and send images (paste, drop or +)
+  and files along with a message.
+- Copying in the terminal: selecting text copies it (Ctrl+C too, while text is selected), and so
+  does Claude Code's own mouse selection. If the clipboard refuses, Roost says why.
+- Panes: split left and right or top and bottom, and maximize one when you need room.
+
+### Files, Git and GitHub
+
+<img src="docs/github.png" align="right" width="360" alt="The Git panel with this branch's pull request, the open pull requests, and one of them open with its checks (made-up repository)">
+
+- A files and Git panel next to the conversation: file tree, search, changed files, a diff
+  against the last commit, an editor (Ctrl+S saves), worktrees and recent commits. Click a
+  commit to see what it changed.
 - GitHub in the Git panel, read only: the current branch's pull request (review state and
-  checks), then the repository's open pull requests and issues. One opens in a tab below with its
-  description, checks, changed files with their diffs, and comments; "Open on GitHub" goes to the
-  browser. It reads through the GitHub CLI (`gh`) and its login, so Roost never handles a token:
-  install it and run `gh auth login` once.
+  checks), then the repository's open pull requests and issues. One opens in a tab below with
+  its description, checks, changed files with their diffs, and comments; "Open on GitHub" goes
+  to the browser.
+- It reads through the GitHub CLI (`gh`) and its login, so Roost never handles a token: install
+  it and run `gh auth login` once.
 - Git worktrees: make one for a branch and start a conversation in it in one step. It shows in
   the sidebar under its repository, with its branch. Remove it from the Git panel once nothing
   runs in it (the folder goes; the branch and its commits stay).
-- Subagents listed under the conversation that started them, so you can read what they did.
-- Plain shells too (PowerShell, Command Prompt, Git Bash, zsh and so on) next to the conversations.
+
+<br clear="right">
+
+### Sleep, and what runs
+
+- Sleep and hibernation: after 15 idle minutes (you can change that) a conversation's Claude
+  process exits. In Rex its tab stays, waiting, so every Rex app still shows it. After a day
+  asleep (or an hour, eight hours, or never) it hibernates: the tab closes too, and nothing of it
+  runs until you click it. Pin the ones that should keep running.
+- The status bar counts what works, what waits for you and what Rex holds. Point at a count for
+  a quick list, or click it for the full list in Settings (Running, Conversations in Rex). In
+  every list a right-click sleeps, hibernates or deletes a conversation.
+- The status bar also shows the memory and CPU that Roost, the Rex server and Claude Code use on
+  this computer (with what they start, such as MCP servers), and nothing else. Point at it for
+  each one; click it for Settings > Resources, with charts of the last 5 minutes, 30 minutes or
+  2 hours. It is measured every 5 seconds and can be turned off there.
+
+<p align="center"><img src="docs/resources.png" width="640" alt="Settings > Resources: memory and CPU of Roost, Rex and Claude Code, with charts"></p>
+
+### Make it yours
+
 - Five dark themes, accent colours, zoom, and the interface in 10 languages: English, 简体中文,
   繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil) and Русский.
 - Mods: a folder with a `mod.json` adds themes, sounds, commands in the right-click menus, hooks
-  (a command when a conversation finishes or needs you), or
-  panels next to Files and Git (the mod's own page, sealed off from the network and from Roost).
-  Settings > Mods turns each on or off. How to make one: [docs/mods.md](docs/mods.md).
+  (a command when a conversation finishes or needs you), or panels next to Files and Git (the
+  mod's own page, sealed off from the network and from Roost). Settings > Mods turns each on or
+  off. How to make one: [docs/mods.md](docs/mods.md).
 
 ## Install
 
@@ -99,11 +137,9 @@ its own:
 - Other Rex servers your Rex knows about (a Mac on your Tailscale network, for example) appear in
   the sidebar at the top, each in its own lightly tinted block with its name centred. Their Rex
   spaces fold like your workspaces, and Roost can show and type into their terminals.
-- Right-click a host's name, a workspace or a Rex space to give it a background colour. A space
-  keeps its colour inside its host's block, so you can see what belongs where.
-- The sort button at the top of the sidebar picks the order: Recent (the latest conversation
-  first) or Custom. In Custom, drag a workspace, host or Rex space up or down (or Alt+Up/Down).
-  Roost keeps the custom order while Recent is on, so switching back brings it back.
+- Right-click a host's name or a Rex space to give it a background colour too. A space keeps its
+  colour inside its host's block, so you can see what belongs where. In Custom order, hosts and
+  Rex spaces drag like workspaces.
 - Rex's command palette gets an "Open in Roost" action for the terminal you're looking at.
 
 Without Rex, Roost uses its own terminals, which stop when Roost closes. Settings > Rex chooses
@@ -120,7 +156,7 @@ You need Node.js and Rust.
     node scripts/i18n-check.mjs            # every language has every text
 
 `ROOST_INSTANCE=1` starts a second Roost next to the one you use, for testing. `ROOST_HOME` reads
-Claude's files from another folder instead of your home (the screenshot above uses made-up
+Claude's files from another folder instead of your home (the screenshots use made-up
 projects this way). `ROOST_REX` points at a `rex` binary in an unusual place, and
 `ROOST_REX=none` acts as if Rex weren't installed. `ROOST_DEBUG=1` saves the first 64 KB of each
 terminal's output to `%TEMP%\roost-<id>.raw`.
