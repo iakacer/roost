@@ -322,13 +322,16 @@
   /** The notes: at most three, beside the sidebar, each with a line to its conversation's status
    *  light (or its workspace, folded). Its fading line counts prefs.noteSecs (held while the
    *  pointer is on it; 0: it stays until opened or closed); then it fades out. */
-  type Note = { key: number; id: string; kind: "done" | "input"; title: string; cwd: string; secs: number; seen: boolean; leaving?: boolean };
+  type Note = { key: number; id: string; kind: "done" | "input"; title: string; cwd: string; secs: number; leaving?: boolean };
   let notes = $state<Note[]>([]);
   let noteKey = 0;
   const noted = (id: string) => notes.some((n) => n.id === id);
   function popNote(id: string, kind: Note["kind"], title: string, cwd: string) {
     if (!prefs.p.notes || (prefs.p.noteKinds === "input" && kind !== "input")) return;
-    const n = { key: ++noteKey, id, kind, title, cwd, secs: prefs.p.noteSecs, seen: store.shown(id) };
+    // On screen in a pane already (even with Roost in the background): a note would only cover
+    // it. The sound and the system notification still come.
+    if (store.shown(id)) return;
+    const n = { key: ++noteKey, id, kind, title, cwd, secs: prefs.p.noteSecs };
     notes = [...notes.filter((x) => x.id !== id), n].slice(-3);
     (document as any).ariaNotify?.(`${title}: ${kind === "done" ? t("Finished") : t("Needs you")}`);
   }
@@ -336,9 +339,9 @@
     if (e.pseudoElement === "::after") n.leaving = true; // its time is up
     else if (n.leaving) notes = notes.filter((x) => x !== n);
   }
-  // Opened some other way (it wasn't on screen when the note came): the note has done its job.
+  // Opened some other way: the note has done its job.
   $effect(() => {
-    const keep = notes.filter((n) => n.seen || !store.shown(n.id));
+    const keep = notes.filter((n) => !store.shown(n.id));
     if (keep.length !== notes.length) notes = keep;
   });
 
