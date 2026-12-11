@@ -1,5 +1,5 @@
-// Roost's two sounds, made on the spot (no audio files): a conversation finished, or Claude needs
-// an answer (permission, a question). Soft sine notes with a quick fade, quiet next to other apps.
+// Roost's two sounds: a conversation finished, or Claude needs an answer (permission, a
+// question). Its own are files in static/sounds; if one can't play, two soft sine notes stand in.
 // A mod can bring its own two (Settings > General > Sound set).
 import { prefs } from "./prefs.svelte";
 import { mods } from "./mods.svelte";
@@ -31,12 +31,23 @@ export function chime(kind: keyof typeof NOTES) {
   last = now;
   ctx ??= new AudioContext();
   if (ctx.state === "suspended") ctx.resume();
-  const file = prefs.p.soundSet ? mods.soundOf(prefs.p.soundSet, kind) : null;
-  if (file) return void play(file).catch(() => notes(kind));
-  notes(kind);
+  const file = (prefs.p.soundSet && mods.soundOf(prefs.p.soundSet, kind)) || own(kind);
+  play(file).catch(() => notes(kind));
 }
 
-/** A mod's sound file (any format the webview plays: wav, mp3, ogg …). */
+/** Roost's own sound files, fetched once. */
+const OWN = { done: "/sounds/finished.wav", input: "/sounds/needs-attention.wav" } as const;
+const owned = new Map<string, Promise<ArrayBuffer>>();
+function own(kind: keyof typeof NOTES) {
+  if (!owned.has(kind)) {
+    const p = fetch(OWN[kind]).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)));
+    p.catch(() => owned.delete(kind)); // try again next time
+    owned.set(kind, p);
+  }
+  return owned.get(kind)!;
+}
+
+/** A sound file (any format the webview plays: wav, mp3, ogg …). */
 async function play(file: Promise<ArrayBuffer>) {
   const c = ctx!;
   const bytes = await file;
