@@ -78,8 +78,9 @@ Roost runs on Windows 11. The Mac build exists in the code but hasn't been teste
 
 Roost uses the Claude Code you already have and its login. It doesn't ask for an API key.
 
-Once a day Roost asks GitHub for the latest release and shows a link in the status bar when there
-is a newer one. Nothing about you or your projects is sent. Settings > General turns it off.
+Every hour Roost asks GitHub for the latest release and shows a link in the status bar when there
+is a newer one. Nothing about you or your projects is sent. Settings > About Roost has a Check for
+updates button and a switch that turns the automatic check off.
 On Windows that link can install the update: right away, or once no conversation is working.
 Roost checks the installer against the SHA-256 GitHub lists for it, quits, installs, and starts
 again. Sleeping Rex tabs then get the new waiting screen; a tab with Claude running in it gets

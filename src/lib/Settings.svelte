@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export type SettingsTab = "general" | "look" | "rex" | "mods" | "running" | "inrex" | "usage";
+  export type SettingsTab = "general" | "look" | "rex" | "mods" | "about" | "running" | "inrex" | "usage";
 </script>
 
 <script lang="ts">
@@ -7,14 +7,14 @@
   // and Rex; then two lists the status bar opens: what runs, and what Rex holds.
   import { getVersion } from "@tauri-apps/api/app";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { rexActionInstalled, rexInstallAction, rexStart, rexUse } from "./api";
+  import { rexActionInstalled, rexInstallAction, rexStart, rexUse, ago } from "./api";
   import { store } from "./store.svelte";
   import { prefs, THEMES, ACCENTS, ZOOMS, RADII, DENSITY, TERM_FONTS, WS_ICONS, type Theme } from "./prefs.svelte";
   import Icon from "./Icon.svelte";
   import ConvList, { type Conv, type ConvGroup } from "./ConvList.svelte";
   import Menu, { menuAt, type MenuAt, type MenuItem } from "./Menu.svelte";
   import { t, LANGS, lang } from "./i18n.svelte";
-  import { update, checkUpdate, available, RELEASES } from "./update.svelte";
+  import { update, checkUpdate, available, RELEASES, canInstall } from "./update.svelte";
   import { chime } from "./sound";
   import { mods } from "./mods.svelte";
   import { usage, GROUPS, COLORS, sum, cpuSum, bytes, pct } from "./usage.svelte";
@@ -44,7 +44,7 @@
     else if (!open && dialog.open) dialog.close();
   });
 
-  const TABS: [SettingsTab, string][] = [["general", "General"], ["look", "Appearance"], ["rex", "Rex"], ["mods", "Mods"]];
+  const TABS: [SettingsTab, string][] = [["general", "General"], ["look", "Appearance"], ["rex", "Rex"], ["mods", "Mods"], ["about", "About Roost"]];
   const MODS_DOC = "https://github.com/iakacer/roost/blob/main/docs/mods.md";
   /** What a mod adds, in a few words. */
   const adds = (m: (typeof mods.list)[number]) =>
@@ -119,11 +119,9 @@
     {/each}
     <div class="grow"></div>
     <div class="about">
-      {#if available(version)}
-        <button class="btn ghost new" title={RELEASES} onclick={() => openUrl(RELEASES)}>{t("Roost {v} is out", { v: update.latest })}</button>
-      {:else}
-        <span>Roost {version}</span>
-      {/if}
+      <button class="btn ghost" class:new={available(version)} onclick={() => (tab = "about")}>
+        {available(version) ? t("Roost {v} is out", { v: update.latest }) : `Roost ${version}`}
+      </button>
       <button class="btn ghost" title={REPO} onclick={() => openUrl(REPO)}><Icon name="github" size={14} />GitHub</button>
     </div>
   </nav>
@@ -197,10 +195,45 @@
           </div>
         </section>
       {/if}
+    {:else if tab === "about"}
+      {@const newer = available(version)}
+      <h2>{t("About Roost")}</h2>
+      <section class="hero">
+        <img src="/logo.svg" alt="" />
+        <div>
+          <div class="h-name">Roost</div>
+          <div class="hint">{t("Version {v}", { v: version })}</div>
+          <div class="hint">{t("All your Claude Code conversations, files and terminals in one window")}</div>
+        </div>
+      </section>
       <section>
         <div class="line">
-          <span class="grow">{t("Check for updates")}{@render tip(t("Roost asks GitHub for the latest release and shows a link when there is a newer one. Nothing about you or your projects is sent."))}</span>
-          {@render seg([[true, "Once a day"], [false, "Never"]] as const, prefs.p.updates, (v) => (prefs.set("updates", v), checkUpdate()))}
+          <span class="grow">
+            {#if update.installing}{t("Installing Roost {v}…", { v: update.latest })}
+            {:else if update.pending}{t("Roost {v} installs once nothing is working", { v: update.latest })}
+            {:else if update.checking}{t("Checking…")}
+            {:else if newer}<b class="new">{t("Roost {v} is out", { v: update.latest })}</b>
+            {:else if update.failed}{t("Couldn't reach GitHub")}
+            {:else if update.checkedAt}{t("Roost is up to date")}{/if}
+            {#if update.checkedAt && !update.checking}<span class="hint meta" title={new Date(update.checkedAt).toLocaleString()}>{t("Checked {when}", { when: ago(update.checkedAt) })}</span>{/if}
+          </span>
+          {#if newer && !update.installing && !update.pending}
+            {#if canInstall}
+              <button class="btn" onclick={() => dispatchEvent(new Event("roostupdate"))}>{t("Update now")}</button>
+            {/if}
+            <button class="btn ghost" onclick={() => openUrl(RELEASES)}>{t("What's new")}</button>
+          {/if}
+          <button class="btn primary" disabled={update.checking} onclick={() => checkUpdate(true)}>{t("Check for updates")}</button>
+        </div>
+        <label class="line">
+          <span class="grow">{t("Check for updates automatically")}{@render tip(t("Roost asks GitHub for the latest release when it starts and every hour, and shows a link when there is a newer one. Nothing about you or your projects is sent."))}</span>
+          <input type="checkbox" class="switch" checked={prefs.p.updates} onchange={(e) => (prefs.set("updates", e.currentTarget.checked), checkUpdate())} />
+        </label>
+      </section>
+      <section>
+        <div class="line">
+          <button class="btn ghost" title={RELEASES} onclick={() => openUrl(RELEASES)}>{t("Release notes")}</button>
+          <button class="btn ghost" title={REPO} onclick={() => openUrl(REPO)}><Icon name="github" size={14} />GitHub</button>
         </div>
       </section>
     {:else if tab === "look"}
@@ -458,8 +491,22 @@
   .about .btn {
     padding: 4px 8px;
   }
-  .about .new {
+  .about .new,
+  b.new {
     color: var(--accent);
+  }
+  .hero {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+  }
+  .hero img {
+    width: 44px;
+    height: 44px;
+  }
+  .h-name {
+    font-size: 17px;
+    font-weight: 700;
   }
   .body {
     flex: 1;

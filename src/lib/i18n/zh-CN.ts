@@ -391,5 +391,15 @@ const dict: Dict = {
   "Pull requests": "Pull Request",
   "Issues": "Issue",
   "Comments": "评论",
+  "About Roost": "关于 Roost",
+  "Version {v}": "版本 {v}",
+  "All your Claude Code conversations, files and terminals in one window": "把你所有的 Claude Code 对话、文件和终端放在一个窗口里",
+  "Checking…": "正在检查…",
+  "Couldn't reach GitHub": "连不上 GitHub",
+  "Roost is up to date": "Roost 已是最新版本",
+  "Checked {when}": "{when}检查过",
+  "Check for updates automatically": "自动检查更新",
+  "Roost asks GitHub for the latest release when it starts and every hour, and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost 启动时和之后每小时向 GitHub 查询最新版本，有新版时显示链接。不会发送任何关于你或你的项目的信息。",
+  "Release notes": "发布说明",
 };
 export default dict;

@@ -391,5 +391,15 @@ const dict: Dict = {
   "Pull requests": "풀 리퀘스트",
   "Issues": "이슈",
   "Comments": "댓글",
+  "About Roost": "Roost 정보",
+  "Version {v}": "버전 {v}",
+  "All your Claude Code conversations, files and terminals in one window": "모든 Claude Code 대화, 파일, 터미널을 한 창에",
+  "Checking…": "확인 중…",
+  "Couldn't reach GitHub": "GitHub에 연결할 수 없음",
+  "Roost is up to date": "Roost가 최신 버전입니다",
+  "Checked {when}": "확인: {when}",
+  "Check for updates automatically": "업데이트 자동 확인",
+  "Roost asks GitHub for the latest release when it starts and every hour, and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost는 시작할 때와 매시간 GitHub에서 최신 릴리스를 확인하고, 새 버전이 있으면 링크를 보여 줍니다. 나나 프로젝트에 관한 정보는 보내지 않습니다.",
+  "Release notes": "릴리스 노트",
 };
 export default dict;

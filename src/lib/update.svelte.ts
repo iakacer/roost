@@ -1,14 +1,20 @@
-// A newer Roost: once a day GitHub is asked for the latest release (nothing else is sent), unless
-// Settings > General turns it off. The answer is kept, so a restart doesn't ask again.
+// A newer Roost: GitHub is asked for the latest release (nothing else is sent) when Roost starts
+// and every hour, unless Settings > About Roost turns it off; "Check for updates" there asks at
+// once. The answer is kept, so a restart within the hour doesn't ask again.
 import { prefs } from "./prefs.svelte";
 import { updateInstall } from "./api";
 
 export const RELEASES = "https://github.com/iakacer/roost/releases/latest";
 const API = "https://api.github.com/repos/iakacer/roost/releases/latest";
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
 
 export const update = $state({
   latest: localStorage.getItem("latest") ?? "",
+  /** When GitHub last answered (ms). */
+  checkedAt: Number(localStorage.getItem("latestAt") ?? 0),
+  checking: false,
+  /** The last check couldn't reach GitHub. */
+  failed: false,
   /** Install once no conversation is working or waiting for an answer. */
   pending: false,
   installing: false,
@@ -35,21 +41,34 @@ export async function installUpdate() {
   }
 }
 
-export async function checkUpdate() {
-  if (!prefs.p.updates || Date.now() - Number(localStorage.getItem("latestAt") ?? 0) < DAY) return;
+/** Ask GitHub now (`force`: the button), or, when checking is on, if the last answer is over an
+ *  hour old. */
+export async function checkUpdate(force = false) {
+  if (update.checking || (!force && (!prefs.p.updates || Date.now() - update.checkedAt < HOUR))) return;
+  update.checking = true;
   try {
     const r = await fetch(API, { headers: { Accept: "application/vnd.github+json" } });
-    if (!r.ok) return;
+    if (!r.ok) throw new Error(String(r.status));
     update.latest = String((await r.json()).tag_name ?? "").replace(/^v/, "");
+    update.checkedAt = Date.now();
+    update.failed = false;
     localStorage.setItem("latest", update.latest);
-    localStorage.setItem("latestAt", String(Date.now()));
+    localStorage.setItem("latestAt", String(update.checkedAt));
   } catch {
-    /* offline: next time */
+    update.failed = true; // offline: next time
+  } finally {
+    update.checking = false;
   }
 }
 
-/** A later Roost than `version` is out (and the person wants to hear about it). */
-export const available = (version: string) => Boolean(prefs.p.updates && version && newer(update.latest, version));
+/** Check now and then every hour, for as long as Roost runs (each one skips itself when off). */
+export function watchUpdates() {
+  checkUpdate();
+  setInterval(() => checkUpdate(), HOUR / 4);
+}
+
+/** A later Roost than `version` is out. */
+export const available = (version: string) => Boolean(version && newer(update.latest, version));
 
 /** `a` is a later version than `b` (1.10.0 > 1.9.2). */
 function newer(a: string, b: string) {

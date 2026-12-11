@@ -25,7 +25,7 @@
   import { panel, showPanel } from "$lib/files.svelte";
   import { t } from "$lib/i18n.svelte";
   import { usage, watchUsage, GROUPS, COLORS, sum, cpuSum, bytes, pct } from "$lib/usage.svelte";
-  import { update, checkUpdate, available, RELEASES, canInstall, installUpdate } from "$lib/update.svelte";
+  import { update, watchUpdates, available, RELEASES, canInstall, installUpdate } from "$lib/update.svelte";
 
   /** A workspace's badge colour, the same every time for the same name. */
   const HUES = ["#3fae8f", "#d9677a", "#5b8def", "#e08a3c", "#9b7be0", "#4aa8c9"];
@@ -233,7 +233,9 @@
     store.init();
     mods.load().catch(() => {});
     addEventListener("roostpalette", () => (palette = true));
-    checkUpdate();
+    // "Update now" in Settings > About Roost: the same as the status bar's.
+    addEventListener("roostupdate", () => (busy ? (update.pending = true) : install()));
+    watchUpdates();
     readySound();
   });
 

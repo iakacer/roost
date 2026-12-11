@@ -391,5 +391,15 @@ const dict: Dict = {
   "Pull requests": "Pull requests",
   "Issues": "Issues",
   "Comments": "Comentários",
+  "About Roost": "Sobre o Roost",
+  "Version {v}": "Versão {v}",
+  "All your Claude Code conversations, files and terminals in one window": "Todas as suas conversas do Claude Code, arquivos e terminais em uma janela",
+  "Checking…": "Verificando…",
+  "Couldn't reach GitHub": "Não foi possível acessar o GitHub",
+  "Roost is up to date": "O Roost está atualizado",
+  "Checked {when}": "Verificado: {when}",
+  "Check for updates automatically": "Procurar atualizações automaticamente",
+  "Roost asks GitHub for the latest release when it starts and every hour, and shows a link when there is a newer one. Nothing about you or your projects is sent.": "O Roost pergunta ao GitHub pela versão mais recente ao iniciar e a cada hora, e mostra um link quando há uma mais nova. Nada sobre você ou seus projetos é enviado.",
+  "Release notes": "Notas da versão",
 };
 export default dict;
