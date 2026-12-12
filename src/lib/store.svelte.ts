@@ -122,6 +122,9 @@ class Store {
   folders = $state<string[]>(JSON.parse(localStorage.getItem("folders") ?? "[]"));
   /** Conversations taken off the list: Claude's files stay (a running one shows anyway). */
   hidden = $state<string[]>(JSON.parse(localStorage.getItem("hidden") ?? "[]"));
+  /** Finished, and seen since: Rex keeps saying "done" until the conversation works again, so
+   *  without this it turns blue again once it is off screen. Cleared when it works again. */
+  seenDone = $state<Record<string, true>>(JSON.parse(localStorage.getItem("seenDone") ?? "{}"));
   /** Since when each conversation running in Rex (and not shown in Roost) has been idle. */
   private rexIdle: Record<string, number> = {};
   private stamps: Record<string, number> = {};
@@ -285,7 +288,7 @@ class Store {
     const r = this.rex?.convs.find((c) => c.id === key && !c.asleep);
     if (r) {
       let state = rexWord(r.state);
-      if (state === "done" && this.shown(key) && this.focused) state = "idle";
+      if (state === "done" && (this.seenDone[key] || (this.shown(key) && this.focused))) state = "idle";
       return { where: "rex", state, kind: r.kind ?? undefined, rex: r };
     }
     const o = this.others[key];
@@ -441,6 +444,12 @@ class Store {
         const run = this.runs[c.id];
         // Rex knows the state of the terminals Roost shows from it as well.
         if (run?.rex?.block_id === c.block_id && c.state) this.setState(c.id, rexWord(c.state), c.kind ?? undefined);
+        else if (!run && c.state) {
+          // Shown from Rex without a terminal of Roost's (a chat, or not open): same rule.
+          const st = rexWord(c.state);
+          if (st === "done" && this.shown(c.id) && this.focused) this.seenMark(c.id, true);
+          else if (st !== "done" && st !== "idle") this.seenMark(c.id, false);
+        }
         // Asleep in its tab and not on screen, or on screen as a chat: stop showing the terminal
         // (its tab stays in Rex).
         if (run?.rex?.block_id === c.block_id && c.asleep && !run.wake && (!this.shown(c.id) || this.viewOf(c.id) === "chat")) delete this.runs[c.id];
@@ -720,6 +729,7 @@ class Store {
    *  the first message); terminal view starts Claude at once. */
   show(key: string, cwd: string, title: string) {
     this.open = { key, cwd, title };
+    this.markSeen(key);
     if (this.viewOf(key) === "terminal") {
       const a = this.away(key);
       if (this.runs[key]) {
@@ -855,8 +865,11 @@ class Store {
   setState(key: string, state: RunState, kind?: string) {
     const r = this.runs[key];
     if (!r) return;
-    // "done" means it finished while nobody was looking: if it is on screen, it is just idle.
-    if (state === "done" && this.shown(key) && document.hasFocus()) state = "idle";
+    // "done" means it finished while nobody was looking: if it is on screen, or was since, it is
+    // just idle.
+    if (state === "done" && this.shown(key) && document.hasFocus()) this.seenMark(key, true);
+    else if (state !== "done" && state !== "idle") this.seenMark(key, false);
+    if (state === "done" && this.seenDone[key]) state = "idle";
     if (r.state !== state || r.kind !== kind) Object.assign(r, { state, kind, since: Date.now() });
   }
 
@@ -865,8 +878,24 @@ class Store {
     for (const o of this.shownOpens()) {
       const c = this.chats[o.key];
       if (c?.unseen && this.viewOf(o.key) === "chat") c.unseen = false;
-      if (this.runs[o.key]?.state === "done") this.setState(o.key, "idle");
+      this.markSeen(o.key);
     }
+  }
+
+  /** If it says it finished, that has now been seen: idle until it works again. */
+  private markSeen(key: string) {
+    const r = this.runs[key];
+    const raw = r ? r.state : this.rex?.convs.find((c) => c.id === key && !c.asleep)?.state;
+    if (!raw || (r ? raw !== "done" : rexWord(raw) !== "done")) return;
+    this.seenMark(key, true);
+    if (r) Object.assign(r, { state: "idle", since: Date.now() });
+  }
+
+  private seenMark(key: string, on: boolean) {
+    if (Boolean(this.seenDone[key]) === on) return;
+    if (on) this.seenDone[key] = true;
+    else delete this.seenDone[key];
+    localStorage.setItem("seenDone", JSON.stringify(this.seenDone));
   }
 
   async init() {
