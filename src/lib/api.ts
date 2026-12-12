@@ -39,6 +39,8 @@ export function chatStart(key: string, cwd: string, resume: boolean, opts: { mod
 export const chatSend = (key: string, obj: unknown) => invoke<void>("chat_send", { key, line: JSON.stringify(obj) });
 /** A picked image file as a data URL. */
 export const attachImage = (path: string) => invoke<string>("attach_image", { path });
+/** An image pasted into a terminal, saved to a temp file: its path. */
+export const pasteImage = (data: string) => invoke<string>("paste_image", { data });
 export const chatStop = (key: string) => invoke<void>("chat_stop", { key });
 /** When the conversation's file last changed (ms); 0 when there is none yet. */
 export const chatStamp = (id: string) => invoke<number>("chat_stamp", { id });

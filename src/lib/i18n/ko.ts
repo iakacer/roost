@@ -192,6 +192,7 @@ const dict: Dict = {
   "Send": "보내기",
   "Takes effect with your next message": "다음 메시지부터 적용됩니다",
   "Couldn't attach: {e}": "첨부하지 못했습니다: {e}",
+  "Files go only to terminals on this computer": "파일은 이 컴퓨터의 터미널에만 넣을 수 있습니다",
   "Remove": "제거",
   "Attach files or images (or paste or drop them here)": "파일이나 이미지 첨부 (여기에 붙여 넣거나 끌어 놓아도 됩니다)",
   "Model": "모델",

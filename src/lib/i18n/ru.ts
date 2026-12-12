@@ -192,6 +192,7 @@ const dict: Dict = {
   "Send": "Отправить",
   "Takes effect with your next message": "Начнёт действовать со следующего сообщения",
   "Couldn't attach: {e}": "Не удалось прикрепить: {e}",
+  "Files go only to terminals on this computer": "Файлы можно передать только в терминалы на этом компьютере",
   "Remove": "Убрать",
   "Attach files or images (or paste or drop them here)": "Прикрепить файлы или изображения (или вставьте либо перетащите их сюда)",
   "Model": "Модель",

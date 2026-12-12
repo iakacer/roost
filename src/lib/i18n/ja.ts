@@ -192,6 +192,7 @@ const dict: Dict = {
   "Send": "送信",
   "Takes effect with your next message": "次のメッセージから有効になります",
   "Couldn't attach: {e}": "添付できませんでした: {e}",
+  "Files go only to terminals on this computer": "ファイルはこのコンピューターのターミナルにだけ渡せます",
   "Remove": "削除",
   "Attach files or images (or paste or drop them here)": "ファイルや画像を添付（ここに貼り付けやドロップもできます）",
   "Model": "モデル",

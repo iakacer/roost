@@ -260,6 +260,39 @@ pub async fn attach_image(path: String) -> Result<String, String> {
     Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
+/// An image pasted into a terminal, saved so its path can be typed there (Claude Code takes an
+/// image by its path). In the temp folder under roost-paste; ones older than a day go.
+#[tauri::command]
+pub async fn paste_image(data: String) -> Result<String, String> {
+    use base64::Engine;
+    let (head, b64) = data.split_once(',').ok_or("not a data URL")?;
+    let ext = match head {
+        "data:image/png;base64" => "png",
+        "data:image/jpeg;base64" => "jpg",
+        "data:image/gif;base64" => "gif",
+        "data:image/webp;base64" => "webp",
+        "data:image/bmp;base64" => "bmp",
+        _ => return Err("not an image".into()),
+    };
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = std::env::temp_dir().join("roost-paste");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let day = std::time::Duration::from_secs(86_400);
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a > day) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+        let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let path = dir.join(format!("pasted-{ms}.{ext}"));
+        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

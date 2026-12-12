@@ -192,6 +192,7 @@ const dict: Dict = {
   "Send": "Enviar",
   "Takes effect with your next message": "Vale a partir da sua próxima mensagem",
   "Couldn't attach: {e}": "Não foi possível anexar: {e}",
+  "Files go only to terminals on this computer": "Arquivos só vão para terminais deste computador",
   "Remove": "Remover",
   "Attach files or images (or paste or drop them here)": "Anexar arquivos ou imagens (ou cole ou solte aqui)",
   "Model": "Modelo",

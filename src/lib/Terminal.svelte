@@ -8,7 +8,8 @@
   import "@xterm/xterm/css/xterm.css";
   import { listen } from "@tauri-apps/api/event";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { termStart, termWrite, termResize, rexAttach, rexDetach, rexWrite, rexResize } from "./api";
+  import { getCurrentWebview } from "@tauri-apps/api/webview";
+  import { termStart, termWrite, termResize, rexAttach, rexDetach, rexWrite, rexResize, pasteImage } from "./api";
   import { store, isShell, type Run } from "./store.svelte";
   import { prefs } from "./prefs.svelte";
   import { dragging } from "./drag";
@@ -36,6 +37,7 @@
   let term: Terminal;
   let fit: FitAddon;
   let copied = $state(false);
+  let dropping = $state(false);
   let copiedTimer: ReturnType<typeof setTimeout>;
 
   // The question the part on screen answers: Claude prints each of the person's messages as a
@@ -90,6 +92,41 @@
       (e) => (store.error = t("Couldn't copy: {e}", { e: String(e) })),
     );
   }
+  /** Files dropped or an image pasted: their paths typed in, as Windows Terminal does (Claude
+   *  Code takes an image by its path). Only here: a terminal on another computer can't open them. */
+  function givePaths(paths: string[]) {
+    if (!paths.length) return;
+    if (run.server) return void (store.error = t("Files go only to terminals on this computer"));
+    term.paste(paths.map((p) => (/\s/.test(p) ? `"${p}"` : p)).join(" ") + " ");
+    term.focus();
+  }
+  /** An image on the clipboard without text: saved to a temp file, its path typed in. */
+  function onPaste(e: ClipboardEvent) {
+    const d = e.clipboardData;
+    const img = d && !d.getData("text/plain") ? [...d.files].find((f) => f.type.startsWith("image/")) : undefined;
+    if (!img) return; // text: xterm pastes it
+    e.preventDefault();
+    e.stopPropagation();
+    if (run.server) return void (store.error = t("Files go only to terminals on this computer"));
+    const r = new FileReader();
+    r.onload = () => pasteImage(String(r.result)).then((p) => givePaths([p]), (err) => (store.error = t("Couldn't attach: {e}", { e: String(err) })));
+    r.readAsDataURL(img);
+  }
+  // Files dropped from Explorer come with their paths (the webview's own drop, not the page's).
+  $effect(() => {
+    const inside = (p: { x: number; y: number }) => {
+      const r = root?.getBoundingClientRect(), x = p.x / devicePixelRatio, y = p.y / devicePixelRatio;
+      return Boolean(visible && r?.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+    };
+    const off = getCurrentWebview().onDragDropEvent(({ payload: d }) => {
+      if (d.type === "over") dropping = inside(d.position);
+      else if (d.type === "drop") {
+        if (inside(d.position)) givePaths(d.paths);
+        dropping = false;
+      } else if (d.type === "leave") dropping = false;
+    });
+    return () => void off.then((f) => f());
+  });
   /** OSC 52: the program asks the terminal to copy. Claude Code selects with the mouse itself and
    *  copies this way, and says so itself: no "Copied" here. Writing only: a request to read the
    *  clipboard ("?") gets nothing. */
@@ -203,6 +240,7 @@
     // Selecting copies, like Windows Terminal (after the drag or double-click is done).
     const onUp = () => setTimeout(() => term.hasSelection() && copy());
     el.addEventListener("mouseup", onUp);
+    el.addEventListener("paste", onPaste, true); // before xterm's own, on its textarea inside
     term.onScroll(updatePin);
     term.onWriteParsed(updatePin);
     term.onWriteParsed(lookForUpdate);
@@ -220,6 +258,7 @@
       cancelAnimationFrame(frame);
       window.removeEventListener("roost-relayout", refit);
       el.removeEventListener("mouseup", onUp);
+      el.removeEventListener("paste", onPaste, true);
       el.removeEventListener("wheel", updatePin);
       clearTimeout(copiedTimer);
       term.dispose();
@@ -247,7 +286,7 @@
   });
 </script>
 
-<div class="tw" bind:this={root}>
+<div class="tw" class:dropping bind:this={root}>
   <div class="term" bind:this={el}></div>
   {#if visible && pin}
     <button class="pinbar" title={pin.text} onclick={() => pin && term.scrollToLine(Math.max(0, pin.line - 1))}>{pin.text}</button>
@@ -263,6 +302,15 @@
   .term {
     position: absolute;
     inset: 8px 4px 4px 12px;
+  }
+  .tw.dropping::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    z-index: 3;
+    border: 2px dashed var(--accent);
+    border-radius: var(--r-sm);
+    pointer-events: none;
   }
   .copied {
     position: absolute;

@@ -156,6 +156,7 @@ pub fn run() {
             chat::chat_stop,
             chat::chat_stamp,
             chat::attach_image,
+            chat::paste_image,
             update::update_install,
             mods::mods_list,
             mods::mod_file,

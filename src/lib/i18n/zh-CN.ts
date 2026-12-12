@@ -192,6 +192,7 @@ const dict: Dict = {
   "Send": "发送",
   "Takes effect with your next message": "从下一条消息开始生效",
   "Couldn't attach: {e}": "附加失败：{e}",
+  "Files go only to terminals on this computer": "文件只能给这台电脑上的终端",
   "Remove": "移除",
   "Attach files or images (or paste or drop them here)": "附加文件或图片（也可以粘贴或拖到这里）",
   "Model": "模型",
