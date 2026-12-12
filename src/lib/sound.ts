@@ -1,6 +1,6 @@
 // Roost's two sounds: a conversation finished, or Claude needs an answer (permission, a
 // question). Its own are files in static/sounds; if one can't play, two soft sine notes stand in.
-// A mod can bring its own two (Settings > General > Sound set).
+// A mod can bring its own two (Settings > Notifications > Sound set).
 import { prefs } from "./prefs.svelte";
 import { mods } from "./mods.svelte";
 

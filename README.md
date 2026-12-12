@@ -42,8 +42,10 @@ memory, and they pick up where they left off when you click them.
   line bends up or down. A click opens the conversation.
 - A conversation open in a pane gets no note, even with Roost in the background, so nothing
   covers it.
-- Settings > General picks which moments get a note, and how long it stays: 3, 6 or 10 seconds
-  (it waits while the pointer is on it), or until you open or close it. Each can be turned off.
+- Settings > Notifications has all of it. The sound and the note come for both moments, only when
+  Claude needs you, or not at all; system notifications come while Roost is in the background,
+  or not at all. A note stays 3, 6 or 10 seconds (it waits while the pointer is on it), or until
+  you open or close it.
 
 ### Chat or terminal
 

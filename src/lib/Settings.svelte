@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export type SettingsTab = "general" | "look" | "rex" | "mods" | "about" | "running" | "inrex" | "usage";
+  export type SettingsTab = "general" | "notify" | "look" | "rex" | "mods" | "about" | "running" | "inrex" | "usage";
 </script>
 
 <script lang="ts">
@@ -44,7 +44,7 @@
     else if (!open && dialog.open) dialog.close();
   });
 
-  const TABS: [SettingsTab, string][] = [["general", "General"], ["look", "Appearance"], ["rex", "Rex"], ["mods", "Mods"], ["about", "About Roost"]];
+  const TABS: [SettingsTab, string][] = [["general", "General"], ["notify", "Notifications"], ["look", "Appearance"], ["rex", "Rex"], ["mods", "Mods"], ["about", "About Roost"]];
   const MODS_DOC = "https://github.com/iakacer/roost/blob/main/docs/mods.md";
   /** What a mod adds, in a few words. */
   const adds = (m: (typeof mods.list)[number]) =>
@@ -156,6 +156,16 @@
           {@render seg([["chat", "Chat"], ["terminal", "Terminal"]] as const, store.defaultView, (v) => store.setDefaultView(v))}
         </div>
       </section>
+      {#if store.hidden.length}
+        <section>
+          <div class="line">
+            <span class="grow">{t("Removed from the list: {n}", { n: store.hidden.length })}</span>
+            <button class="btn" onclick={() => (store.setHidden([]), store.refresh())}>{t("Show them again")}</button>
+          </div>
+        </section>
+      {/if}
+    {:else if tab === "notify"}
+      <h2>{t("Notifications")}</h2>
       <section>
         <div class="line">
           <span class="grow">{t("Sounds")}{@render tip(t("A sound when a conversation finishes or Claude needs an answer, unless you are looking at it."))}</span>
@@ -171,6 +181,8 @@
             </select>
           </div>
         {/if}
+      </section>
+      <section>
         <div class="line">
           <span class="grow">{t("Notes beside the sidebar")}</span>
           {@render seg([["all", "Finished and needs you"], ["input", "Needs you"], ["off", "Off"]] as const, prefs.p.notes ? prefs.p.noteKinds : "off",
@@ -182,19 +194,13 @@
             {@render seg([[3, "3 s"], [6, "6 s"], [10, "10 s"], [0, "Until opened"]] as const, prefs.p.noteSecs, (v) => prefs.set("noteSecs", v))}
           </div>
         {/if}
+      </section>
+      <section>
         <div class="line">
           <span class="grow">{t("System notifications")}</span>
           {@render seg([[true, "When Roost is in the background"], [false, "Off"]] as const, prefs.p.osNotes, (v) => prefs.set("osNotes", v))}
         </div>
       </section>
-      {#if store.hidden.length}
-        <section>
-          <div class="line">
-            <span class="grow">{t("Removed from the list: {n}", { n: store.hidden.length })}</span>
-            <button class="btn" onclick={() => (store.setHidden([]), store.refresh())}>{t("Show them again")}</button>
-          </div>
-        </section>
-      {/if}
     {:else if tab === "about"}
       {@const newer = available(version)}
       <h2>{t("About Roost")}</h2>

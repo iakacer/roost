@@ -469,7 +469,7 @@
     if (o && !o.host) out.push({ group: A, label: panel.open ? t("Hide Files and Git") : t("Show Files and Git"), run: () => showPanel(!panel.open) });
     out.push({ group: A, label: prefs.p.sideHidden ? t("Show sidebar") : t("Hide sidebar"), run: () => prefs.set("sideHidden", !prefs.p.sideHidden) });
     for (const it of sortItems()) if (it !== "-" && "action" in it) out.push({ group: S, label: `${t("Sidebar order")}: ${it.label}`, hint: it.icon ? "✓" : it.hint, run: it.action });
-    for (const [tab, name] of [["general", "General"], ["look", "Appearance"], ["rex", "Rex"], ["mods", "Mods"], ["running", "Running"]] as const)
+    for (const [tab, name] of [["general", "General"], ["notify", "Notifications"], ["look", "Appearance"], ["rex", "Rex"], ["mods", "Mods"], ["about", "About Roost"], ["running", "Running"]] as const)
       if (tab !== "rex" || store.rex) out.push({ group: S, label: `${S} › ${t(name)}`, run: () => openSettings(tab) });
     for (const [id, th] of Object.entries(THEMES)) out.push({ group: S, label: `${t("Theme")}: ${t(th.name)}`, hint: prefs.p.theme === id ? "✓" : "", run: () => prefs.set("theme", id) });
     for (const [id, th] of mods.themes) out.push({ group: S, label: `${t("Theme")}: ${th.name}`, hint: prefs.p.theme === id ? "✓" : "", run: () => prefs.set("theme", id) });
