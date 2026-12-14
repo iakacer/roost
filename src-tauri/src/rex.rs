@@ -126,6 +126,18 @@ struct SnapSession {
     label: Option<String>,
     #[serde(default, deserialize_with = "list")]
     blocks: Vec<SnapBlock>,
+    #[serde(default, deserialize_with = "list")]
+    splits: Vec<Split>,
+}
+
+/// A tab split into panes, as Rex lays it out: a tree of `split` (direction, ratio, before,
+/// after) down to `block_id`s, passed on as Rex gives it. `focused` is the pane last active.
+#[derive(Deserialize, Serialize, Clone)]
+pub struct Split {
+    window_id: String,
+    #[serde(default)]
+    focused: Option<String>,
+    layout: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -220,6 +232,7 @@ pub struct RexConv {
 pub struct RexSession {
     session_id: String,
     label: String,
+    splits: Vec<Split>,
 }
 
 fn snapshot() -> RexState {
@@ -295,7 +308,7 @@ fn inner_snapshot() -> RexState {
     let sessions = snap
         .sessions
         .into_iter()
-        .map(|s| RexSession { session_id: s.session_id, label: s.label.unwrap_or_default() })
+        .map(|s| RexSession { session_id: s.session_id, label: s.label.unwrap_or_default(), splits: s.splits })
         .collect();
     RexState { found: true, running: true, apps: snap.apps.len(), convs, sessions, error: None, idle, ..Default::default() }
 }
@@ -594,6 +607,7 @@ pub struct RemoteSession {
     session_id: String,
     label: String,
     terms: Vec<RemoteTerm>,
+    splits: Vec<Split>,
 }
 
 #[derive(Serialize)]
@@ -640,6 +654,7 @@ pub async fn rex_remote(endpoint: String) -> Remote {
                         }
                     })
                     .collect(),
+                splits: s.splits,
             })
             .collect();
         Remote { online: true, sessions, error: None }

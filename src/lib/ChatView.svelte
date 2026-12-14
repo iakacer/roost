@@ -191,8 +191,9 @@
       openUrl(a.href);
     }
   }
+  // Only in the focused pane: a pane shown again (after a split, say) must not take the focus.
   $effect(() => {
-    if (isOpen() && box) box.focus();
+    if (isOpen() && box && store.paneOf(chat.key) === store.focus) box.focus();
   });
   // The reply streaming in is markdown read again from its start: at most every 100 ms, not on
   // every piece of text (a long reply would get slower and slower).

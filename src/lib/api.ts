@@ -62,7 +62,7 @@ export type RexState = {
   running: boolean; // its server is up
   apps: number; // Rex apps connected that can show a session
   convs: RexConv[]; // conversations running in Rex
-  sessions: { session_id: string; label: string }[];
+  sessions: { session_id: string; label: string; splits: RexSplit[] }[];
   error: string | null;
 };
 export const rexState = () => invoke<RexState>("rex_state");
@@ -112,7 +112,11 @@ export const rexLabel = (server: string | null, sessionId: string, windowId: str
 export type RexHost = { label: string; endpoint: string };
 export const rexHosts = () => invoke<RexHost[]>("rex_hosts");
 export type RemoteTerm = { block_id: string; window_id: string; title: string; label: string; cwd: string; program: string; state: string | null; kind: string | null };
-export type Remote = { online: boolean; sessions: { session_id: string; label: string; terms: RemoteTerm[] }[]; error: string | null };
+export type Remote = { online: boolean; sessions: { session_id: string; label: string; terms: RemoteTerm[]; splits: RexSplit[] }[]; error: string | null };
+/** A Rex tab split into panes, as Rex lays it out: `split` nodes (direction, ratio, before,
+ *  after) down to `block_id`s. `focused`: the pane last active. */
+export type RexNode = { block_id?: string; rect?: number[]; split?: { direction: string; ratio: number; before: RexNode; after: RexNode } };
+export type RexSplit = { window_id: string; focused?: string; layout: RexNode };
 export const rexRemote = (endpoint: string) => invoke<Remote>("rex_remote", { endpoint });
 export const rexDetach = (key: string) => invoke<void>("rex_detach", { key });
 let rexWrites: Promise<unknown> = Promise.resolve();

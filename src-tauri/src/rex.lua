@@ -1,6 +1,7 @@
 -- Run by Roost with `rex do -` (this script on stdin) and `op=...` arguments.
 --   op=snapshot  print every session's terminal blocks (with Claude's status and the
---                foreground pid) and which clients can show a session (Rex apps)
+--                foreground pid), how its split tabs are laid out, and which clients can show
+--                a session (Rex apps)
 --   op=select    session_id=... window_id=... block_id=...: focus that block, and ask
 --                every Rex app to show it
 local T = "com.superlogical.terminal"
@@ -49,8 +50,16 @@ local list = rex.call("session.list") or {}
 for _, s in ipairs(list.sessions or {}) do
   rex.call("session.attach", { session_id = s.session_id })
   local labels = {}
+  local splits = {} -- tabs split into panes: their layout tree and the pane last focused
   local view = rex.call("session.view", { session_id = s.session_id }) or {}
-  for _, w in ipairs(view.windows or {}) do labels[w.window_id] = w.label end
+  for _, w in ipairs(view.windows or {}) do
+    labels[w.window_id] = w.label
+    for _, l in ipairs(w.layers or {}) do
+      if l.kind == "tiled" and l.layout and l.layout.split then
+        table.insert(splits, { window_id = w.window_id, focused = w.focused_block_id, layout = l.layout })
+      end
+    end
+  end
   local blocks = {}
   local bl = rex.call("session.list_blocks", { session_id = s.session_id }) or {}
   for _, b in ipairs(bl.blocks or {}) do
@@ -74,6 +83,6 @@ for _, s in ipairs(list.sessions or {}) do
     end
   end
   rex.call("session.detach", { session_id = s.session_id })
-  table.insert(out.sessions, { session_id = s.session_id, label = s.label, blocks = blocks })
+  table.insert(out.sessions, { session_id = s.session_id, label = s.label, blocks = blocks, splits = splits })
 end
 print(rex.json.encode(out))

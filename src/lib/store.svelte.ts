@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import {
   listWorkspaces, newSessionId, resetRuns, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexRehold, rexOnlyWaiting, rexKeys, rexLabel, rexWrite, chatStamp,
-  rexHosts, rexRemote, listSubagents, rexShell, rexClose, deleteConversation, type SubAgent, type Workspace, type Running, type RexState, type RexConv, type RexHost, type Remote, type RemoteTerm,
+  rexHosts, rexRemote, listSubagents, rexShell, rexClose, deleteConversation, type SubAgent, type Workspace, type Running, type RexState, type RexConv, type RexHost, type Remote, type RemoteTerm, type RexNode,
   worktreeOf, gitWorktreeRemove,
 } from "./api";
 import { Chat } from "./chat.svelte";
@@ -48,6 +48,23 @@ export const isShell = (key: string) => key.startsWith("sh:");
 /** The main area: panes side by side (row) or stacked (col), split as a tree. */
 export type Layout = { pane: string } | { dir: "row" | "col"; a: Layout; b: Layout; ratio: number };
 
+/** A tab split into panes: what shows together, how, and the pane last active. It stays when
+ *  something else is shown alone, and clicking one of its conversations shows it all again.
+ *  A Rex tab split into panes is one too (id `rex:<window>`), laid out as Rex has it. */
+export type Group = { id: string; layout: Layout; panes: Record<string, Open | null>; focus: string };
+
+const paneIds = (n: Layout): string[] => ("pane" in n ? [n.pane] : [...paneIds(n.a), ...paneIds(n.b)]);
+/** A layout without the panes for which `drop` is true (the other side takes the room). */
+function prune(n: Layout, drop: (pane: string) => boolean): Layout | null {
+  if ("pane" in n) return drop(n.pane) ? null : n;
+  const a = prune(n.a, drop), b = prune(n.b, drop);
+  return a && b ? { ...n, a, b } : a ?? b;
+}
+const rexBlocks = (n: RexNode): string[] => (n.split ? [...rexBlocks(n.split.before), ...rexBlocks(n.split.after)] : n.block_id ? [n.block_id] : []);
+/** The title of a terminal of another Rex host. */
+export const remoteTitle = (term: RemoteTerm) =>
+  term.label || term.title || [term.program, term.cwd.split(/[\\/]/).filter(Boolean).pop()].filter(Boolean).join(" · ") || t("Terminal");
+
 /** What a state is called on screen (getters: they follow the language). */
 export const STATUS_WORDS: Record<Status, string> = {
   get working() { return t("Working"); },
@@ -87,9 +104,12 @@ class Store {
   focus = $state("p1");
   /** A pane shown alone for now (the others keep their place). */
   zoomed = $state<string | null>(null);
+  /** Split tabs not on screen, and the one on screen (`group`: its layout is `layout`). */
+  groups = $state<Group[]>(JSON.parse(localStorage.getItem("groups") ?? "[]"));
+  group = $state<string | null>(null);
   /** Each pane's stage, where a terminal shown in it goes. */
   stages = $state<Record<string, HTMLElement>>({});
-  private paneSeq = 1;
+  private paneSeq = Math.max(1, ...this.groups.flatMap((g) => paneIds(g.layout).map((p) => Number(p.slice(1)) || 0)));
   expanded = $state<Record<string, boolean>>(JSON.parse(localStorage.getItem("expanded") ?? "{}"));
   defaultView = $state<View>((localStorage.getItem("view") as View) ?? "chat");
   error = $state("");
@@ -140,11 +160,204 @@ class Store {
   get open(): Open | null {
     return this.panes[this.focus] ?? null;
   }
-  /** Show something in the focused pane, or in the pane that already shows it. */
+  /** Show something: in the pane that already shows it; with its split tab, when it is in one;
+   *  in the focused pane when that is empty or the only one; else alone (the split on screen
+   *  stays as its group, to come back to). */
   set open(v: Open | null) {
-    const other = v && this.paneOf(v.key);
-    if (other && other !== this.focus) this.focus = other;
+    if (!v) {
+      this.panes[this.focus] = null;
+      return;
+    }
+    let at = this.paneOf(v.key);
+    if (!at) {
+      const g = this.groupFor(v.key);
+      if (g) this.enter(g, v.key);
+      at = this.paneOf(v.key);
+    }
+    if (at) {
+      this.focus = at;
+      this.panes[at] = v;
+      return;
+    }
+    if (this.filled().length > 1 && this.panes[this.focus]) {
+      this.leave();
+      this.panes = { p1: v };
+      this.layout = { pane: "p1" };
+      this.focus = "p1";
+      return;
+    }
     this.panes[this.focus] = v;
+    this.keepGroup();
+  }
+
+  private filled() {
+    return Object.values(this.panes).filter((o): o is Open => Boolean(o));
+  }
+  /** Keep the split on screen as its group (two or more shown together), or let it go. */
+  keepGroup() {
+    const shown = this.filled();
+    let id = this.group;
+    if (shown.length < 2) {
+      if (id) this.groups = this.groups.filter((g) => g.id !== id);
+      this.group = null;
+    } else {
+      id ??= `g${Date.now()}`;
+      const g = $state.snapshot({ id, layout: this.layout, panes: this.panes, focus: this.focus }) as Group;
+      // A conversation is in one group: the others let it go.
+      const keys = new Set(shown.map((o) => o.key));
+      const rest = this.groups.filter((x) => x.id !== id).map((x) => this.without(x, keys)).filter((x): x is Group => Boolean(x));
+      this.groups = id.startsWith("rex:") ? rest : [...rest, g];
+      this.group = id;
+    }
+    localStorage.setItem("groups", JSON.stringify(this.groups));
+  }
+  /** A group without these conversations, or null when fewer than two are left. */
+  private without(g: Group, keys: Set<string>): Group | null {
+    const gone = (p: string) => !g.panes[p] || keys.has(g.panes[p]!.key);
+    const layout = prune(g.layout, gone);
+    if (!layout || paneIds(layout).length < 2) return paneIds(g.layout).some(gone) ? null : g;
+    const panes = Object.fromEntries(paneIds(layout).map((p) => [p, g.panes[p]]));
+    return { ...g, layout, panes, focus: panes[g.focus] ? g.focus : paneIds(layout)[0] };
+  }
+  /** Gone for good (deleted, closed): out of every group. */
+  forget(key: string) {
+    const keys = new Set([key]);
+    this.groups = this.groups.map((g) => this.without(g, keys)).filter((g): g is Group => Boolean(g));
+    localStorage.setItem("groups", JSON.stringify(this.groups));
+  }
+  /** Leaving the split on screen: keep it as its group. */
+  private leave() {
+    this.keepGroup();
+    this.group = null;
+    this.zoomed = null;
+  }
+  /** Show a group as it was left, `key`'s pane focused; each of its conversations starts as
+   *  clicking it would (terminals attach, chats load). */
+  private enter(g: Group, key: string) {
+    this.leave();
+    const c = $state.snapshot(g) as Group;
+    this.paneSeq = Math.max(this.paneSeq, ...paneIds(c.layout).map((p) => Number(p.slice(1)) || 0));
+    this.layout = c.layout;
+    this.panes = c.panes;
+    this.group = c.id;
+    for (const o of Object.values(c.panes)) if (o && o.key !== key) this.reopen(o);
+    this.focus = this.paneOf(key) ?? c.focus;
+  }
+  /** Start what a pane of a group shows again, as clicking it in the list would. */
+  private reopen(o: Open) {
+    if (o.shell) return this.showShell(o.key);
+    if (o.sub) return void (this.views[o.key] = "chat", this.chat(o.key, o.cwd));
+    if (o.host) {
+      const h = this.hosts.find((x) => x.label === o.host);
+      const block = o.key.slice(`rex:${o.host}:`.length);
+      for (const s of this.remotes[o.host]?.sessions ?? []) {
+        const term = s.terms.find((x) => x.block_id === block);
+        if (h && term) return this.showRemote(h, s.session_id, term);
+      }
+      return;
+    }
+    this.show(o.key, o.cwd, o.title);
+  }
+  /** Show one of a split tab's conversations: the whole tab, that one in front. */
+  reveal(key: string) {
+    const at = this.paneOf(key);
+    if (at) return void (this.focus = at);
+    const o = Object.values(this.groupFor(key)?.panes ?? {}).find((x) => x?.key === key);
+    if (o) this.reopen(o);
+  }
+  /** What the list shows for a conversation or terminal of a split tab. */
+  memberOf(key: string): { title: string; shell: boolean; term?: RemoteTerm } {
+    if (key.startsWith("rex:")) {
+      const host = key.split(":")[1], block = key.slice(`rex:${host}:`.length);
+      const term = this.remotes[host]?.sessions.flatMap((s) => s.terms).find((x) => x.block_id === block);
+      // Its own title: the tab's name is the one in front's (every pane of a Rex tab has it).
+      return { title: term ? term.title || term.program || remoteTitle(term) : t("Terminal"), shell: !term?.state, term };
+    }
+    const sh = this.shells[key];
+    if (sh) return { title: sh.title, shell: true };
+    return { title: this.titleOf(key) ?? this.fresh[key]?.title ?? t("New conversation"), shell: false };
+  }
+  /** The group `key` is in, when not on screen: its Rex tab's when that is split, else one kept. */
+  groupFor(key: string): Group | null {
+    return this.rexGroup(key) ?? this.groups.find((g) => Object.values(g.panes).some((o) => o?.key === key)) ?? null;
+  }
+  /** The Rex tab of `key`, when it is split into panes: as a group laid out as Rex has it, with
+   *  the panes Roost lists (a pane it doesn't is left out). */
+  private rexGroup(key: string): Group | null {
+    const found = this.rexSplitOf(key);
+    if (!found) return null;
+    const { split, open } = found;
+    const panes: Record<string, Open | null> = {};
+    let focus = "";
+    const conv = (n: RexNode): Layout | null => {
+      if (n.split) {
+        const a = conv(n.split.before), b = conv(n.split.after);
+        if (!a || !b) return a ?? b;
+        const [ra, rb] = [n.split.before.rect, n.split.after.rect];
+        const col = ra && rb ? rb[1] > ra[1] + 1e-6 : n.split.direction === "vertical";
+        return { dir: col ? "col" : "row", a, b, ratio: Math.max(0.15, Math.min(0.85, n.split.ratio || 0.5)) };
+      }
+      const o = n.block_id ? open(n.block_id) : null;
+      if (!o) return null;
+      const id = `p${++this.paneSeq}`;
+      panes[id] = o;
+      if (n.block_id === split.focused || !focus) focus = id;
+      return { pane: id };
+    };
+    const layout = conv(split.layout);
+    if (!layout || "pane" in layout) return null;
+    return { id: "rex:" + split.window_id, layout, panes, focus };
+  }
+  /** The split Rex tab `key` is in, and what each of its blocks is in Roost. */
+  private rexSplitOf(key: string) {
+    if (key.startsWith("rex:")) {
+      const host = key.split(":")[1], block = key.slice(`rex:${host}:`.length);
+      for (const s of this.remotes[host]?.sessions ?? []) {
+        const split = s.splits?.find((x) => rexBlocks(x.layout).includes(block));
+        if (!split) continue;
+        const open = (b: string): Open | null => {
+          const term = s.terms.find((x) => x.block_id === b);
+          return term ? { key: `rex:${host}:${b}`, cwd: term.cwd, title: remoteTitle(term), host } : null;
+        };
+        return { split, open };
+      }
+      return null;
+    }
+    const ids = this.runs[key]?.rex ?? this.shells[key]?.rex ?? this.rex?.convs.find((c) => c.id === key);
+    if (!ids || !this.rex) return null;
+    const split = this.rex.sessions.find((s) => s.session_id === ids.session_id)?.splits?.find((x) => rexBlocks(x.layout).includes(ids.block_id));
+    if (!split) return null;
+    const open = (b: string): Open | null => {
+      const sh = Object.values(this.shells).find((x) => x.rex?.block_id === b);
+      if (sh) return { key: sh.key, cwd: sh.cwd, title: sh.title, shell: true };
+      const c = this.rex!.convs.find((x) => x.block_id === b);
+      return c ? { key: c.id, cwd: c.cwd, title: this.titleOf(c.id) ?? c.label ?? t("Conversation") } : null;
+    };
+    return { split, open };
+  }
+  /** Conversations shown together in a split tab, by each of them: the one in front (on screen
+   *  in the focused pane, else last active) first. For the list's stacks. */
+  get stacks() {
+    const out = new Map<string, string[]>();
+    const add = (g: Group, focus: string) => {
+      const keys = paneIds(g.layout).map((p) => g.panes[p]?.key).filter((k): k is string => Boolean(k));
+      const front = g.panes[focus]?.key;
+      const order = front ? [front, ...keys.filter((k) => k !== front)] : keys;
+      if (order.length > 1) for (const k of order) if (!out.has(k)) out.set(k, order);
+    };
+    if (this.filled().length > 1) add({ id: "", layout: this.layout, panes: this.panes, focus: this.focus }, this.focus);
+    for (const g of this.groups) add(g, g.focus);
+    const rexKeys = [
+      ...Object.entries(this.remotes).flatMap(([h, r]) => (r.sessions ?? []).flatMap((s) => s.terms.map((x) => `rex:${h}:${x.block_id}`))),
+      ...(this.rex?.convs.map((c) => c.id) ?? []),
+      ...Object.values(this.shells).filter((s) => s.rex).map((s) => s.key),
+    ];
+    for (const k of rexKeys) {
+      if (out.has(k)) continue;
+      const g = this.rexSplitOf(k) && this.rexGroup(k);
+      if (g) add(g, g.focus);
+    }
+    return out;
   }
   /** Where it runs, for titles: " · In Rex" and so on. */
   whereText(key: string) {
@@ -162,6 +375,7 @@ class Store {
   /** Take it off every pane. */
   unshow(key: string) {
     for (const p of Object.keys(this.panes)) if (this.panes[p]?.key === key) this.panes[p] = null;
+    this.keepGroup();
   }
   private shownOpens() {
     return Object.values(this.panes).filter((o): o is Open => Boolean(o));
@@ -176,6 +390,7 @@ class Store {
     this.panes[id] = null;
     this.focus = id;
     this.zoomed = null;
+    this.keepGroup();
   }
   /** Close a pane (what it showed keeps running); the last one only empties. */
   closePane(pane: string) {
@@ -190,6 +405,7 @@ class Store {
       const first = (n: Layout): string => ("pane" in n ? n.pane : first(n.a));
       this.focus = first(this.layout);
     }
+    this.keepGroup();
   }
   toggleZoom(pane: string) {
     this.zoomed = this.zoomed === pane ? null : pane;
@@ -383,7 +599,7 @@ class Store {
    *  terminal view: no chat, no files. */
   showRemote(host: RexHost, sessionId: string, term: RemoteTerm) {
     const key = `rex:${host.label}:${term.block_id}`;
-    const title = term.label || term.title || [term.program, term.cwd.split(/[\\/]/).filter(Boolean).pop()].filter(Boolean).join(" · ") || t("Terminal");
+    const title = remoteTitle(term);
     this.views[key] = "terminal";
     this.open = { key, cwd: term.cwd, title, host: host.label };
     if (!this.runs[key]) {
@@ -634,6 +850,7 @@ class Store {
     delete this.runs[key];
     this.saveShells();
     this.unshow(key);
+    this.forget(key);
   }
 
   /** Hibernate these: Claude quits and, in Rex, its tab closes too, so nothing of it runs (it
@@ -705,6 +922,7 @@ class Store {
       delete this.fresh[key];
       delete this.chats[key];
       this.unshow(key);
+      this.forget(key);
       this.setHidden(this.hidden.filter((k) => k !== key));
       await this.refresh();
     } catch (e) {
@@ -905,6 +1123,9 @@ class Store {
       this.seen();
     });
     window.addEventListener("blur", () => (this.focused = false));
+    // A splitter moved since: the group on screen keeps its new sizes.
+    window.addEventListener("pagehide", () => this.group && this.keepGroup());
+    window.addEventListener("roost-relayout", () => this.group && this.keepGroup());
     await this.refresh();
     await listen<{ key: string; fields: Record<string, string> }>("term-status", ({ payload }) => {
       const st = payload.fields.state as RunState | undefined;

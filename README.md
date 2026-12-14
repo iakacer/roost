@@ -58,7 +58,11 @@ memory, and they pick up where they left off when you click them.
 - Files dropped on a terminal, and an image pasted into it with Ctrl+V, go in as their paths, as
   in Windows Terminal; Claude Code takes an image by its path. A pasted image is saved in the
   temp folder first (roost-paste, cleared after a day).
-- Panes: split left and right or top and bottom, and maximize one when you need room.
+- Panes: split left and right or top and bottom, and maximize one when you need room. A split
+  stays with its conversations as one tab: show another conversation and the split waits,
+  stacked in the list with the pane last active in front; click any of them to get it back.
+  A Rex tab split into panes (on this computer or another Rex host) comes up the same way, laid
+  out as Rex has it.
 
 ### Files, Git and GitHub
 

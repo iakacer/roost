@@ -251,6 +251,19 @@
   }
 
   const stateOf = (id: string): Status => store.statusOf(id);
+  /** Split tabs: each one's conversations, the one in front first (by each of them). */
+  const stacks = $derived(store.stacks);
+  /** Behind another one of its split tab that this list shows: drawn under that one. */
+  const tucked = (key: string, here: string[]) => {
+    const st = stacks.get(key);
+    return Boolean(st && st[0] !== key && here.includes(st[0]));
+  };
+  const memberDot = (key: string): Status => {
+    const m = store.memberOf(key);
+    if (m.term) return remoteState(key, m.term);
+    if (m.shell) return store.runs[key] || store.shells[key]?.rex ? "idle" : "asleep";
+    return stateOf(key);
+  };
   /** A terminal on another Rex host: Claude's state if it reports one, else it just runs. */
   const SHELLS = ["bash", "zsh", "fish", "sh", "pwsh", "pwsh.exe", "cmd.exe", "powershell.exe"];
   const remoteState = (key: string, term: { state: string | null; program: string }): Status => {
@@ -497,7 +510,8 @@
 
 {#snippet tree(n: Layout)}
   {#if "pane" in n}
-    <Pane id={n.pane} />
+    <!-- One Pane per id: another layout reusing it under a new id would lose its stage. -->
+    {#key n.pane}<Pane id={n.pane} />{/key}
   {:else}
     <div class="split dir-{n.dir}">
       <div class="part" style:flex="{n.ratio} 1 0">{@render tree(n.a)}</div>
@@ -505,6 +519,24 @@
       <div class="splitter" class:y={n.dir === "col"} onpointerdown={(e) => dragRatio(e, n)} ondblclick={() => (n.ratio = 0.5)}
         title={t("Drag to resize, double-click to split evenly")}></div>
       <div class="part" style:flex="{1 - n.ratio} 1 0">{@render tree(n.b)}</div>
+    </div>
+  {/if}
+{/snippet}
+
+<!-- The others of a split tab, tucked under the one in front (its last active pane). -->
+{#snippet behind(front: string)}
+  {@const st = stacks.get(front)}
+  {#if st && st[0] === front}
+    <div class="behind">
+      {#each st.slice(1) as k (k)}
+        {@const m = store.memberOf(k)}
+        <div class="row back" class:active={store.shown(k)} role="button" tabindex="0"
+          onclick={() => store.reveal(k)} onkeydown={(e) => e.key === "Enter" && store.reveal(k)} title={m.title}>
+          {#if m.shell}<Icon name="rex" size={12} />{/if}
+          <span class="r-title">{m.title}</span>
+          <span class="dot {memberDot(k)}"></span>
+        </div>
+      {/each}
     </div>
   {/if}
 {/snippet}
@@ -555,6 +587,7 @@
               {#each arranged(r.sessions, (s) => `space:${h.label}:${s.label}`) as s (s.session_id)}
                 {@const sk = `rex:${h.label}:${s.session_id}`}
                 {@const tk = `space:${h.label}:${s.label}`}
+                {@const here = s.terms.map((x) => `rex:${h.label}:${x.block_id}`)}
                 <div class="group" class:tinted={!!tintOf(tk)} style:--tint={tintOf(tk)}
                   class:lifted={moving?.key === tk} class:drop-before={moving?.over === tk && !moving.after} class:drop-after={moving?.over === tk && moving.after}>
                   <div class="g-row" role="button" tabindex="0" onclick={() => store.toggle(sk)}
@@ -570,12 +603,12 @@
                   </div>
                   {#if store.isExpanded(sk)}
                     <div class="tree">
-                      {#each s.terms as term (term.block_id)}
+                      {#each s.terms.filter((x) => !tucked(`rex:${h.label}:${x.block_id}`, here)) as term (term.block_id)}
                         {@const key = `rex:${h.label}:${term.block_id}`}
                         {@const st = remoteState(key, term)}
                         {@const shell = !term.state && SHELLS.includes(term.program)}
                         {@const dir = term.cwd.split(/[\\/]/).filter(Boolean).pop() ?? ""}
-                        <div class="node">
+                        <div class="node" class:stacked={stacks.get(key)?.[0] === key}>
                           <div class="row" class:shell class:active={store.shown(key)} role="button" tabindex="0"
                             onclick={() => store.showRemote(h, s.session_id, term)}
                             onkeydown={(e) => e.key === "Enter" && store.showRemote(h, s.session_id, term)}
@@ -585,6 +618,7 @@
                             {#if dir !== s.label}<span class="r-meta">{dir}</span>{/if}
                             <span class="dot {st}"></span>
                           </div>
+                          {@render behind(key)}
                         </div>
                       {:else}
                         <div class="node"><div class="empty">{t("No terminals")}</div></div>
@@ -607,6 +641,7 @@
         {@const unlisted = notes.filter((n) => all.some((r) => r.id === n.id) && !listed.some((r) => r.id === n.id))}
         {@const nested = nestedWt(w)}
         {@const tk = wsKey(w)}
+        {@const here = [...shellsIn(w).map((x) => x.key), ...listed.map((x) => x.id)]}
         <div class="group" class:wt={nested} class:tinted={!!tintOf(tk)} style:--tint={tintOf(tk)}
           class:lifted={moving?.key === tk} class:drop-before={moving?.over === tk && !moving.after} class:drop-after={moving?.over === tk && moving.after}>
           <div class="g-row" role="button" tabindex="0" onclick={() => store.toggle(w.path)}
@@ -627,8 +662,8 @@
           </div>
           {#if open}
             <div class="tree">
-              {#each shellsIn(w) as sh (sh.key)}
-                <div class="node">
+              {#each shellsIn(w).filter((x) => !tucked(x.key, here)) as sh (sh.key)}
+                <div class="node" class:stacked={stacks.get(sh.key)?.[0] === sh.key}>
                   <div class="row shell" class:active={store.shown(sh.key)} role="button" tabindex="0"
                     onclick={() => store.showShell(sh.key)} oncontextmenu={(e) => (menu = menuAt(e, shellItems(sh.key)))}
                     onkeydown={(e) => e.key === "Enter" && store.showShell(sh.key)} title={`${sh.title}\n${sh.rex ? t("In Rex") : t("Roost terminal")}`}>
@@ -636,12 +671,13 @@
                     <span class="r-title">{sh.title}</span>
                     <span class="dot {store.runs[sh.key] || sh.rex ? 'idle' : 'asleep'}"></span>
                   </div>
+                  {@render behind(sh.key)}
                 </div>
               {/each}
-              {#each showAll[w.path] ? all : all.slice(0, SHOWN) as s (s.id)}
+              {#each listed.filter((x) => !tucked(x.id, here)) as s (s.id)}
                 {@const st = stateOf(s.id)}
                 {@const subs = subsOf(s.id)}
-                <div class="node">
+                <div class="node" class:stacked={stacks.get(s.id)?.[0] === s.id}>
                   <div class="row" class:active={store.shown(s.id)} role="button" tabindex="0"
                     onclick={() => store.show(s.id, w.path, s.title)}
                     oncontextmenu={(e) => (menu = menuAt(e, conversationItems(s.id, w.path, s.title)))}
@@ -651,6 +687,7 @@
                     {#if prefs.p.times}<span class="r-meta">{ago(s.modified)}</span>{/if}
                     <span class="dot {st}" class:deep={st === "asleep" && !store.sleepingTab(s.id)} class:ping={noted(s.id)} data-note={noted(s.id) ? s.id : undefined}></span>
                   </div>
+                  {@render behind(s.id)}
                   {#if subs.length}
                     <div class="tree">
                       {#each subs as a (a.id)}
@@ -1316,6 +1353,33 @@
   }
   .row.active {
     background: var(--sel);
+    color: var(--fg);
+  }
+  /* A split tab: a stack of cards, the pane last active on top and the others peeking out
+     under it, smaller. */
+  .node.stacked > .row {
+    position: relative;
+    z-index: 1;
+    background: var(--raised);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+  }
+  .node.stacked > .row.active {
+    background: var(--sel);
+  }
+  .behind {
+    margin: -4px 0 3px 7px;
+    padding: 6px 0 2px;
+    border-radius: 0 0 var(--r-sm) var(--r-sm);
+    background: color-mix(in srgb, var(--raised) 55%, transparent);
+  }
+  .row.back {
+    gap: 6px;
+    padding: 1px 8px;
+    font-size: 12px;
+    color: var(--fg-3);
+  }
+  .row.back.active,
+  .row.back:hover {
     color: var(--fg);
   }
   .row.agent {
