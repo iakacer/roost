@@ -212,6 +212,13 @@
         dispatchEvent(new Event("roostpalette"));
         return false;
       }
+      // Shift+Enter: a new line in Claude Code's input. It takes Esc then Enter for that (as
+      // Alt+Enter), which is what VS Code's terminal sends after Claude Code's /terminal-setup.
+      // A plain shell keeps Shift+Enter as Enter.
+      if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey && !isShell(run.key)) {
+        if (e.type === "keydown") write("\x1b\r");
+        return false;
+      }
       if (e.type !== "keydown" || !e.ctrlKey || e.shiftKey || e.altKey) return true;
       if (e.key === "c" && term.hasSelection()) {
         copy();
