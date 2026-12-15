@@ -403,5 +403,12 @@ const dict: Dict = {
   "Roost asks GitHub for the latest release when it starts and every hour, and shows a link when there is a newer one. Nothing about you or your projects is sent.": "O Roost pergunta ao GitHub pela versão mais recente ao iniciar e a cada hora, e mostra um link quando há uma mais nova. Nada sobre você ou seus projetos é enviado.",
   "Release notes": "Notas da versão",
   "Click again: close it (what runs in it stops)": "Clique de novo: fechar (o que roda nele para)",
+  "Split: on the left": "Dividir: à esquerda",
+  "Split: on the right": "Dividir: à direita",
+  "Split: on top": "Dividir: em cima",
+  "Split: below": "Dividir: embaixo",
+  "Show it here instead": "Mostrar aqui no lugar",
+  "Take it out of the split": "Tirar da divisão",
+  "Drop it on a pane: at an edge to split, in the middle to show it there": "Solte num painel: na borda para dividir, no meio para mostrar ali",
 };
 export default dict;

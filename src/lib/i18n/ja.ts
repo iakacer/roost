@@ -403,5 +403,12 @@ const dict: Dict = {
   "Roost asks GitHub for the latest release when it starts and every hour, and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost は起動時と 1 時間ごとに GitHub で最新リリースを確認し、新しい版があればリンクを表示します。あなたやプロジェクトの情報は送信されません。",
   "Release notes": "リリースノート",
   "Click again: close it (what runs in it stops)": "もう一度クリックで閉じます（中で動いているものは止まります）",
+  "Split: on the left": "分割：左に",
+  "Split: on the right": "分割：右に",
+  "Split: on top": "分割：上に",
+  "Split: below": "分割：下に",
+  "Show it here instead": "代わりにここに表示",
+  "Take it out of the split": "分割から外す",
+  "Drop it on a pane: at an edge to split, in the middle to show it there": "ペインにドロップ：端なら分割、中央ならそこに表示",
 };
 export default dict;

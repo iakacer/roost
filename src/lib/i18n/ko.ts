@@ -403,5 +403,12 @@ const dict: Dict = {
   "Roost asks GitHub for the latest release when it starts and every hour, and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost는 시작할 때와 매시간 GitHub에서 최신 릴리스를 확인하고, 새 버전이 있으면 링크를 보여 줍니다. 나나 프로젝트에 관한 정보는 보내지 않습니다.",
   "Release notes": "릴리스 노트",
   "Click again: close it (what runs in it stops)": "한 번 더 클릭: 닫기 (안에서 실행 중인 것은 멈춥니다)",
+  "Split: on the left": "분할: 왼쪽에",
+  "Split: on the right": "분할: 오른쪽에",
+  "Split: on top": "분할: 위에",
+  "Split: below": "분할: 아래에",
+  "Show it here instead": "대신 여기에 표시",
+  "Take it out of the split": "분할에서 빼기",
+  "Drop it on a pane: at an edge to split, in the middle to show it there": "창에 놓기: 가장자리는 분할, 가운데는 거기에 표시",
 };
 export default dict;
