@@ -175,6 +175,7 @@ pub fn run() {
             rex::rex_only_waiting,
             rex::rex_hosts,
             rex::rex_remote,
+            rex::rex_remote_window,
             rex::rex_action_installed,
             rex::rex_install_action,
             rex::rex_use,
@@ -186,6 +187,7 @@ pub fn run() {
             rexlink::rex_keys,
             rexlink::rex_label,
             rexlink::rex_resize_pane,
+            rexlink::rex_move_block,
             rexlink::rex_close,
         ])
         .build(tauri::generate_context!())

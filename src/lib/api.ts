@@ -89,6 +89,9 @@ export const rexClose = (server: string | null, sessionId: string, blockId: stri
   invoke<void>("rex_close", { server, sessionId, blockId });
 export const rexShell = (cwd: string, title: string, workspace: string, argv: string[], apps: boolean) =>
   invoke<RexOpened>("rex_shell", { cwd, title, workspace, argv, apps });
+/** A new tab in a session of another Rex host: `argv` in `cwd` (empty: that host's shell). */
+export const rexRemoteWindow = (endpoint: string, sessionId: string, label: string, cwd: string, argv: string[]) =>
+  invoke<RexOpened>("rex_remote_window", { endpoint, sessionId, label, cwd, argv });
 export const listShells = () => invoke<[string, string[]][]>("list_shells");
 export const deleteConversation = (id: string) => invoke<void>("delete_conversation", { id });
 export type Worktree = { path: string; branch: string | null; current: boolean };
@@ -109,12 +112,17 @@ export const rexKeys = (server: string | null, sessionId: string, blockId: strin
 /** Move the divider between two panes of a Rex tab (`ratio`: the share of `before`). */
 export const rexResizePane = (server: string | null, sessionId: string, direction: string, before: string, after: string, ratio: number) =>
   invoke<void>("rex_resize_pane", { server, sessionId, direction, before, after, ratio });
+/** Put a Rex terminal beside another of its session (`side`: before = left or top). */
+export const rexMoveBlock = (server: string | null, sessionId: string, blockId: string, anchor: string, direction: string, side: string, ratio: number) =>
+  invoke<void>("rex_move_block", { server, sessionId, blockId, anchor, direction, side, ratio });
 export const rexLabel = (server: string | null, sessionId: string, windowId: string, label: string) =>
   invoke<void>("rex_label", { server, sessionId, windowId, label });
 /** Other Rex hosts (`rex hosts`), such as the Mac's server. */
 export type RexHost = { label: string; endpoint: string };
 export const rexHosts = () => invoke<RexHost[]>("rex_hosts");
-export type RemoteTerm = { block_id: string; window_id: string; title: string; label: string; cwd: string; program: string; state: string | null; kind: string | null };
+export type RemoteTerm = { block_id: string; window_id: string; title: string; label: string; cwd: string; program: string; state: string | null; kind: string | null;
+  /** A lazy agent tab (claude-tab): the command that starts it again. No state: it waits for Enter. */
+  tab: string[] | null };
 export type Remote = { online: boolean; sessions: { session_id: string; label: string; terms: RemoteTerm[]; splits: RexSplit[] }[]; error: string | null };
 /** A Rex tab split into panes, as Rex lays it out: `split` nodes (direction, ratio, before,
  *  after) down to `block_id`s. `focused`: the pane last active. */

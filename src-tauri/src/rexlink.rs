@@ -277,6 +277,29 @@ pub async fn rex_resize_pane(
     ctl.call("session.resize_pane", args).await.map(|_| ())
 }
 
+/// Put a Rex terminal beside another of its session, splitting that one's tab (`side`: where
+/// it goes, before = left or top). Its own tab closes if that leaves it empty.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn rex_move_block(
+    link: State<'_, Link>,
+    server: Option<String>,
+    session_id: String,
+    block_id: String,
+    anchor: String,
+    direction: String,
+    side: String,
+    ratio: f64,
+) -> Result<(), String> {
+    if (direction != "vertical" && direction != "horizontal") || (side != "before" && side != "after") {
+        return Err("bad direction".into());
+    }
+    let (ctl, _) = link.ctl(server.as_deref().unwrap_or("")).await?;
+    ctl.call("session.attach", json!({"session_id": session_id})).await?;
+    let args = json!({"session_id": session_id, "block_id": block_id, "anchor_block_id": anchor, "direction": direction, "side": side, "ratio": ratio.clamp(0.1, 0.9)});
+    ctl.call("session.move_block", args).await.map(|_| ())
+}
+
 #[derive(Serialize, Clone)]
 struct KeyEvent {
     key: String,

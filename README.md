@@ -63,7 +63,8 @@ memory, and they pick up where they left off when you click them.
   stacked in the list with the pane last active in front; click any of them to get it back.
   A Rex tab split into panes (on this computer or another Rex host) comes up the same way, laid
   out as Rex has it, and its dividers stay in step: move one in Roost or in a Rex app and the
-  other follows.
+  other follows. Split two Rex terminals of the same Rex space in Roost and Rex splits their tab
+  the same way.
 
 ### Files, Git and GitHub
 
@@ -147,7 +148,15 @@ its own:
   resume it, or q for a plain shell.
 - Other Rex servers your Rex knows about (a Mac on your Tailscale network, for example) appear in
   the sidebar at the top, each in its own lightly tinted block with its name centred. Their Rex
-  spaces fold like your workspaces, and Roost can show and type into their terminals.
+  spaces fold like your workspaces, and Roost can show and type into their terminals. The + on a
+  space opens a new tab there, with Claude Code (typed into its shell, so that machine's own
+  setup applies) or a plain shell, without changing what that machine's screen shows.
+- On another host, a tab that waits for Enter before it resumes its conversation (a script whose
+  name ends in `-tab` and that tells Rex how to start it again) is listed as a conversation:
+  click it to resume, right-click to put it to sleep (Ctrl+C twice) or to hibernate it (its tab
+  closes and it stays listed under its space, to open again with a click). Idle ones sleep on
+  their own like the ones here; they only hibernate when you ask, so that machine's Rex apps
+  keep the tab.
 - Right-click a host's name or a Rex space to give it a background colour too. A space keeps its
   colour inside its host's block, so you can see what belongs where. In Custom order, hosts and
   Rex spaces drag like workspaces.

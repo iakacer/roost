@@ -6,9 +6,9 @@
   import { revealItemInDir, openUrl } from "@tauri-apps/plugin-opener";
   import { getVersion } from "@tauri-apps/api/app";
   import { invoke } from "@tauri-apps/api/core";
-  import { store, subRunning, STATUS_WORDS as label, type Status, type Layout } from "$lib/store.svelte";
+  import { store, subRunning, tabAsleep, STATUS_WORDS as label, type Status, type Layout, type Parked } from "$lib/store.svelte";
   import Pane from "$lib/Pane.svelte";
-  import { ago, folderKey, listShells, type Workspace, type SubAgent } from "$lib/api";
+  import { ago, folderKey, listShells, type Workspace, type SubAgent, type RexHost, type RemoteTerm } from "$lib/api";
   import Menu, { menuAt, type MenuAt, type MenuItem } from "$lib/Menu.svelte";
   import { drag } from "$lib/drag";
   import Terminal from "$lib/Terminal.svelte";
@@ -69,6 +69,26 @@
   const addItems = (cwd: string): MenuItem[] => [
     { label: "Claude Code", hint: t("New conversation"), icon: "agent", action: () => store.newConversation(cwd) },
     ...shells.map(([name, argv]): MenuItem => ({ label: t(name), hint: t("Terminal"), icon: "rex", action: () => store.newShell(cwd, name, argv) })),
+  ];
+  /** A new tab in a space of another Rex host. */
+  const remoteAdd = (h: RexHost, sessionId: string): MenuItem[] => [
+    { label: "Claude Code", hint: t("New conversation"), icon: "agent", action: () => store.newRemote(h, sessionId, true) },
+    { label: t("Terminal"), hint: h.label, icon: "rex", action: () => store.newRemote(h, sessionId, false) },
+  ];
+  /** A terminal of another Rex host; a lazy agent tab (claude-tab) sleeps and hibernates. */
+  const remoteItems = (h: RexHost, sessionId: string, term: RemoteTerm): MenuItem[] => {
+    const key = `rex:${h.label}:${term.block_id}`;
+    if (!term.tab) return [{ label: t("Open"), action: () => store.showRemote(h, sessionId, term) }];
+    return [
+      { label: t("Open"), action: () => store.showRemote(h, sessionId, term) },
+      ...(term.state ? [{ label: t("Sleep"), icon: "moon", action: () => store.sleepRemote(key) } as MenuItem] : []),
+      ...(store.canPark(key) ? [{ label: t("Hibernate"), hint: t("closes its Rex tab"), action: () => store.hibernateRemote(key) } as MenuItem] : []),
+      { label: store.keep[key] ? t("Stop keeping running") : t("Keep running"), icon: "pin", action: () => store.toggleKeep(key) },
+    ];
+  };
+  const parkedItems = (h: RexHost, p: Parked): MenuItem[] => [
+    { label: t("Open"), action: () => store.unpark(h, p) },
+    { label: t("Remove from list"), hint: t("Claude's file stays"), action: () => store.setParked(h.label, (store.parked[h.label] ?? []).filter((x) => x.id !== p.id)) },
   ];
   const awakeIn = (keys: string[]) => keys.filter((k) => store.canSleep(k));
   async function importFolder() {
@@ -266,7 +286,8 @@
   };
   /** A terminal on another Rex host: Claude's state if it reports one, else it just runs. */
   const SHELLS = ["bash", "zsh", "fish", "sh", "pwsh", "pwsh.exe", "cmd.exe", "powershell.exe"];
-  const remoteState = (key: string, term: { state: string | null; program: string }): Status => {
+  const remoteState = (key: string, term: RemoteTerm): Status => {
+    if (tabAsleep(term)) return "asleep"; // a lazy agent tab waiting for Enter
     if (store.runs[key]) return store.statusOf(key);
     const s = term.state;
     if (s === "working" || s === "blocked" || s === "done" || s === "error") return s;
@@ -600,17 +621,19 @@
                       </span>
                     {/if}
                     <span class="g-name">{s.label}</span>
+                    <button class="add" title={t("New…")} onclick={(e) => (menu = menuAt(e, remoteAdd(h, s.session_id)))}><Icon name="plus" size={14} /></button>
                   </div>
                   {#if store.isExpanded(sk)}
                     <div class="tree">
                       {#each s.terms.filter((x) => !tucked(`rex:${h.label}:${x.block_id}`, here)) as term (term.block_id)}
                         {@const key = `rex:${h.label}:${term.block_id}`}
                         {@const st = remoteState(key, term)}
-                        {@const shell = !term.state && SHELLS.includes(term.program)}
+                        {@const shell = !term.state && !term.tab && SHELLS.includes(term.program)}
                         {@const dir = term.cwd.split(/[\\/]/).filter(Boolean).pop() ?? ""}
                         <div class="node" class:stacked={stacks.get(key)?.[0] === key}>
                           <div class="row" class:shell class:active={store.shown(key)} role="button" tabindex="0"
                             onclick={() => store.showRemote(h, s.session_id, term)}
+                            oncontextmenu={(e) => (menu = menuAt(e, remoteItems(h, s.session_id, term)))}
                             onkeydown={(e) => e.key === "Enter" && store.showRemote(h, s.session_id, term)}
                             title={`${term.label || term.title}\n${term.cwd}\n${label[st]}`}>
                             {#if shell}<Icon name="rex" size={13} />{/if}
@@ -622,6 +645,17 @@
                         </div>
                       {:else}
                         <div class="node"><div class="empty">{t("No terminals")}</div></div>
+                      {/each}
+                      {#each (store.parked[h.label] ?? []).filter((p) => p.session_id === s.session_id) as p (p.id)}
+                        <div class="node">
+                          <div class="row" role="button" tabindex="0" onclick={() => store.unpark(h, p)}
+                            oncontextmenu={(e) => (menu = menuAt(e, parkedItems(h, p)))}
+                            onkeydown={(e) => e.key === "Enter" && store.unpark(h, p)}
+                            title={`${p.label}\n${p.cwd}\n${t("Hibernated (no memory used)")}`}>
+                            <span class="r-title">{p.label}</span>
+                            <span class="dot asleep deep"></span>
+                          </div>
+                        </div>
                       {/each}
                     </div>
                   {/if}

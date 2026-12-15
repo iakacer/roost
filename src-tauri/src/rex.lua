@@ -1,6 +1,6 @@
 -- Run by Roost with `rex do -` (this script on stdin) and `op=...` arguments.
---   op=snapshot  print every session's terminal blocks (with Claude's status and the
---                foreground pid), how its split tabs are laid out, and which clients can show
+--   op=snapshot  print every session's terminal blocks (with Claude's status, the
+--                foreground pid and, for a lazy agent tab, its command), how its split tabs are laid out, and which clients can show
 --                a session (Rex apps)
 --   op=select    session_id=... window_id=... block_id=...: focus that block, and ask
 --                every Rex app to show it
@@ -68,6 +68,13 @@ for _, s in ipairs(list.sessions or {}) do
       local st = method(s.session_id, b.block_id, "program_status") or {}
       local t = method(s.session_id, b.block_id, "title") or {}
       local fg = p.foreground or p.child or {}
+      -- A lazy agent tab (a "*-tab" script: waits for Enter, then resumes its conversation):
+      -- the command Rex would start it again with. Only those: another command may hold secrets.
+      local tab
+      local rr = method(s.session_id, b.block_id, "program_resume_records") or {}
+      for _, x in ipairs(rr.records or {}) do
+        if x.chosen and type(x.program) == "string" and x.program:match("%-tab$") then tab = x.command end
+      end
       table.insert(blocks, {
         block_id = b.block_id,
         window_id = b.window_id,
@@ -79,6 +86,7 @@ for _, s in ipairs(list.sessions or {}) do
         child_pid = p.child and p.child.pid or nil,
         child_name = p.child and p.child.name or nil,
         label = b.window_id and labels[b.window_id] or nil,
+        tab = tab,
       })
     end
   end

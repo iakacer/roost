@@ -3,7 +3,7 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import {
   listWorkspaces, newSessionId, resetRuns, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexRehold, rexOnlyWaiting, rexKeys, rexLabel, rexWrite, chatStamp,
   rexHosts, rexRemote, listSubagents, rexShell, rexClose, deleteConversation, type SubAgent, type Workspace, type Running, type RexState, type RexConv, type RexHost, type Remote, type RemoteTerm, type RexNode,
-  worktreeOf, gitWorktreeRemove, rexResizePane,
+  worktreeOf, gitWorktreeRemove, rexResizePane, rexRemoteWindow, rexMoveBlock,
 } from "./api";
 import { Chat } from "./chat.svelte";
 import { t } from "./i18n.svelte";
@@ -63,6 +63,10 @@ function prune(n: Layout, drop: (pane: string) => boolean): Layout | null {
   return a && b ? { ...n, a, b } : a ?? b;
 }
 const rexBlocks = (n: RexNode): string[] => (n.split ? [...rexBlocks(n.split.before), ...rexBlocks(n.split.after)] : n.block_id ? [n.block_id] : []);
+/** A lazy agent tab of another Rex host (claude-tab) waiting for Enter: its Claude has quit. */
+export const tabAsleep = (term: RemoteTerm) => Boolean(term.tab && !term.state);
+/** A lazy agent tab of another Rex host that Roost closed (hibernated): what opens it again. */
+export type Parked = { id: string; session_id: string; label: string; cwd: string; tab: string[] };
 /** The title of a terminal of another Rex host. */
 export const remoteTitle = (term: RemoteTerm) =>
   term.label || term.title || [term.program, term.cwd.split(/[\\/]/).filter(Boolean).pop()].filter(Boolean).join(" · ") || t("Terminal");
@@ -131,6 +135,11 @@ class Store {
   /** Other Rex hosts, and what runs on each (by label). */
   hosts = $state<RexHost[]>([]);
   remotes = $state<Record<string, Remote>>({});
+  /** Tabs of other Rex hosts hibernated from Roost, by host: listed under their space. */
+  parked = $state<Record<string, Parked[]>>(JSON.parse(localStorage.getItem("parked") ?? "{}"));
+  /** Since when each lazy agent tab of another host has been idle (to sleep it). */
+  private remoteIdle: Record<string, number> = {};
+  private toPark = new Set<string>(); // asked to hibernate: close the tab once Claude has quit
   /** Sub-agents of the conversations in use, by conversation. */
   subs = $state<Record<string, SubAgent[]>>({});
   /** Idle conversations in the background sleep after this many minutes (0: never). */
@@ -191,7 +200,44 @@ class Store {
       return;
     }
     this.panes[this.focus] = v;
+    this.mirrorSplit(this.focus);
     this.keepGroup();
+  }
+  /** Where a terminal shown here runs in Rex (null server: this machine's). */
+  private rexIdsOf(key: string | undefined): (RexIds & { server: string | null }) | null {
+    if (!key) return null;
+    const m = this.remoteOf(key);
+    if (m) return { server: m.host.endpoint, session_id: m.session.session_id, window_id: m.term.window_id, block_id: m.term.block_id };
+    const ids = this.runs[key]?.rex ?? this.shells[key]?.rex ?? this.rex?.convs.find((c) => c.id === key);
+    return ids ? { server: null, session_id: ids.session_id, window_id: ids.window_id, block_id: ids.block_id } : null;
+  }
+  /** A pane just filled beside a Rex terminal with another of the same Rex session (and another
+   *  tab of it): Rex splits that tab the same way, so every Rex app shows them together too. */
+  private mirrorSplit(pane: string) {
+    const holds = (n: Layout) => "pane" in n && n.pane === pane;
+    const parent = (n: Layout): Layout | null => ("pane" in n ? null : holds(n.a) || holds(n.b) ? n : parent(n.a) ?? parent(n.b));
+    const n = parent(this.layout);
+    if (!n || "pane" in n) return;
+    const first = holds(n.a), other = first ? n.b : n.a;
+    if (!("pane" in other)) return;
+    const a = this.rexIdsOf(this.panes[other.pane]?.key), b = this.rexIdsOf(this.panes[pane]?.key);
+    if (!a || !b || a.server !== b.server || a.session_id !== b.session_id || a.window_id === b.window_id) return;
+    // A new split of two, or one more pane of the Rex tab on screen.
+    if (this.group ? this.group !== "rex:" + a.window_id : this.filled().length !== 2) return;
+    const direction = n.dir === "row" ? "horizontal" : "vertical";
+    n.rex = { direction, before: first ? b.block_id : a.block_id, after: first ? a.block_id : b.block_id };
+    this.group = "rex:" + a.window_id;
+    this.groupRex = { server: a.server, session_id: a.session_id };
+    this.pushedAt = Date.now(); // its ratio is ours until Rex has the split
+    const key = this.panes[pane]!.key;
+    rexMoveBlock(a.server, a.session_id, b.block_id, a.block_id, direction, first ? "before" : "after", n.ratio).then(
+      () => {
+        // It is in the other tab now.
+        for (const ids of [this.runs[key]?.rex, this.shells[key]?.rex]) if (ids?.block_id === b.block_id) ids.window_id = a.window_id;
+        if (this.shells[key]) this.saveShells();
+      },
+      (e) => (this.error = `Rex: ${e}`),
+    );
   }
 
   private filled() {
@@ -303,7 +349,7 @@ class Store {
   remoteName(host: string, term: RemoteTerm) {
     const s = this.remotes[host]?.sessions.find((x) => x.terms.includes(term));
     const tab = s?.terms.filter((x) => x.window_id === term.window_id) ?? [];
-    const first = tab.find((x) => x.state) ?? tab[0];
+    const first = tab.find((x) => x.state || x.tab) ?? tab[0];
     if (tab.length < 2 || first === term) return remoteTitle(term);
     return term.title || term.program || remoteTitle(term);
   }
@@ -312,7 +358,7 @@ class Store {
     if (key.startsWith("rex:")) {
       const host = key.split(":")[1], block = key.slice(`rex:${host}:`.length);
       const term = this.remotes[host]?.sessions.flatMap((s) => s.terms).find((x) => x.block_id === block);
-      return { title: term ? this.remoteName(host, term) : t("Terminal"), shell: !term?.state, term };
+      return { title: term ? this.remoteName(host, term) : t("Terminal"), shell: !term?.state && !term?.tab, term };
     }
     const sh = this.shells[key];
     if (sh) return { title: sh.title, shell: true };
@@ -596,6 +642,10 @@ class Store {
     }
     const r = this.runs[key];
     if (r?.rex && this.sleepingTab(key)?.block_id === r.rex.block_id) return "asleep";
+    if (r?.server) {
+      const m = this.remoteOf(key);
+      if (m && tabAsleep(m.term)) return "asleep";
+    }
     if (r) return r.state;
     const c = this.chats[key];
     if (c?.running) return c.ask ? "blocked" : c.busy ? "working" : c.unseen ? "done" : "idle";
@@ -643,6 +693,9 @@ class Store {
   showRemote(host: RexHost, sessionId: string, term: RemoteTerm) {
     const key = `rex:${host.label}:${term.block_id}`;
     const title = this.remoteName(host.label, term);
+    // Asleep in its tab: Enter resumes it, as on its screen.
+    if (tabAsleep(term)) rexKeys(host.endpoint, sessionId, term.block_id, "\r").catch(() => {});
+    this.toPark.delete(key);
     this.views[key] = "terminal";
     this.open = { key, cwd: term.cwd, title, host: host.label };
     if (!this.runs[key]) {
@@ -666,11 +719,102 @@ class Store {
           for (const t of s.terms) {
             const key = `rex:${h.label}:${t.block_id}`;
             if (this.runs[key] && t.state) this.setState(key, rexWord(t.state), t.kind ?? undefined);
+            const word = t.state && rexWord(t.state);
+            if (t.tab && (word === "idle" || word === "done")) this.remoteIdle[key] ??= Date.now();
+            else delete this.remoteIdle[key];
+            if (this.toPark.has(key) && tabAsleep(t)) this.park(h, s.session_id, t);
           }
       }),
     );
     this.pollingRemotes = false;
     this.pullRatios();
+  }
+
+  /** A terminal of another Rex host, by key. */
+  remoteOf(key: string) {
+    if (!key.startsWith("rex:")) return;
+    const label = key.split(":")[1], block = key.slice(`rex:${label}:`.length);
+    const host = this.hosts.find((h) => h.label === label);
+    for (const s of this.remotes[label]?.sessions ?? []) {
+      const term = s.terms.find((x) => x.block_id === block);
+      if (host && term) return { host, session: s, term };
+    }
+  }
+
+  /** A new tab in a space of another Rex host, shown here: Claude Code (typed into its shell,
+   *  so that machine's own `claude` setup applies) or the shell alone. */
+  async newRemote(host: RexHost, sessionId: string, claude: boolean) {
+    const s = this.remotes[host.label]?.sessions.find((x) => x.session_id === sessionId);
+    const cwd = s?.terms.find((x) => x.cwd)?.cwd ?? "";
+    const label = claude ? t("New conversation") : t("Terminal");
+    try {
+      const r = await rexRemoteWindow(host.endpoint, sessionId, label, cwd, []);
+      if (claude) await rexKeys(host.endpoint, sessionId, r.block_id, "claude\r");
+      const term: RemoteTerm = { block_id: r.block_id, window_id: r.window_id, title: "", label, cwd, program: "", state: null, kind: null, tab: null };
+      this.showRemote(host, sessionId, term);
+      this.pollRemotes();
+    } catch (e) {
+      this.error = `Rex: ${e}`;
+    }
+  }
+
+  /** Claude in a lazy agent tab of another host quits (Ctrl+C twice); the tab waits for Enter. */
+  sleepRemote(key: string) {
+    const r = this.remoteOf(key);
+    if (!r?.term.tab || !r.term.state) return;
+    const { host, session, term } = r;
+    delete this.remoteIdle[key];
+    rexKeys(host.endpoint, session.session_id, term.block_id, "\x03").catch(() => {});
+    setTimeout(() => rexKeys(host.endpoint, session.session_id, term.block_id, "\x03").catch(() => {}), 150);
+  }
+  /** A lazy agent tab Roost may close: not the last tab of its space (the space would go too),
+   *  and alone in its tab (not one pane of a split). */
+  canPark(key: string) {
+    const r = this.remoteOf(key);
+    if (!r?.term.tab) return false;
+    const windows = new Set(r.session.terms.map((x) => x.window_id));
+    return windows.size > 1 && r.session.terms.filter((x) => x.window_id === r.term.window_id).length === 1;
+  }
+  /** Hibernate a lazy agent tab of another host: Claude quits, then the tab closes. It stays
+   *  listed under its space, and opens again from there. */
+  hibernateRemote(key: string) {
+    const r = this.remoteOf(key);
+    if (!r || !this.canPark(key)) return;
+    if (tabAsleep(r.term)) return void this.park(r.host, r.session.session_id, r.term);
+    this.toPark.add(key);
+    this.sleepRemote(key);
+  }
+  private async park(host: RexHost, sessionId: string, term: RemoteTerm) {
+    const key = `rex:${host.label}:${term.block_id}`;
+    this.toPark.delete(key);
+    if (!term.tab) return;
+    try {
+      await rexClose(host.endpoint, sessionId, term.block_id);
+    } catch {
+      return; // it woke, or the host is gone: leave it
+    }
+    const p: Parked = { id: term.tab[1] ?? term.block_id, session_id: sessionId, label: remoteTitle(term), cwd: term.cwd, tab: term.tab };
+    this.setParked(host.label, [...(this.parked[host.label] ?? []).filter((x) => x.id !== p.id), p]);
+    delete this.runs[key];
+    this.unshow(key);
+    this.forget(key);
+    this.pollRemotes();
+  }
+  /** Open a hibernated tab again where it was, and resume its conversation. */
+  async unpark(host: RexHost, p: Parked) {
+    try {
+      const r = await rexRemoteWindow(host.endpoint, p.session_id, p.label, p.cwd, p.tab);
+      this.setParked(host.label, (this.parked[host.label] ?? []).filter((x) => x.id !== p.id));
+      const term: RemoteTerm = { block_id: r.block_id, window_id: r.window_id, title: "", label: p.label, cwd: p.cwd, program: "", state: null, kind: null, tab: p.tab };
+      this.showRemote(host, p.session_id, term); // asleep: Enter resumes it
+      this.pollRemotes();
+    } catch (e) {
+      this.error = `Rex: ${e}`;
+    }
+  }
+  setParked(host: string, list: Parked[]) {
+    this.parked[host] = list;
+    localStorage.setItem("parked", JSON.stringify(this.parked));
   }
 
   /** Ask every connected Rex app (Rex for Mac) to show this conversation's terminal too. */
@@ -1240,6 +1384,11 @@ class Store {
         // Asleep in its tab long enough: hibernate (the tab closes).
         const slept = this.sleptAt[c.id];
         if (c.asleep && slept && this.deepMinutes > 0 && Date.now() - slept > this.deepMinutes * 60_000 && !this.shown(c.id) && !this.keep[c.id]) this.closeSleeping(c.id);
+      }
+      // Lazy agent tabs on other hosts: they sleep the same way, but never hibernate on their
+      // own (that machine's Rex app would lose the tab, its only way back to the conversation).
+      for (const [key, since] of Object.entries(this.remoteIdle)) {
+        if (!this.shown(key) && !this.keep[key] && this.dozed(since)) this.sleepRemote(key);
       }
     }, 60_000);
   }
