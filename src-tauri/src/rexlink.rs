@@ -290,6 +290,7 @@ pub async fn rex_move_block(
     direction: String,
     side: String,
     ratio: f64,
+    label: String,
 ) -> Result<(), String> {
     if (direction != "vertical" && direction != "horizontal") || (side != "before" && side != "after") {
         return Err("bad direction".into());
@@ -297,7 +298,28 @@ pub async fn rex_move_block(
     let (ctl, _) = link.ctl(server.as_deref().unwrap_or("")).await?;
     ctl.call("session.attach", json!({"session_id": session_id})).await?;
     let args = json!({"session_id": session_id, "block_id": block_id, "anchor_block_id": anchor, "direction": direction, "side": side, "ratio": ratio.clamp(0.1, 0.9)});
-    ctl.call("session.move_block", args).await.map(|_| ())
+    ctl.call("session.move_block", args).await?;
+    // Its tab's name was its name; in a split it shares the other's, so the pane keeps its own.
+    if !label.is_empty() {
+        ctl.call("session.set_block_label", json!({"session_id": session_id, "block_id": block_id, "label": label})).await?;
+    }
+    Ok(())
+}
+
+/// Give a terminal of a split Rex tab a tab of its own, named `label`. Rex can only put a block
+/// beside another, so a new tab starts with a stand-in shell, the block goes beside it, and the
+/// stand-in closes.
+#[tauri::command]
+pub async fn rex_own_tab(link: State<'_, Link>, server: Option<String>, session_id: String, block_id: String, label: String) -> Result<String, String> {
+    let (ctl, _) = link.ctl(server.as_deref().unwrap_or("")).await?;
+    ctl.call("session.attach", json!({"session_id": session_id})).await?;
+    let layout = json!({"block": {"flavor": "com.superlogical.terminal.shell"}});
+    let w = ctl.call("session.new_window", json!({"session_id": session_id, "window_label": label, "focus": false, "layout": layout})).await?;
+    let tmp = w["block_ids"][0].as_str().ok_or("rex: no new tab")?.to_string();
+    let moved = ctl.call("session.move_block", json!({"session_id": session_id, "block_id": block_id, "anchor_block_id": tmp})).await;
+    let _ = ctl.call("block.close", json!({"session_id": session_id, "block_id": tmp})).await;
+    moved?;
+    Ok(w["window_id"].as_str().unwrap_or("").to_string())
 }
 
 #[derive(Serialize, Clone)]

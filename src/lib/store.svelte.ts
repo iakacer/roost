@@ -3,7 +3,7 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import {
   listWorkspaces, newSessionId, resetRuns, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexRehold, rexOnlyWaiting, rexKeys, rexLabel, rexWrite, chatStamp,
   rexHosts, rexRemote, listSubagents, rexShell, rexClose, deleteConversation, type SubAgent, type Workspace, type Running, type RexState, type RexConv, type RexHost, type Remote, type RemoteTerm, type RexNode,
-  worktreeOf, gitWorktreeRemove, rexResizePane, rexRemoteWindow, rexMoveBlock,
+  worktreeOf, gitWorktreeRemove, rexResizePane, rexRemoteWindow, rexMoveBlock, rexOwnTab,
 } from "./api";
 import { Chat } from "./chat.svelte";
 import { t } from "./i18n.svelte";
@@ -182,7 +182,7 @@ class Store {
       return;
     }
     let at = this.paneOf(v.key);
-    if (!at) {
+    if (!at && !this.placing) {
       const g = this.groupFor(v.key);
       if (g) this.enter(g, v.key);
       at = this.paneOf(v.key);
@@ -221,7 +221,7 @@ class Store {
     const first = holds(n.a), other = first ? n.b : n.a;
     if (!("pane" in other)) return;
     const a = this.rexIdsOf(this.panes[other.pane]?.key), b = this.rexIdsOf(this.panes[pane]?.key);
-    if (!a || !b || a.server !== b.server || a.session_id !== b.session_id || a.window_id === b.window_id) return;
+    if (!a || !b || a.server !== b.server || a.session_id !== b.session_id) return;
     // A new split of two, or one more pane of the Rex tab on screen.
     if (this.group ? this.group !== "rex:" + a.window_id : this.filled().length !== 2) return;
     const direction = n.dir === "row" ? "horizontal" : "vertical";
@@ -230,7 +230,9 @@ class Store {
     this.groupRex = { server: a.server, session_id: a.session_id };
     this.pushedAt = Date.now(); // its ratio is ours until Rex has the split
     const key = this.panes[pane]!.key;
-    rexMoveBlock(a.server, a.session_id, b.block_id, a.block_id, direction, first ? "before" : "after", n.ratio).then(
+    this.mirrored = key;
+    const label = this.memberOf(key).title;
+    rexMoveBlock(a.server, a.session_id, b.block_id, a.block_id, direction, first ? "before" : "after", n.ratio, label).then(
       () => {
         // It is in the other tab now.
         for (const ids of [this.runs[key]?.rex, this.shells[key]?.rex]) if (ids?.block_id === b.block_id) ids.window_id = a.window_id;
@@ -238,6 +240,83 @@ class Store {
       },
       (e) => (this.error = `Rex: ${e}`),
     );
+  }
+
+  /** Being put in a pane by hand (placeAt): not with its split tab. */
+  private placing = false;
+  /** Put something in `pane` (`center`), or in a new pane beside it, as dropped there from the
+   *  list; `show` shows it as a click would. It leaves the split tab it was in; what the pane
+   *  showed stays running. */
+  placeAt(pane: string, side: "left" | "right" | "top" | "bottom" | "center", key: string, show: () => void) {
+    const was = this.paneOf(key);
+    if (was === pane) return;
+    if (was) {
+      if (this.paneCount < 2) return;
+      this.closePane(was); // moved to another place on screen
+    }
+    const rex = this.rexSplitOf(key);
+    const g = this.groupFor(key);
+    // Replaced: it leaves the split on screen, and so its Rex tab when that is the one on screen.
+    const old = side === "center" ? this.panes[pane]?.key : undefined;
+    const oldRex = old && this.group?.startsWith("rex:") && this.rexSplitOf(old)?.split.window_id === this.group.slice(4);
+    if (g && g.id !== this.group) this.forget(key);
+    if (side === "center") this.panes[pane] = null;
+    else this.split(pane, side === "left" || side === "right" ? "row" : "col", side === "left" || side === "top");
+    if (side === "center") this.focus = pane;
+    this.placing = true;
+    this.mirrored = null;
+    try {
+      show();
+    } finally {
+      this.placing = false;
+    }
+    // Out of the Rex tab it was split in, unless Rex has just put it beside its new neighbour.
+    if (rex && this.mirrored !== key) this.ownTab(key);
+    if (old && oldRex) this.ownTab(old);
+  }
+  /** What mirrorSplit last moved in Rex. */
+  private mirrored: string | null = null;
+  /** Take a conversation or terminal out of its split tab: it shows alone from now on (in Rex
+   *  too, in a tab of its own). */
+  detach(key: string) {
+    const g = this.groupFor(key);
+    if (!g) return;
+    const p = this.paneOf(key);
+    if (p && this.group === g.id) this.closePane(p);
+    this.forget(key);
+    if (this.rexSplitOf(key)) this.ownTab(key);
+  }
+  /** A Rex terminal moves to a tab of its own, named as Roost names it. */
+  private ownTab(key: string) {
+    const ids = this.rexIdsOf(key);
+    if (!ids) return;
+    const title = this.memberOf(key).title;
+    const rename = this.renameLeft(key);
+    rexOwnTab(ids.server, ids.session_id, ids.block_id, title).then(
+      async (win) => {
+        for (const r of [this.runs[key]?.rex, this.shells[key]?.rex]) if (r?.block_id === ids.block_id && win) r.window_id = win;
+        if (this.shells[key]) this.saveShells();
+        await rename();
+        if (ids.server) this.pollRemotes();
+        else this.pollAway();
+      },
+      (e) => (this.error = `Rex: ${e}`),
+    );
+  }
+  /** Before `key` leaves its split Rex tab: what gives the one left alone in it its own name
+   *  back as the tab's name (the tab's name was the one leaving's, or shared). */
+  private renameLeft(key: string) {
+    const ids = this.rexIdsOf(key), found = this.rexSplitOf(key);
+    const rest = found && ids ? rexBlocks(found.split.layout).filter((b) => b !== ids.block_id) : [];
+    const left = rest.length === 1 ? found!.open(rest[0])?.title : undefined;
+    return async () => {
+      if (left && found && ids) await rexLabel(ids.server, ids.session_id, found.split.window_id, left).catch(() => {});
+    };
+  }
+  /** Show one conversation or terminal of a split tab, as clicking it alone would. */
+  openOf(key: string) {
+    const o = Object.values(this.groupFor(key)?.panes ?? {}).find((x) => x?.key === key);
+    if (o) this.reopen(o);
   }
 
   private filled() {
@@ -343,14 +422,20 @@ class Store {
     const o = Object.values(this.groupFor(key)?.panes ?? {}).find((x) => x?.key === key);
     if (o) this.reopen(o);
   }
-  /** A terminal of another Rex host, by name. Every pane of a Rex tab has the tab's name: it
-   *  goes to the tab's first Claude (else its first pane); the others are called by their own
-   *  title or program ("node"), so each keeps its name whichever is in front. */
+  /** A terminal of another Rex host, by name. Every pane of a Rex tab has the tab's name: a
+   *  pane Roost split in keeps its own (its tab's before, as its block's label); of the others,
+   *  the tab's first Claude (else first pane) gets the tab's name, the rest their own title or
+   *  program ("node"), so each keeps its name whichever is in front. */
   remoteName(host: string, term: RemoteTerm) {
-    const s = this.remotes[host]?.sessions.find((x) => x.terms.includes(term));
+    // By id: `term` may be a copy (a new snapshot) of what the list holds.
+    const s = this.remotes[host]?.sessions.find((x) => x.terms.some((y) => y.block_id === term.block_id));
     const tab = s?.terms.filter((x) => x.window_id === term.window_id) ?? [];
-    const first = tab.find((x) => x.state || x.tab) ?? tab[0];
-    if (tab.length < 2 || first === term) return remoteTitle(term);
+    if (tab.length < 2) return remoteTitle(term);
+    const own = (x: RemoteTerm) => (x.block_label && x.block_label !== "shell" && !/^block\b/i.test(x.block_label) ? x.block_label : "");
+    if (own(term)) return own(term);
+    const rest = tab.filter((x) => !own(x));
+    const first = rest.find((x) => x.state || x.tab) ?? rest[0];
+    if (first?.block_id === term.block_id) return remoteTitle(term);
     return term.title || term.program || remoteTitle(term);
   }
   /** What the list shows for a conversation or terminal of a split tab. */
@@ -470,11 +555,16 @@ class Store {
     return Object.values(this.panes).filter((o): o is Open => Boolean(o));
   }
 
-  /** Split a pane in two: the new, empty one (right or below) gets the focus. */
-  split(pane: string, dir: "row" | "col") {
+  /** Split a pane in two: the new, empty one (right or below, or with `before` left or above)
+   *  gets the focus. */
+  split(pane: string, dir: "row" | "col", before = false) {
     const id = `p${++this.paneSeq}`;
     const swap = (n: Layout): Layout =>
-      "pane" in n ? (n.pane === pane ? { dir, a: n, b: { pane: id }, ratio: 0.5 } : n) : { ...n, a: swap(n.a), b: swap(n.b) };
+      "pane" in n
+        ? n.pane === pane
+          ? { dir, a: before ? { pane: id } : n, b: before ? n : { pane: id }, ratio: 0.5 }
+          : n
+        : { ...n, a: swap(n.a), b: swap(n.b) };
     this.layout = swap(this.layout);
     this.panes[id] = null;
     this.focus = id;
@@ -750,7 +840,7 @@ class Store {
     try {
       const r = await rexRemoteWindow(host.endpoint, sessionId, label, cwd, []);
       if (claude) await rexKeys(host.endpoint, sessionId, r.block_id, "claude\r");
-      const term: RemoteTerm = { block_id: r.block_id, window_id: r.window_id, title: "", label, cwd, program: "", state: null, kind: null, tab: null };
+      const term: RemoteTerm = { block_id: r.block_id, window_id: r.window_id, title: "", label, cwd, program: "", state: null, kind: null, tab: null, block_label: "" };
       this.showRemote(host, sessionId, term);
       this.pollRemotes();
     } catch (e) {
@@ -767,13 +857,35 @@ class Store {
     rexKeys(host.endpoint, session.session_id, term.block_id, "\x03").catch(() => {});
     setTimeout(() => rexKeys(host.endpoint, session.session_id, term.block_id, "\x03").catch(() => {}), 150);
   }
-  /** A lazy agent tab Roost may close: not the last tab of its space (the space would go too),
-   *  and alone in its tab (not one pane of a split). */
+  /** A lazy agent tab Roost may close: not the last terminal of its space (the space would go
+   *  too). One pane of a split goes alone; the others fill its tab. */
   canPark(key: string) {
     const r = this.remoteOf(key);
-    if (!r?.term.tab) return false;
-    const windows = new Set(r.session.terms.map((x) => x.window_id));
-    return windows.size > 1 && r.session.terms.filter((x) => x.window_id === r.term.window_id).length === 1;
+    return Boolean(r?.term.tab && r.session.terms.length > 1);
+  }
+  /** Close a terminal of another Rex host: what runs in it stops (a conversation's file stays
+   *  on that machine). Its space goes too when it was the last. */
+  async closeRemote(key: string) {
+    const r = this.remoteOf(key);
+    if (!r) return;
+    const rename = this.renameLeft(key);
+    try {
+      await rexClose(r.host.endpoint, r.session.session_id, r.term.block_id);
+    } catch (e) {
+      return void (this.error = `Rex: ${e}`);
+    }
+    await rename();
+    delete this.runs[key];
+    delete this.remoteIdle[key];
+    this.drop(key);
+    this.forget(key);
+    this.pollRemotes();
+  }
+  /** Off the screen: its pane closes when others are left, else it empties. */
+  private drop(key: string) {
+    const p = this.paneOf(key);
+    if (p && this.paneCount > 1) this.closePane(p);
+    else this.unshow(key);
   }
   /** Hibernate a lazy agent tab of another host: Claude quits, then the tab closes. It stays
    *  listed under its space, and opens again from there. */
@@ -788,15 +900,18 @@ class Store {
     const key = `rex:${host.label}:${term.block_id}`;
     this.toPark.delete(key);
     if (!term.tab) return;
+    const rename = this.renameLeft(key);
+    const name = this.remoteName(host.label, term);
     try {
       await rexClose(host.endpoint, sessionId, term.block_id);
     } catch {
       return; // it woke, or the host is gone: leave it
     }
-    const p: Parked = { id: term.tab[1] ?? term.block_id, session_id: sessionId, label: remoteTitle(term), cwd: term.cwd, tab: term.tab };
+    await rename();
+    const p: Parked = { id: term.tab[1] ?? term.block_id, session_id: sessionId, label: name, cwd: term.cwd, tab: term.tab };
     this.setParked(host.label, [...(this.parked[host.label] ?? []).filter((x) => x.id !== p.id), p]);
     delete this.runs[key];
-    this.unshow(key);
+    this.drop(key);
     this.forget(key);
     this.pollRemotes();
   }
@@ -805,7 +920,7 @@ class Store {
     try {
       const r = await rexRemoteWindow(host.endpoint, p.session_id, p.label, p.cwd, p.tab);
       this.setParked(host.label, (this.parked[host.label] ?? []).filter((x) => x.id !== p.id));
-      const term: RemoteTerm = { block_id: r.block_id, window_id: r.window_id, title: "", label: p.label, cwd: p.cwd, program: "", state: null, kind: null, tab: p.tab };
+      const term: RemoteTerm = { block_id: r.block_id, window_id: r.window_id, title: "", label: p.label, cwd: p.cwd, program: "", state: null, kind: null, tab: p.tab, block_label: "" };
       this.showRemote(host, p.session_id, term); // asleep: Enter resumes it
       this.pollRemotes();
     } catch (e) {

@@ -402,5 +402,6 @@ const dict: Dict = {
   "Check for updates automatically": "Проверять обновления автоматически",
   "Roost asks GitHub for the latest release when it starts and every hour, and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost при запуске и каждый час спрашивает у GitHub последнюю версию и показывает ссылку, если есть новее. Ничего о вас и ваших проектах не отправляется.",
   "Release notes": "Заметки к выпуску",
+  "Click again: close it (what runs in it stops)": "Нажмите ещё раз: закрыть (то, что в нём работает, остановится)",
 };
 export default dict;

@@ -65,6 +65,9 @@ memory, and they pick up where they left off when you click them.
   out as Rex has it, and its dividers stay in step: move one in Roost or in a Rex app and the
   other follows. Split two Rex terminals of the same Rex space in Roost and Rex splits their tab
   the same way.
+- Drag a conversation or terminal from the list onto a pane: near an edge it opens beside that
+  pane, in the middle it takes the pane's place. Drag one of a split tab back onto the list and
+  it leaves the split and shows alone (in Rex too, in a tab of its own).
 
 ### Files, Git and GitHub
 
@@ -156,7 +159,7 @@ its own:
   click it to resume, right-click to put it to sleep (Ctrl+C twice) or to hibernate it (its tab
   closes and it stays listed under its space, to open again with a click). Idle ones sleep on
   their own like the ones here; they only hibernate when you ask, so that machine's Rex apps
-  keep the tab.
+  keep the tab. Any terminal of another host can be closed from its right-click menu.
 - Right-click a host's name or a Rex space to give it a background colour too. A space keeps its
   colour inside its host's block, so you can see what belongs where. In Custom order, hosts and
   Rex spaces drag like workspaces.

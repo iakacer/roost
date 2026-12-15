@@ -165,6 +165,9 @@ struct SnapBlock {
     /// A lazy agent tab's command (rex.lua).
     #[serde(default)]
     tab: Option<Vec<String>>,
+    /// The block's own name (a pane's; Rex's default is "shell").
+    #[serde(default)]
+    block_label: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -606,6 +609,8 @@ pub struct RemoteTerm {
     /// A lazy agent tab (such as claude-tab): the command that starts it again. With no
     /// state, it waits for Enter (asleep).
     tab: Option<Vec<String>>,
+    /// The pane's own name (Rex's default is "shell"), which Roost gives a pane it splits in.
+    block_label: String,
 }
 
 #[derive(Serialize)]
@@ -658,6 +663,7 @@ pub async fn rex_remote(endpoint: String) -> Remote {
                             state: status.map(|r| r.state.clone()),
                             kind: status.and_then(|r| r.kind.clone()),
                             tab: b.tab,
+                            block_label: b.block_label.unwrap_or_default(),
                         }
                     })
                     .collect(),

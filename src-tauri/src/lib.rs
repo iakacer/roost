@@ -188,6 +188,7 @@ pub fn run() {
             rexlink::rex_label,
             rexlink::rex_resize_pane,
             rexlink::rex_move_block,
+            rexlink::rex_own_tab,
             rexlink::rex_close,
         ])
         .build(tauri::generate_context!())

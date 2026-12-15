@@ -87,6 +87,7 @@ for _, s in ipairs(list.sessions or {}) do
         child_name = p.child and p.child.name or nil,
         label = b.window_id and labels[b.window_id] or nil,
         tab = tab,
+        block_label = b.label,
       })
     end
   end

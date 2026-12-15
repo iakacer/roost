@@ -78,12 +78,15 @@
   /** A terminal of another Rex host; a lazy agent tab (claude-tab) sleeps and hibernates. */
   const remoteItems = (h: RexHost, sessionId: string, term: RemoteTerm): MenuItem[] => {
     const key = `rex:${h.label}:${term.block_id}`;
-    if (!term.tab) return [{ label: t("Open"), action: () => store.showRemote(h, sessionId, term) }];
+    const close: MenuItem = { label: t("Close terminal"), icon: "close", danger: true, confirm: t("Click again: close it (what runs in it stops)"), action: () => store.closeRemote(key) };
+    if (!term.tab) return [{ label: t("Open"), action: () => store.showRemote(h, sessionId, term) }, "-", close];
     return [
       { label: t("Open"), action: () => store.showRemote(h, sessionId, term) },
       ...(term.state ? [{ label: t("Sleep"), icon: "moon", action: () => store.sleepRemote(key) } as MenuItem] : []),
       ...(store.canPark(key) ? [{ label: t("Hibernate"), hint: t("closes its Rex tab"), action: () => store.hibernateRemote(key) } as MenuItem] : []),
       { label: store.keep[key] ? t("Stop keeping running") : t("Keep running"), icon: "pin", action: () => store.toggleKeep(key) },
+      "-",
+      close,
     ];
   };
   const parkedItems = (h: RexHost, p: Parked): MenuItem[] => [
@@ -201,6 +204,45 @@
       reorder(list, moving.key, moving.over, moving.after);
       moving = null;
       // The click that ends a drag doesn't also fold the heading.
+      const swallow = (c: Event) => c.stopPropagation();
+      addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => removeEventListener("click", swallow, { capture: true }));
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up, { once: true });
+  }
+  // A row of the list dragged into the main area: dropped on a pane's edge it opens beside that
+  // pane (a split), in its middle it takes the pane's place. A row of a split tab dropped back on
+  // the list leaves the split and shows alone.
+  type Side = "left" | "right" | "top" | "bottom" | "center";
+  let carrying = $state<{ title: string; x: number; y: number; zone: { side: Side; box: DOMRect } | null; out: boolean } | null>(null);
+  function rowDrag(e: PointerEvent, key: string, title: string, show: () => void) {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    const [x0, y0] = [e.clientX, e.clientY];
+    const zoneAt = (x: number, y: number) => {
+      const pane = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-pane]");
+      if (!pane) return null;
+      const box = pane.getBoundingClientRect();
+      const fx = (x - box.left) / box.width, fy = (y - box.top) / box.height;
+      const edges: [Side, number][] = [["left", fx], ["right", 1 - fx], ["top", fy], ["bottom", 1 - fy]];
+      const [side, d] = edges.sort((a, b) => a[1] - b[1])[0];
+      return { side: d < 0.3 ? side : ("center" as Side), box, pane: pane.dataset.pane! };
+    };
+    let target: ReturnType<typeof zoneAt> = null;
+    const move = (m: PointerEvent) => {
+      if (!carrying && Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return;
+      target = zoneAt(m.clientX, m.clientY);
+      const out = !target && Boolean((document.elementFromPoint(m.clientX, m.clientY) as HTMLElement | null)?.closest("aside"));
+      carrying = { title, x: m.clientX, y: m.clientY, zone: target && { side: target.side, box: target.box }, out };
+    };
+    const up = () => {
+      removeEventListener("pointermove", move);
+      if (!carrying) return;
+      const out = carrying.out;
+      carrying = null;
+      if (target) store.placeAt(target.pane, target.side, key, show);
+      else if (out && stacks.has(key)) store.detach(key);
+      // The click that ends a drag doesn't also open the row.
       const swallow = (c: Event) => c.stopPropagation();
       addEventListener("click", swallow, { capture: true, once: true });
       setTimeout(() => removeEventListener("click", swallow, { capture: true }));
@@ -552,6 +594,7 @@
       {#each st.slice(1) as k (k)}
         {@const m = store.memberOf(k)}
         <div class="row back" class:active={store.shown(k)} role="button" tabindex="0"
+          onpointerdown={(e) => rowDrag(e, k, m.title, () => store.openOf(k))}
           onclick={() => store.reveal(k)} onkeydown={(e) => e.key === "Enter" && store.reveal(k)} title={m.title}>
           {#if m.shell}<Icon name="rex" size={12} />{/if}
           <span class="r-title">{m.title}</span>
@@ -566,6 +609,16 @@
 <!-- The colour picker of "Other colour…" (pickTint): invisible, placed where the menu was. -->
 <input type="color" class="picker" bind:this={picker} tabindex="-1" aria-hidden="true"
   oninput={(e) => picking && setTint(picking, e.currentTarget.value)} />
+
+{#if carrying}
+  {#if carrying.zone}
+    {@const b = carrying.zone.box}
+    {@const s = carrying.zone.side}
+    <div class="drop-zone" style:left="{s === 'right' ? b.left + b.width / 2 : b.left}px" style:top="{s === 'bottom' ? b.top + b.height / 2 : b.top}px"
+      style:width="{s === 'left' || s === 'right' ? b.width / 2 : b.width}px" style:height="{s === 'top' || s === 'bottom' ? b.height / 2 : b.height}px"></div>
+  {/if}
+  <div class="carried" style:left="{Math.min(carrying.x + 12, window.innerWidth - 280)}px" style:top="{carrying.y + 8}px">{carrying.title}</div>
+{/if}
 
 <div class="pool">
   {#each Object.values(store.runs) as run (run.key)}
@@ -632,6 +685,7 @@
                         {@const dir = term.cwd.split(/[\\/]/).filter(Boolean).pop() ?? ""}
                         <div class="node" class:stacked={stacks.get(key)?.[0] === key}>
                           <div class="row" class:shell class:active={store.shown(key)} role="button" tabindex="0"
+                            onpointerdown={(e) => rowDrag(e, key, store.remoteName(h.label, term), () => store.showRemote(h, s.session_id, term))}
                             onclick={() => store.showRemote(h, s.session_id, term)}
                             oncontextmenu={(e) => (menu = menuAt(e, remoteItems(h, s.session_id, term)))}
                             onkeydown={(e) => e.key === "Enter" && store.showRemote(h, s.session_id, term)}
@@ -699,6 +753,7 @@
               {#each shellsIn(w).filter((x) => !tucked(x.key, here)) as sh (sh.key)}
                 <div class="node" class:stacked={stacks.get(sh.key)?.[0] === sh.key}>
                   <div class="row shell" class:active={store.shown(sh.key)} role="button" tabindex="0"
+                    onpointerdown={(e) => rowDrag(e, sh.key, sh.title, () => store.showShell(sh.key))}
                     onclick={() => store.showShell(sh.key)} oncontextmenu={(e) => (menu = menuAt(e, shellItems(sh.key)))}
                     onkeydown={(e) => e.key === "Enter" && store.showShell(sh.key)} title={`${sh.title}\n${sh.rex ? t("In Rex") : t("Roost terminal")}`}>
                     <Icon name="rex" size={13} />
@@ -713,6 +768,7 @@
                 {@const subs = subsOf(s.id)}
                 <div class="node" class:stacked={stacks.get(s.id)?.[0] === s.id}>
                   <div class="row" class:active={store.shown(s.id)} role="button" tabindex="0"
+                    onpointerdown={(e) => rowDrag(e, s.id, s.title, () => store.show(s.id, w.path, s.title))}
                     onclick={() => store.show(s.id, w.path, s.title)}
                     oncontextmenu={(e) => (menu = menuAt(e, conversationItems(s.id, w.path, s.title)))}
                     onkeydown={(e) => e.key === "Enter" && store.show(s.id, w.path, s.title)}
@@ -1542,6 +1598,30 @@
     min-width: 0;
     min-height: 0;
     display: flex;
+  }
+  .drop-zone {
+    position: fixed;
+    z-index: 50;
+    pointer-events: none;
+    box-sizing: border-box;
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .carried {
+    position: fixed;
+    z-index: 51;
+    pointer-events: none;
+    max-width: 260px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: var(--raised, #2a2a30);
+    border: 1px solid var(--line);
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
   }
   .pool {
     position: absolute;

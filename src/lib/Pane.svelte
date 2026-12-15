@@ -23,7 +23,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<main class="card" class:focused={focused && several} onpointerdowncapture={() => (store.focus = id)} onfocusin={() => (store.focus = id)}>
+<main class="card" data-pane={id} class:focused={focused && several} onpointerdowncapture={() => (store.focus = id)} onfocusin={() => (store.focus = id)}>
   <header>
     {#if o}
       <!-- The state is the dot's colour; its words (and where it runs) are in the tooltip, to keep the bar short. -->
