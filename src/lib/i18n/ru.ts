@@ -403,12 +403,5 @@ const dict: Dict = {
   "Roost asks GitHub for the latest release when it starts and every hour, and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost при запуске и каждый час спрашивает у GitHub последнюю версию и показывает ссылку, если есть новее. Ничего о вас и ваших проектах не отправляется.",
   "Release notes": "Заметки к выпуску",
   "Click again: close it (what runs in it stops)": "Нажмите ещё раз: закрыть (то, что в нём работает, остановится)",
-  "Split: on the left": "Разделить: слева",
-  "Split: on the right": "Разделить: справа",
-  "Split: on top": "Разделить: сверху",
-  "Split: below": "Разделить: снизу",
-  "Show it here instead": "Показать здесь вместо этого",
-  "Take it out of the split": "Убрать из разделения",
-  "Drop it on a pane: at an edge to split, in the middle to show it there": "Отпустите на панели: у края, чтобы разделить, в середине, чтобы показать там",
 };
 export default dict;

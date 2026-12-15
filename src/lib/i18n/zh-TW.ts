@@ -403,12 +403,5 @@ const dict: Dict = {
   "Roost asks GitHub for the latest release when it starts and every hour, and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost 啟動時和之後每小時向 GitHub 查詢最新版本，有新版時顯示連結。不會傳送任何關於你或你的專案的資訊。",
   "Release notes": "版本說明",
   "Click again: close it (what runs in it stops)": "再點一次：關閉（裡面執行的東西會停止）",
-  "Split: on the left": "分割：放在左邊",
-  "Split: on the right": "分割：放在右邊",
-  "Split: on top": "分割：放在上面",
-  "Split: below": "分割：放在下面",
-  "Show it here instead": "改成在這裡顯示",
-  "Take it out of the split": "拆出分割，單獨顯示",
-  "Drop it on a pane: at an edge to split, in the middle to show it there": "拖到右邊的格子上：靠邊是分割，正中是在那一格顯示",
 };
 export default dict;

@@ -215,15 +215,7 @@
   // pane (a split), in its middle it takes the pane's place. A row of a split tab dropped back on
   // the list leaves the split and shows alone.
   type Side = "left" | "right" | "top" | "bottom" | "center";
-  /** What dropping there does, in words (shown under the pointer while dragging). */
-  const DOES: Record<Side, () => string> = {
-    left: () => t("Split: on the left"),
-    right: () => t("Split: on the right"),
-    top: () => t("Split: on top"),
-    bottom: () => t("Split: below"),
-    center: () => t("Show it here instead"),
-  };
-  let carrying = $state<{ key: string; title: string; x: number; y: number; zone: { side: Side; box: DOMRect } | null; hint: string; ok: boolean } | null>(null);
+  let carrying = $state<{ key: string; title: string; x: number; y: number; zone: { side: Side; box: DOMRect } | null; out: boolean } | null>(null);
   function rowDrag(e: PointerEvent, key: string, title: string, show: () => void) {
     if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
     const row = e.currentTarget as HTMLElement;
@@ -250,8 +242,7 @@
       if (target && store.panes[target.pane]?.key === key) target = null;
       const inList = Boolean((document.elementFromPoint(m.clientX, m.clientY) as HTMLElement | null)?.closest("aside"));
       out = !target && inList && stacks.has(key);
-      const hint = target ? DOES[target.side]() : out ? t("Take it out of the split") : t("Drop it on a pane: at an edge to split, in the middle to show it there");
-      carrying = { key, title, x: m.clientX, y: m.clientY, zone: target && { side: target.side, box: target.box }, hint, ok: Boolean(target) || out };
+      carrying = { key, title, x: m.clientX, y: m.clientY, zone: target && { side: target.side, box: target.box }, out };
     };
     const end = (drop: boolean) => {
       removeEventListener("pointermove", move);
@@ -644,14 +635,9 @@
     {@const b = carrying.zone.box}
     {@const s = carrying.zone.side}
     <div class="drop-zone" style:left="{s === 'right' ? b.left + b.width / 2 : b.left}px" style:top="{s === 'bottom' ? b.top + b.height / 2 : b.top}px"
-      style:width="{s === 'left' || s === 'right' ? b.width / 2 : b.width}px" style:height="{s === 'top' || s === 'bottom' ? b.height / 2 : b.height}px">
-      <span>{carrying.hint}</span>
-    </div>
+      style:width="{s === 'left' || s === 'right' ? b.width / 2 : b.width}px" style:height="{s === 'top' || s === 'bottom' ? b.height / 2 : b.height}px"></div>
   {/if}
-  <div class="carried" class:ok={carrying.ok} style:left="{Math.min(carrying.x + 14, window.innerWidth - 300)}px" style:top="{carrying.y + 12}px">
-    <b>{carrying.title}</b>
-    {#if !carrying.zone}<span>{carrying.hint}</span>{/if}
-  </div>
+  <div class="carried" class:ok={!!carrying.zone || carrying.out} style:left="{Math.min(carrying.x + 14, window.innerWidth - 300)}px" style:top="{carrying.y + 12}px">{carrying.title}</div>
 {/if}
 
 <div class="pool">
@@ -664,7 +650,7 @@
 
 <div class="app">
   {#if !prefs.p.sideHidden}
-  <aside class:take-out={carrying?.ok && !carrying.zone} class:mac={navigator.userAgent.includes("Mac")} class:quiet={!prefs.p.asleepDots}>
+  <aside class:take-out={carrying?.out} class:mac={navigator.userAgent.includes("Mac")} class:quiet={!prefs.p.asleepDots}>
     <div class="brand" data-tauri-drag-region>
       <img src="/logo.svg" alt="" /><span class="grow" data-tauri-drag-region>Roost</span>
       <button class="icon-btn" class:on={prefs.p.sort === "custom"} title={`${t("Sidebar order")}: ${t(prefs.p.sort === "custom" ? "Custom" : "Recent")}`}
@@ -1634,7 +1620,8 @@
     display: flex;
   }
   /* Dragging a row (rowDrag): every pane shows it can take it; the part it would take is
-     filled; a chip under the pointer says what letting go does. */
+     filled; the list is outlined when letting go there takes it out of its split. No words:
+     the shapes say it. */
   :global(body.carrying),
   :global(body.carrying *) {
     cursor: grabbing !important;
@@ -1656,54 +1643,29 @@
     z-index: 50;
     pointer-events: none;
     box-sizing: border-box;
-    display: grid;
-    place-items: start center; /* the words at the top: the pointer's chip is lower down */
-    padding-top: 14px;
     border: 2px solid var(--accent);
     border-radius: 8px;
     background: color-mix(in srgb, var(--accent) 22%, transparent);
     transition: left 0.08s, top 0.08s, width 0.08s, height 0.08s;
   }
-  .drop-zone span {
-    max-width: 80%;
-    padding: 6px 12px;
-    border-radius: 6px;
-    background: var(--accent);
-    color: var(--on-accent);
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .carried {
     position: fixed;
     z-index: 51;
     pointer-events: none;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    max-width: 280px;
-    padding: 6px 10px;
+    max-width: 260px;
+    padding: 5px 10px;
     border-radius: 8px;
     background: var(--raised);
     border: 1px solid var(--line);
     font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
   }
   .carried.ok {
     border-color: var(--accent);
-  }
-  .carried b,
-  .carried span {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .carried span {
-    color: var(--fg-2);
-  }
-  .carried.ok span {
-    color: var(--accent);
   }
   .pool {
     position: absolute;
