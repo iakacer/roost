@@ -213,9 +213,10 @@
   }
   // A row of the list dragged into the main area: dropped on a pane's edge it opens beside that
   // pane (a split), in its middle it takes the pane's place. A row of a split tab dropped back on
-  // the list leaves the split and shows alone.
+  // the list leaves the split and shows alone; dropped on another row of the list, the two show
+  // side by side.
   type Side = "left" | "right" | "top" | "bottom" | "center";
-  let carrying = $state<{ key: string; title: string; x: number; y: number; zone: { side: Side; box: DOMRect } | null; out: boolean } | null>(null);
+  let carrying = $state<{ key: string; title: string; x: number; y: number; w: number; zone: { side: Side; box: DOMRect } | null; out: boolean; onto: string | null } | null>(null);
   function rowDrag(e: PointerEvent, key: string, title: string, show: () => void) {
     if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
     const row = e.currentTarget as HTMLElement;
@@ -231,6 +232,8 @@
     };
     let target: ReturnType<typeof zoneAt> = null;
     let out = false;
+    let onto: HTMLElement | null = null;
+    const w = row.getBoundingClientRect().width;
     const move = (m: PointerEvent) => {
       if (!carrying) {
         if (Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return;
@@ -240,9 +243,13 @@
       target = zoneAt(m.clientX, m.clientY);
       // The pane it is in already: nowhere to go there.
       if (target && store.panes[target.pane]?.key === key) target = null;
-      const inList = Boolean((document.elementFromPoint(m.clientX, m.clientY) as HTMLElement | null)?.closest("aside"));
-      out = !target && inList && stacks.has(key);
-      carrying = { key, title, x: m.clientX, y: m.clientY, zone: target && { side: target.side, box: target.box }, out };
+      const at = document.elementFromPoint(m.clientX, m.clientY) as HTMLElement | null;
+      // Another row of the list, not already shown with this one.
+      const over = at?.closest<HTMLElement>("aside [data-row]")?.dataset.row;
+      const together = (k?: string) => Boolean(k && (k === key || stacks.get(key)?.includes(k)));
+      onto = over && !together(over) ? at!.closest<HTMLElement>("aside [data-row]") : null;
+      out = !target && !onto && !together(over) && Boolean(at?.closest("aside")) && stacks.has(key);
+      carrying = { key, title, x: m.clientX, y: m.clientY, w, zone: target && { side: target.side, box: target.box }, out, onto: onto?.dataset.row ?? null };
     };
     const end = (drop: boolean) => {
       removeEventListener("pointermove", move);
@@ -252,6 +259,13 @@
       carrying = null;
       if (drop && target) {
         store.placeAt(target.pane, target.side, key, show);
+        tick().then(() => flash(document.querySelector(`[data-pane="${store.paneOf(key) ?? ""}"]`)));
+      } else if (drop && onto) {
+        // The other one as a click shows it, then this one beside it.
+        const other = onto.dataset.row!;
+        onto.click();
+        const p = store.paneOf(other);
+        if (p) store.placeAt(p, "right", key, show);
         tick().then(() => flash(document.querySelector(`[data-pane="${store.paneOf(key) ?? ""}"]`)));
       } else if (drop && out) {
         store.detach(key);
@@ -613,7 +627,7 @@
     <div class="behind">
       {#each st.slice(1) as k (k)}
         {@const m = store.memberOf(k)}
-        <div class="row back" class:active={store.shown(k)} role="button" tabindex="0" data-row={k} class:lifting={carrying?.key === k}
+        <div class="row back" class:active={store.shown(k)} role="button" tabindex="0" data-row={k} class:lifting={carrying?.key === k} class:drop-on={carrying?.onto === k}
           onpointerdown={(e) => rowDrag(e, k, m.title, () => store.openOf(k))}
           onclick={() => store.reveal(k)} onkeydown={(e) => e.key === "Enter" && store.reveal(k)} title={m.title}>
           {#if m.shell}<Icon name="rex" size={12} />{/if}
@@ -637,7 +651,8 @@
     <div class="drop-zone" style:left="{s === 'right' ? b.left + b.width / 2 : b.left}px" style:top="{s === 'bottom' ? b.top + b.height / 2 : b.top}px"
       style:width="{s === 'left' || s === 'right' ? b.width / 2 : b.width}px" style:height="{s === 'top' || s === 'bottom' ? b.height / 2 : b.height}px"></div>
   {/if}
-  <div class="carried" class:ok={!!carrying.zone || carrying.out} style:left="{Math.min(carrying.x + 14, window.innerWidth - 300)}px" style:top="{carrying.y + 12}px">{carrying.title}</div>
+  <div class="carried" class:ok={!!carrying.zone || carrying.out || !!carrying.onto} style:width="{carrying.w}px"
+    style:left="{Math.min(carrying.x + 14, window.innerWidth - carrying.w - 8)}px" style:top="{carrying.y + 14}px">{carrying.title}</div>
 {/if}
 
 <div class="pool">
@@ -704,7 +719,7 @@
                         {@const shell = !term.state && !term.tab && SHELLS.includes(term.program)}
                         {@const dir = term.cwd.split(/[\\/]/).filter(Boolean).pop() ?? ""}
                         <div class="node" class:stacked={stacks.get(key)?.[0] === key}>
-                          <div class="row" class:shell class:active={store.shown(key)} role="button" tabindex="0" data-row={key} class:lifting={carrying?.key === key}
+                          <div class="row" class:shell class:active={store.shown(key)} role="button" tabindex="0" data-row={key} class:lifting={carrying?.key === key} class:drop-on={carrying?.onto === key}
                             onpointerdown={(e) => rowDrag(e, key, store.remoteName(h.label, term), () => store.showRemote(h, s.session_id, term))}
                             onclick={() => store.showRemote(h, s.session_id, term)}
                             oncontextmenu={(e) => (menu = menuAt(e, remoteItems(h, s.session_id, term)))}
@@ -772,7 +787,7 @@
             <div class="tree">
               {#each shellsIn(w).filter((x) => !tucked(x.key, here)) as sh (sh.key)}
                 <div class="node" class:stacked={stacks.get(sh.key)?.[0] === sh.key}>
-                  <div class="row shell" class:active={store.shown(sh.key)} role="button" tabindex="0" data-row={sh.key} class:lifting={carrying?.key === sh.key}
+                  <div class="row shell" class:active={store.shown(sh.key)} role="button" tabindex="0" data-row={sh.key} class:lifting={carrying?.key === sh.key} class:drop-on={carrying?.onto === sh.key}
                     onpointerdown={(e) => rowDrag(e, sh.key, sh.title, () => store.showShell(sh.key))}
                     onclick={() => store.showShell(sh.key)} oncontextmenu={(e) => (menu = menuAt(e, shellItems(sh.key)))}
                     onkeydown={(e) => e.key === "Enter" && store.showShell(sh.key)} title={`${sh.title}\n${sh.rex ? t("In Rex") : t("Roost terminal")}`}>
@@ -787,7 +802,7 @@
                 {@const st = stateOf(s.id)}
                 {@const subs = subsOf(s.id)}
                 <div class="node" class:stacked={stacks.get(s.id)?.[0] === s.id}>
-                  <div class="row" class:active={store.shown(s.id)} role="button" tabindex="0" data-row={s.id} class:lifting={carrying?.key === s.id}
+                  <div class="row" class:active={store.shown(s.id)} role="button" tabindex="0" data-row={s.id} class:lifting={carrying?.key === s.id} class:drop-on={carrying?.onto === s.id}
                     onpointerdown={(e) => rowDrag(e, s.id, s.title, () => store.show(s.id, w.path, s.title))}
                     onclick={() => store.show(s.id, w.path, s.title)}
                     oncontextmenu={(e) => (menu = menuAt(e, conversationItems(s.id, w.path, s.title)))}
@@ -1631,7 +1646,9 @@
     outline-offset: -1px;
   }
   .row.lifting {
-    opacity: 0.4;
+    opacity: 0.35;
+    outline: 1px dashed var(--line-2);
+    outline-offset: -1px;
   }
   aside.take-out .list {
     outline: 2px dashed var(--accent);
@@ -1648,24 +1665,32 @@
     background: color-mix(in srgb, var(--accent) 22%, transparent);
     transition: left 0.08s, top 0.08s, width 0.08s, height 0.08s;
   }
+  /* The row being dragged, as a row lifted off the list. */
   .carried {
     position: fixed;
     z-index: 51;
     pointer-events: none;
-    max-width: 260px;
-    padding: 5px 10px;
-    border-radius: 8px;
+    box-sizing: border-box;
+    padding: var(--row-y) 8px;
+    border-radius: var(--r-sm);
     background: var(--raised);
-    border: 1px solid var(--line);
-    font-size: 12px;
-    font-weight: 600;
+    border: 1px solid var(--line-2);
+    font-size: 13px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
+    box-shadow: 0 8px 22px rgb(0 0 0 / 0.45);
+    transform: rotate(-1.5deg) scale(1.02);
+    transition: border-color 0.1s, transform 0.1s;
   }
   .carried.ok {
     border-color: var(--accent);
+    transform: none;
+  }
+  /* A row it would be shown beside. */
+  .row.drop-on {
+    background: var(--accent-bg);
+    box-shadow: inset 0 0 0 2px var(--accent);
   }
   .pool {
     position: absolute;

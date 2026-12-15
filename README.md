@@ -66,8 +66,9 @@ memory, and they pick up where they left off when you click them.
   other follows. Split two Rex terminals of the same Rex space in Roost and Rex splits their tab
   the same way.
 - Drag a conversation or terminal from the list onto a pane: near an edge it opens beside that
-  pane, in the middle it takes the pane's place. Drag one of a split tab back onto the list and
-  it leaves the split and shows alone (in Rex too, in a tab of its own).
+  pane, in the middle it takes the pane's place. Drop it on another row of the list and the two
+  show side by side. Drag one of a split tab back onto the list and it leaves the split and
+  shows alone (in Rex too, in a tab of its own).
 
 ### Files, Git and GitHub
 
