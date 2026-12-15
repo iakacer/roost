@@ -250,6 +250,12 @@
     const onUp = () => setTimeout(() => term.hasSelection() && copy());
     el.addEventListener("mouseup", onUp);
     el.addEventListener("paste", onPaste, true); // before xterm's own, on its textarea inside
+    // A Rex app that is used (the Mac's) takes the block and sizes it for itself, and this view
+    // then shows Claude drawn for that size. Back here (Roost in front again, or a click in the
+    // terminal): take it back at this size, and Claude draws it again.
+    const retake = () => run.rex && refit();
+    window.addEventListener("focus", retake);
+    el.addEventListener("pointerdown", retake);
     term.onScroll(updatePin);
     term.onWriteParsed(updatePin);
     term.onWriteParsed(lookForUpdate);
@@ -268,6 +274,8 @@
       window.removeEventListener("roost-relayout", refit);
       el.removeEventListener("mouseup", onUp);
       el.removeEventListener("paste", onPaste, true);
+      window.removeEventListener("focus", retake);
+      el.removeEventListener("pointerdown", retake);
       el.removeEventListener("wheel", updatePin);
       clearTimeout(copiedTimer);
       term.dispose();
