@@ -62,7 +62,8 @@ memory, and they pick up where they left off when you click them.
   stays with its conversations as one tab: show another conversation and the split waits,
   stacked in the list with the pane last active in front; click any of them to get it back.
   A Rex tab split into panes (on this computer or another Rex host) comes up the same way, laid
-  out as Rex has it.
+  out as Rex has it, and its dividers stay in step: move one in Roost or in a Rex app and the
+  other follows.
 
 ### Files, Git and GitHub
 

@@ -106,6 +106,9 @@ export const worktreeOf = (paths: string[]) => invoke<({ main: string; branch: s
 export const rexKeys = (server: string | null, sessionId: string, blockId: string, data: string) =>
   invoke<void>("rex_keys", { server, sessionId, blockId, data });
 /** Name a Rex tab. */
+/** Move the divider between two panes of a Rex tab (`ratio`: the share of `before`). */
+export const rexResizePane = (server: string | null, sessionId: string, direction: string, before: string, after: string, ratio: number) =>
+  invoke<void>("rex_resize_pane", { server, sessionId, direction, before, after, ratio });
 export const rexLabel = (server: string | null, sessionId: string, windowId: string, label: string) =>
   invoke<void>("rex_label", { server, sessionId, windowId, label });
 /** Other Rex hosts (`rex hosts`), such as the Mac's server. */

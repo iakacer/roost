@@ -54,7 +54,7 @@
     drag(e, (m) => {
       const r = n.dir === "row" ? (m.clientX - box.left) / box.width : (m.clientY - box.top) / box.height;
       n.ratio = Math.max(0.15, Math.min(0.85, r));
-    });
+    }, () => store.pushRatio(n));
   };
   const dragSide = (e: PointerEvent) =>
     drag(e, (m) => (prefs.p.sidebar = Math.max(200, Math.min(m.clientX, 520))), () => prefs.set("sidebar", prefs.p.sidebar));
@@ -516,7 +516,7 @@
     <div class="split dir-{n.dir}">
       <div class="part" style:flex="{n.ratio} 1 0">{@render tree(n.a)}</div>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="splitter" class:y={n.dir === "col"} onpointerdown={(e) => dragRatio(e, n)} ondblclick={() => (n.ratio = 0.5)}
+      <div class="splitter" class:y={n.dir === "col"} onpointerdown={(e) => dragRatio(e, n)} ondblclick={() => ((n.ratio = 0.5), store.pushRatio(n))}
         title={t("Drag to resize, double-click to split evenly")}></div>
       <div class="part" style:flex="{1 - n.ratio} 1 0">{@render tree(n.b)}</div>
     </div>
@@ -614,7 +614,7 @@
                             onkeydown={(e) => e.key === "Enter" && store.showRemote(h, s.session_id, term)}
                             title={`${term.label || term.title}\n${term.cwd}\n${label[st]}`}>
                             {#if shell}<Icon name="rex" size={13} />{/if}
-                            <span class="r-title">{term.label || term.title || term.program || t("Terminal")}</span>
+                            <span class="r-title">{store.remoteName(h.label, term)}</span>
                             {#if dir !== s.label}<span class="r-meta">{dir}</span>{/if}
                             <span class="dot {st}"></span>
                           </div>

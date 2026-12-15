@@ -170,6 +170,7 @@
     const ids = run.rex!;
     rexAttach(run.key, run.server ?? null, ids.session_id, ids.block_id, term.cols, term.rows, (b) => term.write(b))
       .then(() => {
+        refit(); // a size taken before the link was up went nowhere
         if (!run.wake) return;
         run.wake = false;
         rexWrite(run.key, "\r"); // its tab is asleep: Enter resumes it
@@ -227,7 +228,8 @@
       }
       return e.key !== "v"; // let the browser fire its paste event, which xterm handles
     });
-    fit.fit();
+    // Not in the hidden pool: it is 0 wide there and would make the terminal 2 columns wide.
+    if (visible) fit.fit();
     term.onData(write);
     let unlisten: (() => void) | undefined;
     if (run.rex) {
@@ -239,7 +241,7 @@
         setTimeout(attach, 1000);
       }).then((u) => (unlisten = u));
     } else {
-      termStart(run.key, run.cwd, run.argv, term.cols, term.rows, (b) => term.write(b)).catch((e) => {
+      termStart(run.key, run.cwd, run.argv, term.cols, term.rows, (b) => term.write(b)).then(refit, (e) => {
         store.error = t("Couldn't start: {e}", { e: String(e) });
         delete store.runs[run.key];
       });

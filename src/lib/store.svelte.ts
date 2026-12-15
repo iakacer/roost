@@ -3,7 +3,7 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import {
   listWorkspaces, newSessionId, resetRuns, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexRehold, rexOnlyWaiting, rexKeys, rexLabel, rexWrite, chatStamp,
   rexHosts, rexRemote, listSubagents, rexShell, rexClose, deleteConversation, type SubAgent, type Workspace, type Running, type RexState, type RexConv, type RexHost, type Remote, type RemoteTerm, type RexNode,
-  worktreeOf, gitWorktreeRemove,
+  worktreeOf, gitWorktreeRemove, rexResizePane,
 } from "./api";
 import { Chat } from "./chat.svelte";
 import { t } from "./i18n.svelte";
@@ -46,12 +46,14 @@ export type Shell = { key: string; cwd: string; title: string; argv: string[]; r
 export const isShell = (key: string) => key.startsWith("sh:");
 
 /** The main area: panes side by side (row) or stacked (col), split as a tree. */
-export type Layout = { pane: string } | { dir: "row" | "col"; a: Layout; b: Layout; ratio: number };
+export type Layout = { pane: string } | { dir: "row" | "col"; a: Layout; b: Layout; ratio: number; rex?: RexDivider };
+/** The divider of a Rex tab that a split of a Rex group stands for (to move it there too). */
+export type RexDivider = { direction: string; before: string; after: string };
 
 /** A tab split into panes: what shows together, how, and the pane last active. It stays when
  *  something else is shown alone, and clicking one of its conversations shows it all again.
  *  A Rex tab split into panes is one too (id `rex:<window>`), laid out as Rex has it. */
-export type Group = { id: string; layout: Layout; panes: Record<string, Open | null>; focus: string };
+export type Group = { id: string; layout: Layout; panes: Record<string, Open | null>; focus: string; rex?: { server: string | null; session_id: string } };
 
 const paneIds = (n: Layout): string[] => ("pane" in n ? [n.pane] : [...paneIds(n.a), ...paneIds(n.b)]);
 /** A layout without the panes for which `drop` is true (the other side takes the room). */
@@ -107,6 +109,8 @@ class Store {
   /** Split tabs not on screen, and the one on screen (`group`: its layout is `layout`). */
   groups = $state<Group[]>(JSON.parse(localStorage.getItem("groups") ?? "[]"));
   group = $state<string | null>(null);
+  /** The Rex tab the group on screen is, to keep its dividers in step with every Rex app. */
+  private groupRex: Group["rex"] | null = null;
   /** Each pane's stage, where a terminal shown in it goes. */
   stages = $state<Record<string, HTMLElement>>({});
   private paneSeq = Math.max(1, ...this.groups.flatMap((g) => paneIds(g.layout).map((p) => Number(p.slice(1)) || 0)));
@@ -219,6 +223,32 @@ class Store {
     const panes = Object.fromEntries(paneIds(layout).map((p) => [p, g.panes[p]]));
     return { ...g, layout, panes, focus: panes[g.focus] ? g.focus : paneIds(layout)[0] };
   }
+  /** A divider of a Rex group moved here: move it in the Rex tab too. */
+  pushRatio(n: Layout) {
+    const r = this.groupRex;
+    if (!r || "pane" in n || !n.rex) return;
+    this.pushedAt = Date.now();
+    rexResizePane(r.server, r.session_id, n.rex.direction, n.rex.before, n.rex.after, n.ratio).catch((e) => (this.error = `Rex: ${e}`));
+  }
+  private pushedAt = 0;
+  /** A divider moved in a Rex app: follow it in the Rex group on screen (not while one is
+   *  being dragged here). */
+  private pullRatios() {
+    // Not while a divider is dragged here, nor until Rex has the one just moved.
+    if (!this.group?.startsWith("rex:") || document.body.classList.contains("dragging") || Date.now() - this.pushedAt < 8000) return;
+    const key = this.filled()[0]?.key;
+    const g = key ? this.rexGroup(key) : null;
+    if (!g || g.id !== this.group) return;
+    const walk = (mine: Layout, theirs: Layout) => {
+      if ("pane" in mine || "pane" in theirs) return;
+      if (mine.rex && theirs.rex && mine.rex.before === theirs.rex.before && mine.rex.after === theirs.rex.after) {
+        if (Math.abs(mine.ratio - theirs.ratio) > 0.005) mine.ratio = theirs.ratio;
+      }
+      walk(mine.a, theirs.a);
+      walk(mine.b, theirs.b);
+    };
+    walk(this.layout, g.layout);
+  }
   /** Gone for good (deleted, closed): out of every group. */
   forget(key: string) {
     const keys = new Set([key]);
@@ -229,6 +259,7 @@ class Store {
   private leave() {
     this.keepGroup();
     this.group = null;
+    this.groupRex = null;
     this.zoomed = null;
   }
   /** Show a group as it was left, `key`'s pane focused; each of its conversations starts as
@@ -240,6 +271,7 @@ class Store {
     this.layout = c.layout;
     this.panes = c.panes;
     this.group = c.id;
+    this.groupRex = c.rex ?? null;
     for (const o of Object.values(c.panes)) if (o && o.key !== key) this.reopen(o);
     this.focus = this.paneOf(key) ?? c.focus;
   }
@@ -265,13 +297,22 @@ class Store {
     const o = Object.values(this.groupFor(key)?.panes ?? {}).find((x) => x?.key === key);
     if (o) this.reopen(o);
   }
+  /** A terminal of another Rex host, by name. Every pane of a Rex tab has the tab's name: it
+   *  goes to the tab's first Claude (else its first pane); the others are called by their own
+   *  title or program ("node"), so each keeps its name whichever is in front. */
+  remoteName(host: string, term: RemoteTerm) {
+    const s = this.remotes[host]?.sessions.find((x) => x.terms.includes(term));
+    const tab = s?.terms.filter((x) => x.window_id === term.window_id) ?? [];
+    const first = tab.find((x) => x.state) ?? tab[0];
+    if (tab.length < 2 || first === term) return remoteTitle(term);
+    return term.title || term.program || remoteTitle(term);
+  }
   /** What the list shows for a conversation or terminal of a split tab. */
   memberOf(key: string): { title: string; shell: boolean; term?: RemoteTerm } {
     if (key.startsWith("rex:")) {
       const host = key.split(":")[1], block = key.slice(`rex:${host}:`.length);
       const term = this.remotes[host]?.sessions.flatMap((s) => s.terms).find((x) => x.block_id === block);
-      // Its own title: the tab's name is the one in front's (every pane of a Rex tab has it).
-      return { title: term ? term.title || term.program || remoteTitle(term) : t("Terminal"), shell: !term?.state, term };
+      return { title: term ? this.remoteName(host, term) : t("Terminal"), shell: !term?.state, term };
     }
     const sh = this.shells[key];
     if (sh) return { title: sh.title, shell: true };
@@ -286,7 +327,7 @@ class Store {
   private rexGroup(key: string): Group | null {
     const found = this.rexSplitOf(key);
     if (!found) return null;
-    const { split, open } = found;
+    const { split, open, server, session_id } = found;
     const panes: Record<string, Open | null> = {};
     let focus = "";
     const conv = (n: RexNode): Layout | null => {
@@ -295,7 +336,8 @@ class Store {
         if (!a || !b) return a ?? b;
         const [ra, rb] = [n.split.before.rect, n.split.after.rect];
         const col = ra && rb ? rb[1] > ra[1] + 1e-6 : n.split.direction === "vertical";
-        return { dir: col ? "col" : "row", a, b, ratio: Math.max(0.15, Math.min(0.85, n.split.ratio || 0.5)) };
+        const rex = { direction: n.split.direction, before: rexBlocks(n.split.before).at(-1)!, after: rexBlocks(n.split.after)[0] };
+        return { dir: col ? "col" : "row", a, b, ratio: Math.max(0.15, Math.min(0.85, n.split.ratio || 0.5)), rex };
       }
       const o = n.block_id ? open(n.block_id) : null;
       if (!o) return null;
@@ -306,7 +348,7 @@ class Store {
     };
     const layout = conv(split.layout);
     if (!layout || "pane" in layout) return null;
-    return { id: "rex:" + split.window_id, layout, panes, focus };
+    return { id: "rex:" + split.window_id, layout, panes, focus, rex: { server, session_id } };
   }
   /** The split Rex tab `key` is in, and what each of its blocks is in Roost. */
   private rexSplitOf(key: string) {
@@ -315,11 +357,12 @@ class Store {
       for (const s of this.remotes[host]?.sessions ?? []) {
         const split = s.splits?.find((x) => rexBlocks(x.layout).includes(block));
         if (!split) continue;
+        const server = this.hosts.find((h) => h.label === host)?.endpoint ?? null, session_id = s.session_id;
         const open = (b: string): Open | null => {
           const term = s.terms.find((x) => x.block_id === b);
-          return term ? { key: `rex:${host}:${b}`, cwd: term.cwd, title: remoteTitle(term), host } : null;
+          return term ? { key: `rex:${host}:${b}`, cwd: term.cwd, title: this.remoteName(host, term), host } : null;
         };
-        return { split, open };
+        return { split, open, server, session_id };
       }
       return null;
     }
@@ -333,7 +376,7 @@ class Store {
       const c = this.rex!.convs.find((x) => x.block_id === b);
       return c ? { key: c.id, cwd: c.cwd, title: this.titleOf(c.id) ?? c.label ?? t("Conversation") } : null;
     };
-    return { split, open };
+    return { split, open, server: null, session_id: ids.session_id };
   }
   /** Conversations shown together in a split tab, by each of them: the one in front (on screen
    *  in the focused pane, else last active) first. For the list's stacks. */
@@ -599,7 +642,7 @@ class Store {
    *  terminal view: no chat, no files. */
   showRemote(host: RexHost, sessionId: string, term: RemoteTerm) {
     const key = `rex:${host.label}:${term.block_id}`;
-    const title = remoteTitle(term);
+    const title = this.remoteName(host.label, term);
     this.views[key] = "terminal";
     this.open = { key, cwd: term.cwd, title, host: host.label };
     if (!this.runs[key]) {
@@ -627,6 +670,7 @@ class Store {
       }),
     );
     this.pollingRemotes = false;
+    this.pullRatios();
   }
 
   /** Ask every connected Rex app (Rex for Mac) to show this conversation's terminal too. */
@@ -655,6 +699,7 @@ class Store {
       const others = Object.fromEntries(running.map((r) => [r.id, r]));
       if (JSON.stringify(others) !== JSON.stringify(this.others)) this.others = others;
       if (JSON.stringify(rex) !== JSON.stringify(this.rex)) this.rex = rex;
+      this.pullRatios();
       const now = Date.now();
       for (const c of rex.convs ?? []) {
         const run = this.runs[c.id];

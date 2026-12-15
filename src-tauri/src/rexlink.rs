@@ -256,6 +256,27 @@ pub async fn rex_label(link: State<'_, Link>, server: Option<String>, session_id
     ctl.call("session.set_window_label", json!({"session_id": session_id, "window_id": window_id, "label": label})).await.map(|_| ())
 }
 
+/// Move the divider between two panes of a Rex tab: the share of the first (`before`). The
+/// tab looks the same in every Rex app.
+#[tauri::command]
+pub async fn rex_resize_pane(
+    link: State<'_, Link>,
+    server: Option<String>,
+    session_id: String,
+    direction: String,
+    before: String,
+    after: String,
+    ratio: f64,
+) -> Result<(), String> {
+    if direction != "vertical" && direction != "horizontal" {
+        return Err("bad direction".into());
+    }
+    let (ctl, _) = link.ctl(server.as_deref().unwrap_or("")).await?;
+    ctl.call("session.attach", json!({"session_id": session_id})).await?;
+    let args = json!({"session_id": session_id, "direction": direction, "before_block_id": before, "after_block_id": after, "ratio": ratio.clamp(0.1, 0.9)});
+    ctl.call("session.resize_pane", args).await.map(|_| ())
+}
+
 #[derive(Serialize, Clone)]
 struct KeyEvent {
     key: String,
