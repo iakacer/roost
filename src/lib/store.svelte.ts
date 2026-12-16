@@ -768,6 +768,7 @@ class Store {
   wake(key: string, cwd: string, title: string) {
     const tab = this.sleepingTab(key);
     if (!tab || this.runs[key]) return;
+    if (tab.old && this.bypass[key]) return void this.renew(key, cwd, title);
     this.adopt(key, cwd, title, tab, "starting", true);
   }
 
@@ -1401,9 +1402,25 @@ class Store {
       }
       clearInterval(wait);
       this.restarting.delete(key);
+      if (this.sleepingTab(key)?.old && this.bypass[key]) return void this.renew(key, r.cwd, r.title);
       rexWrite(key, "\r");
       this.setState(key, "starting");
     }, 500);
+  }
+  /** Resume a conversation asleep in a tab of an earlier Roost's holder: that holder doesn't
+   *  know this Roost's options (bypass), so the tab makes way for one with this Roost's holder,
+   *  which starts Claude as asked. Something running in it (the shell `q` opens): Enter there. */
+  private async renew(key: string, cwd: string, title: string) {
+    const run = this.runs[key];
+    try {
+      const [session, block] = await rexOnlyWaiting(key);
+      delete this.runs[key];
+      await rexClose(null, session, block);
+      await this.refreshRex();
+      await this.runInRex(key, cwd, title);
+    } catch {
+      if (run && this.runs[key] === run) rexWrite(key, "\r");
+    }
   }
 
   setState(key: string, state: RunState, kind?: string) {
