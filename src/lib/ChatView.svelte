@@ -299,6 +299,9 @@
       {#if away.where === "rex"}
         <span class="away-text" title={t("This conversation is running in Rex; it shows here read-only.")}>{t("Read-only: running in Rex")}</span>
         <button class="btn on" onclick={() => store.setView(chat.key, "terminal")}>{t("Open its terminal")}</button>
+      {:else if away.where === "bg"}
+        <span class="away-text" title={t("Claude Code runs it in the background. Roost shows it with claude attach; Sleep stops it, and opening it again starts it.")}>{t("Read-only: running in the background")}</span>
+        <button class="btn on" onclick={() => store.setView(chat.key, "terminal")}>{t("Open its terminal")}</button>
       {:else if away.where === "sub"}
         <span class="away-text" title={t("What a subagent did (read-only). It is a helper the conversation sent out, so you can't chat with it on its own.")}>{t("Read-only: a subagent's work")}</span>
       {:else}

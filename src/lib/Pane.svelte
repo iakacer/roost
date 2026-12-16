@@ -48,17 +48,22 @@
       {#if run?.rex && store.rex?.apps}
         <button class="btn ghost ic" title={t("Show in Rex: switch the Rex apps to this terminal too")} onclick={() => store.showInRexApps(o!.key)}><Icon name="cast" size={15} /></button>
       {/if}
-      <!-- Lit while this conversation's Claude runs with its permission checks bypassed. -->
+      <!-- Lit while this conversation's Claude runs with its permission checks bypassed.
+           Not for a background session: Claude Code started it and keeps its mode. -->
+      {#if !store.bg[o.key]}
       <button class="btn ghost ic" class:warn={store.bypass[o.key]}
         title={store.bypass[o.key] ? t("Permission checks bypassed: Claude acts without asking (click to ask again; Claude restarts)") : t("Bypass permission checks: Claude acts without asking (Claude restarts)")}
         onclick={() => store.toggleBypass(o!.key)}><Icon name={store.bypass[o.key] ? "unshield" : "shield"} size={15} /></button>
+      {/if}
       <button class="btn ghost ic" class:on={store.keep[o.key]} title={store.keep[o.key] ? t("Kept running: won't sleep on its own (click to undo)") : t("Keep running: don't sleep on its own")} onclick={() => store.toggleKeep(o!.key)}>
         <Icon name="pin" size={15} />
       </button>
       {#if run || chat?.running}
         <!-- Claude Code on Windows can't restart itself for an update: this does (store.restart). Lit
              once Claude says an update is installed. -->
-        <button class="btn ghost ic" class:lit={run?.update} title={run?.update ? t("Claude Code was updated: restart to use the new version") : t("Restart Claude Code") + " (/restart)"} onclick={() => store.restart(o!.key)}><Icon name="refresh" size={15} /></button>
+        {#if !store.bg[o.key]}
+          <button class="btn ghost ic" class:lit={run?.update} title={run?.update ? t("Claude Code was updated: restart to use the new version") : t("Restart Claude Code") + " (/restart)"} onclick={() => store.restart(o!.key)}><Icon name="refresh" size={15} /></button>
+        {/if}
         <button class="btn ghost ic" title={t("Sleep: quit Claude and free its memory (its Rex tab stays); click to pick up again")} onclick={() => store.sleep(o!.key)}><Icon name="moon" size={15} /></button>
       {/if}
     {/if}
@@ -91,6 +96,11 @@
         {#if away.where === "rex" && away.rex}
           <div class="c-sub">{t("This conversation runs in Rex")} · {label[away.state]}</div>
           <button class="btn primary" onclick={() => store.adopt(o!.key, o!.cwd, o!.title, away!.rex!, away!.state)}>{t("Show its terminal")}</button>
+        {:else if away.where === "bg"}
+          <div class="c-sub" title={t("Claude Code runs it in the background. Roost shows it with claude attach; Sleep stops it, and opening it again starts it.")}>
+            {t("Runs in the background (Claude Code)")} · {label[away.state]}
+          </div>
+          <button class="btn primary" onclick={() => store.show(o!.key, o!.cwd, o!.title)}>{t("Show its terminal")}</button>
         {:else}
           <div class="c-sub" title={t("Running it in two places at once makes them clash. Close it there, then carry on here; the chat view can follow along meanwhile.")}>
             {t("This conversation is running elsewhere (VS Code or another terminal)")} · {label[away.state]}

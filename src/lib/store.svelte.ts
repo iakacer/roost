@@ -3,7 +3,7 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import {
   listWorkspaces, newSessionId, resetRuns, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexRehold, rexOnlyWaiting, rexKeys, rexLabel, rexWrite, chatStamp,
   rexHosts, rexRemote, listSubagents, rexShell, rexClose, deleteConversation, type SubAgent, type Workspace, type Running, type RexState, type RexConv, type RexHost, type Remote, type RemoteTerm, type RexNode,
-  worktreeOf, gitWorktreeRemove, rexResizePane, rexRemoteWindow, rexMoveBlock, rexOwnTab, setBypass,
+  worktreeOf, gitWorktreeRemove, rexResizePane, rexRemoteWindow, rexMoveBlock, rexOwnTab, setBypass, claudeAgents, claudeAgent, type BgAgent,
 } from "./api";
 import { Chat } from "./chat.svelte";
 import { t } from "./i18n.svelte";
@@ -86,10 +86,14 @@ export const STATUS_WORDS: Record<Status, string> = {
 export type TerminalHost = "auto" | "rex" | "roost";
 
 /** A conversation Claude runs outside Roost: in Rex, or anywhere else on this machine. */
-export type Away = { where: "rex" | "other" | "sub"; state: RunState; kind?: string; rex?: RexConv };
+export type Away = { where: "rex" | "other" | "sub" | "bg"; state: RunState; kind?: string; rex?: RexConv };
 
 const rexWord = (s: string | null): RunState =>
   s === "working" || s === "blocked" || s === "done" || s === "error" ? s : "idle";
+
+/** A background session's state, as the list shows it. */
+const bgWord = (a: BgAgent): RunState =>
+  a.status === "busy" || a.state === "working" ? "working" : a.state === "blocked" ? "blocked" : a.state === "done" ? "done" : "idle";
 
 const SUB = "/subagents/agent-";
 /** A sub-agent still at work: not finished, and its transcript grew in the last 2 minutes
@@ -537,6 +541,7 @@ class Store {
   whereText(key: string) {
     const a = this.away(key);
     if (!this.runs[key] && this.sleepingTab(key)) return " · " + t("Tab kept in Rex");
+    if (a?.where === "bg" || (this.runs[key] && this.bg[key])) return " · " + t("In the background (Claude Code)");
     return this.runs[key]?.rex || a?.where === "rex" ? " · " + t("In Rex") : a ? " · " + t("Running elsewhere") : "";
   }
   paneOf(key: string) {
@@ -680,6 +685,12 @@ class Store {
 
   away(key: string): Away | null {
     if (this.mine(key)) return null;
+    const b = this.bg[key];
+    if (b?.pid) {
+      let state = bgWord(b);
+      if (state === "done" && (this.seenDone[key] || (this.shown(key) && this.focused))) state = "idle";
+      return { where: "bg", state };
+    }
     const r = this.rex?.convs.find((c) => c.id === key && !c.asleep);
     if (r) {
       let state = rexWord(r.state);
@@ -1163,6 +1174,10 @@ class Store {
   hibernateAll(keys: string[]) {
     for (const key of keys) {
       if (isShell(key)) continue;
+      if (this.bg[key]?.pid) {
+        this.stopBg(key);
+        continue;
+      }
       if (this.sleepingTab(key)) this.closeSleeping(key);
       else if (this.awake(key) || this.away(key)?.where === "rex") {
         if (this.rex?.convs.some((c) => c.id === key) || this.runs[key]?.rex) this.toHibernate.add(key);
@@ -1192,6 +1207,10 @@ class Store {
   sleepAll(keys: string[]) {
     for (const key of keys) {
       if (isShell(key)) continue;
+      if (this.bg[key]?.pid) {
+        this.stopBg(key);
+        continue;
+      }
       const c = this.rex?.convs.find((x) => x.id === key && !x.asleep);
       if (this.runs[key] || this.chats[key]?.running) this.sleep(key);
       else if (c) {
@@ -1203,7 +1222,7 @@ class Store {
   /** Running where Roost can put it to sleep: its own terminal or chat, or a Rex tab (not a
    *  Claude someone started in VS Code or a terminal: Roost leaves those alone). */
   canSleep(key: string) {
-    return !!(this.runs[key] || this.chats[key]?.running || this.rex?.convs.some((c) => c.id === key && !c.asleep));
+    return !!(this.runs[key] || this.chats[key]?.running || this.bg[key]?.pid || this.rex?.convs.some((c) => c.id === key && !c.asleep));
   }
   /** Running in Roost, in Rex or anywhere else on this machine. */
   awake(key: string) {
@@ -1218,6 +1237,7 @@ class Store {
     if (this.awake(key) || this.away(key)) return void (this.error = t("This conversation is still running. Put it to sleep first, then delete it."));
     try {
       const tab = this.sleepingTab(key);
+      if (this.bg[key]) await claudeAgent("rm", this.bg[key].id).catch(() => {}); // stopped: off Claude's list too
       if (!this.fresh[key])
         await deleteConversation(key).catch((e) => {
           // A Rex tab whose conversation was never sent has no file: closing the tab deletes it.
@@ -1256,6 +1276,7 @@ class Store {
     this.markSeen(key);
     if (this.viewOf(key) === "terminal") {
       const a = this.away(key);
+      if (!this.runs[key] && this.bg[key]) return void this.attachBg(key, cwd, title);
       if (this.runs[key]) {
         if (this.runs[key].state === "done") this.setState(key, "idle");
       } else if (a?.where === "rex" && a.rex) {
@@ -1291,6 +1312,11 @@ class Store {
     localStorage.setItem("view", view);
     const { cwd, title } = this.open;
     if (view === "terminal") {
+      if (this.bg[key]) {
+        this.chats[key]?.stop();
+        delete this.chats[key];
+        return void this.attachBg(key, cwd, title);
+      }
       const a = this.away(key);
       if (a) return void (a.where === "rex" && a.rex && this.adopt(key, cwd, title, a.rex, a.state));
       if (this.sleepingTab(key)) {
@@ -1312,6 +1338,46 @@ class Store {
     } else {
       this.chat(key, cwd);
     }
+  }
+
+  /** Claude Code's background sessions (running or stopped), by conversation. Claude runs them,
+   *  not a terminal: Roost shows one with `claude attach`, never `--resume` (that would copy it). */
+  bg = $state<Record<string, BgAgent>>({});
+  /** Since when each running background session has been idle (to sleep it). */
+  private bgIdle: Record<string, number> = {};
+  async pollBg() {
+    const list = await claudeAgents().catch(() => null);
+    if (!list) return;
+    const bg = Object.fromEntries(list.map((a) => [a.session_id, a]));
+    if (JSON.stringify(bg) !== JSON.stringify(this.bg)) this.bg = bg;
+    for (const a of list) {
+      const key = a.session_id, word = bgWord(a);
+      if (this.runs[key] && a.pid) this.setState(key, word);
+      if (a.pid && (word === "idle" || word === "done")) this.bgIdle[key] ??= Date.now();
+      else delete this.bgIdle[key];
+    }
+  }
+  /** Show a background session in a terminal: `claude attach` (which starts a stopped one again). */
+  private async attachBg(key: string, cwd: string, title: string) {
+    const b = this.bg[key];
+    if (!b || this.runs[key] || this.launching[key]) return;
+    const argv = ["claude", "attach", b.id];
+    if (!this.useRex) return this.startTerminal(key, cwd, title, argv);
+    this.launching[key] = true;
+    try {
+      this.adopt(key, cwd, title, await rexShell(cwd, title, this.workspaceName(cwd), argv, false));
+    } catch (e) {
+      this.error = `Rex: ${e}`;
+    } finally {
+      delete this.launching[key];
+    }
+  }
+  /** Sleep a background session: its process ends, the conversation stays (opening it starts it again). */
+  private stopBg(key: string) {
+    const b = this.bg[key];
+    if (!b?.pid) return;
+    delete this.bgIdle[key];
+    claudeAgent("stop", b.id).then(() => this.pollBg(), (e) => (this.error = String(e)));
   }
 
   /** Conversations whose Claude runs with its permission checks bypassed (toggleBypass). */
@@ -1342,6 +1408,7 @@ class Store {
   /** Terminal: quit Claude the normal way (Ctrl+C twice), forcing it after 4 s (in Rex: closing
    *  its terminal). Chat: stop it. */
   sleep(key: string) {
+    if (this.bg[key]) return this.stopBg(key); // Ctrl+C in `claude attach` would reach the session itself
     const rex = this.runs[key]?.rex;
     if (rex) {
       const { since } = this.runs[key];
@@ -1377,6 +1444,7 @@ class Store {
    *  /restart into Claude's input, which is cleared first). Chat: the next message starts it. */
   restart(key: string, typed = false) {
     const r = this.runs[key];
+    if (this.bg[key]) return; // Claude's background session: `claude respawn` is Claude Code's
     if (!r || r.server || isShell(key)) {
       if (this.chats[key]?.running) this.chats[key].stop();
       return;
@@ -1502,8 +1570,10 @@ class Store {
       this.refresh();
     });
     setInterval(() => this.refresh(), 20_000);
+    await this.pollBg();
     await this.pollAway();
     setInterval(() => this.pollAway(), 3000);
+    setInterval(() => this.pollBg(), 5000);
     setInterval(() => this.pollSubs(), 4000);
     const hosts = async () => {
       this.hosts = await rexHosts().catch(() => []);
@@ -1538,6 +1608,10 @@ class Store {
         // Asleep in its tab long enough: hibernate (the tab closes).
         const slept = this.sleptAt[c.id];
         if (c.asleep && slept && this.deepMinutes > 0 && Date.now() - slept > this.deepMinutes * 60_000 && !this.shown(c.id) && !this.keep[c.id]) this.closeSleeping(c.id);
+      }
+      // Claude's background sessions: the same rule.
+      for (const [key, since] of Object.entries(this.bgIdle)) {
+        if (!this.shown(key) && !this.keep[key] && this.dozed(since)) this.stopBg(key);
       }
       // Lazy agent tabs on other hosts: they sleep the same way, but never hibernate on their
       // own (that machine's Rex app would lose the tab, its only way back to the conversation).

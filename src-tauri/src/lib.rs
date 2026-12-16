@@ -1,3 +1,4 @@
+mod agents;
 mod chat;
 mod files;
 mod github;
@@ -130,6 +131,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             hold::set_lang,
             hold::set_bypass,
+            agents::claude_agents,
+            agents::claude_agent,
             usage::usage,
             github::gh_read,
             files::git_show,

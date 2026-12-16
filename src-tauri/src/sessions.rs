@@ -37,6 +37,8 @@ struct FileInfo {
     len: u64,
     cwd: Option<String>,
     title: Option<String>,
+    /// Carried on in another conversation (Claude moved it to the background as a copy).
+    continued_in: Option<String>,
 }
 
 /// The home folder Claude's files are under. `ROOST_HOME` replaces it, for testing and for
@@ -54,9 +56,10 @@ const HEAD: u64 = 256 * 1024;
 const TAIL: u64 = 512 * 1024;
 
 /// Reads the start and the end of a conversation file: the folder and first message are at the
-/// start, the newest title near the end.
-fn read_file(path: &Path, len: u64) -> (Option<String>, Option<String>) {
-    let Ok(mut f) = File::open(path) else { return (None, None) };
+/// start, the newest title near the end, and whether it carried on in another conversation (a
+/// `continued-in` record with nothing said after it).
+fn read_file(path: &Path, len: u64) -> (Option<String>, Option<String>, Option<String>) {
+    let Ok(mut f) = File::open(path) else { return (None, None, None) };
     let mut head = Vec::new();
     let _ = (&mut f).take(HEAD).read_to_end(&mut head);
     let mut tail = Vec::new();
@@ -67,6 +70,7 @@ fn read_file(path: &Path, len: u64) -> (Option<String>, Option<String>) {
         }
     }
     let (mut cwd, mut first, mut custom, mut ai, mut summary) = (None, None, None, None, None);
+    let mut continued: Option<String> = None;
     let mut scan = |bytes: &[u8], skip_first: bool| {
         let text = String::from_utf8_lossy(bytes);
         for (i, line) in text.lines().enumerate() {
@@ -86,12 +90,17 @@ fn read_file(path: &Path, len: u64) -> (Option<String>, Option<String>) {
                 Some("user") if first.is_none() && v.get("isMeta").is_none() => first = user_text(&v),
                 _ => {}
             }
+            match v.get("type").and_then(Value::as_str) {
+                Some("continued-in") => continued = v.get("continuedInSessionId").and_then(Value::as_str).map(str::to_string),
+                Some("user" | "assistant") => continued = None,
+                _ => {}
+            }
         }
     };
     scan(&head, false);
     scan(&tail, true);
     let title = custom.or(ai).or(summary).or(first).filter(|t| !t.trim().is_empty());
-    (cwd, title)
+    (cwd, title, continued)
 }
 
 fn user_text(v: &Value) -> Option<String> {
@@ -193,8 +202,8 @@ pub fn workspaces() -> Vec<Workspace> {
                 c.get(&path).filter(|i| i.modified == modified && i.len == len).cloned()
             };
             let info = info.unwrap_or_else(|| {
-                let (cwd, title) = read_file(&path, len);
-                let i = FileInfo { modified, len, cwd, title };
+                let (cwd, title, continued_in) = read_file(&path, len);
+                let i = FileInfo { modified, len, cwd, title, continued_in };
                 cache().lock().unwrap().insert(path.clone(), i.clone());
                 i
             });
@@ -212,6 +221,18 @@ pub fn workspaces() -> Vec<Workspace> {
         }
     }
     cache().lock().unwrap().retain(|p, _| seen.contains(p));
+    // One that carried on in another conversation is that one now: only the newer is listed.
+    let ids: std::collections::HashSet<String> = by_folder.values().flat_map(|(_, s)| s.iter().map(|x| x.id.clone())).collect();
+    let gone: Vec<String> = seen
+        .iter()
+        .filter_map(|p| {
+            let i = cache().lock().unwrap().get(p).cloned()?;
+            i.continued_in.filter(|n| ids.contains(n)).map(|_| p.file_stem().unwrap().to_string_lossy().into_owned())
+        })
+        .collect();
+    for (_, list) in by_folder.values_mut() {
+        list.retain(|s| !gone.contains(&s.id));
+    }
 
     let mut out = Vec::new();
     for p in project_manager() {

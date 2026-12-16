@@ -405,5 +405,9 @@ const dict: Dict = {
   "Click again: close it (what runs in it stops)": "한 번 더 클릭: 닫기 (안에서 실행 중인 것은 멈춥니다)",
   "Permission checks bypassed: Claude acts without asking (click to ask again; Claude restarts)": "권한 확인 건너뜀: Claude가 묻지 않고 실행합니다 (클릭하면 다시 묻기, Claude 재시작)",
   "Bypass permission checks: Claude acts without asking (Claude restarts)": "권한 확인 건너뛰기: Claude가 묻지 않고 실행합니다 (Claude 재시작)",
+  "In the background (Claude Code)": "백그라운드 (Claude Code)",
+  "Claude Code runs it in the background. Roost shows it with claude attach; Sleep stops it, and opening it again starts it.": "Claude Code가 백그라운드에서 실행합니다. Roost는 claude attach로 보여 줍니다. 잠자기는 멈추고, 다시 열면 다시 시작합니다.",
+  "Runs in the background (Claude Code)": "백그라운드에서 실행 중 (Claude Code)",
+  "Read-only: running in the background": "읽기 전용: 백그라운드에서 실행 중",
 };
 export default dict;

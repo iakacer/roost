@@ -405,5 +405,9 @@ const dict: Dict = {
   "Click again: close it (what runs in it stops)": "再点一次：关闭（里面运行的东西会停止）",
   "Permission checks bypassed: Claude acts without asking (click to ask again; Claude restarts)": "已跳过权限确认：Claude 不问就执行（点一下恢复确认，Claude 会重启）",
   "Bypass permission checks: Claude acts without asking (Claude restarts)": "跳过权限确认：Claude 不问就执行（Claude 会重启）",
+  "In the background (Claude Code)": "在后台 (Claude Code)",
+  "Claude Code runs it in the background. Roost shows it with claude attach; Sleep stops it, and opening it again starts it.": "Claude Code 在后台运行它。Roost 用 claude attach 显示；睡眠会停止它，再打开会重新启动。",
+  "Runs in the background (Claude Code)": "在后台运行 (Claude Code)",
+  "Read-only: running in the background": "只读：在后台运行",
 };
 export default dict;

@@ -98,6 +98,10 @@ memory, and they pick up where they left off when you click them.
 - The shield in a conversation's bar runs its Claude with permission checks bypassed
   (`--dangerously-skip-permissions`), in chat, in Roost's terminal and in its Rex tab; Claude
   restarts to take it, and the shield stays lit while it is on. Click again to be asked again.
+- Claude Code's background sessions (`claude --bg`, or pressing ← while Claude is busy) are listed
+  with their state. Opening one shows it with `claude attach`; Sleep stops it (`claude stop`) and
+  opening it again starts it; Delete takes it off Claude's list too. When ← moves a conversation
+  to the background, only the new one is listed.
 - The status bar counts what works, what waits for you and what Rex holds. Point at a count for
   a quick list, or click it for the full list in Settings (Running, Conversations in Rex). In
   every list a right-click sleeps, hibernates or deletes a conversation.

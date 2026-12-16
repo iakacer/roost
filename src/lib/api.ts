@@ -36,6 +36,12 @@ export function chatStart(key: string, cwd: string, resume: boolean, opts: { mod
   ch.onmessage = onEvent;
   return invoke<void>("chat_start", { key, cwd, resume, model: opts.model || null, effort: opts.effort || null, bypass: Boolean(opts.bypass), onEvent: ch });
 }
+/** A Claude Code background session (`claude --bg`, or ← while Claude is busy): runs under
+ *  `claude daemon`; `pid` and `status` are gone once it is stopped. */
+export type BgAgent = { id: string; session_id: string; cwd: string; name: string; status: string | null; state: string | null; pid: number | null };
+export const claudeAgents = () => invoke<BgAgent[]>("claude_agents");
+/** stop: its process ends, the conversation stays (attach starts it again); rm: off the list. */
+export const claudeAgent = (cmd: "stop" | "rm", id: string) => invoke<void>("claude_agent", { cmd, id });
 /** Run a conversation's Claude with its permission checks bypassed from its next start, or not. */
 export const setBypass = (id: string, on: boolean) => invoke<void>("set_bypass", { id, on });
 export const chatSend = (key: string, obj: unknown) => invoke<void>("chat_send", { key, line: JSON.stringify(obj) });
