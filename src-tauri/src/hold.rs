@@ -19,6 +19,28 @@ fn lang_file() -> Option<std::path::PathBuf> {
     Some(dirs::data_local_dir()?.join("Roost").join("lang.txt"))
 }
 
+/// A conversation that runs with its permission checks bypassed: a marker file by its id.
+fn bypass_file(id: &str) -> Option<std::path::PathBuf> {
+    let plain = !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    plain.then(|| Some(dirs::data_local_dir()?.join("Roost").join("bypass").join(id)))?
+}
+
+/// Run this conversation's Claude with `--dangerously-skip-permissions` from its next start
+/// (`on`), or not: in Roost's own terminal, in chat, and in its Rex tab (read here each time).
+#[tauri::command]
+pub fn set_bypass(id: String, on: bool) -> Result<(), String> {
+    let file = bypass_file(&id).ok_or("not a conversation id")?;
+    if on {
+        std::fs::create_dir_all(file.parent().unwrap()).map_err(|e| e.to_string())?;
+        std::fs::write(&file, b"").map_err(|e| e.to_string())
+    } else {
+        match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        }
+    }
+}
+
 /// Roost's language, saved where the holder can read it.
 #[tauri::command]
 pub fn set_lang(lang: String) -> Result<(), String> {
@@ -158,7 +180,11 @@ pub fn main(id: &str, mode: &str) -> ! {
     let mut lines = BufReader::new(input.try_clone().expect("console"));
     loop {
         if start {
-            run(&["claude", if fresh { "--session-id" } else { "--resume" }, &id], &input, &output);
+            let mut argv = vec!["claude", if fresh { "--session-id" } else { "--resume" }, &id];
+            if bypass_file(&id).is_some_and(|f| f.exists()) {
+                argv.push("--dangerously-skip-permissions");
+            }
+            run(&argv, &input, &output);
             fresh = fresh && crate::sessions::title_of(&id).is_none();
         }
         console::reset(&input, &output);

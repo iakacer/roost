@@ -129,6 +129,7 @@ pub fn run() {
         .manage(rexlink::Link::default())
         .invoke_handler(tauri::generate_handler![
             hold::set_lang,
+            hold::set_bypass,
             usage::usage,
             github::gh_read,
             files::git_show,

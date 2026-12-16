@@ -144,6 +144,7 @@ pub fn chat_start(
     resume: bool,
     model: Option<String>,
     effort: Option<String>,
+    bypass: bool,
     on_event: Channel<InvokeResponseBody>,
 ) -> Result<(), String> {
     if chats.0.lock().unwrap().contains_key(&key) {
@@ -162,6 +163,9 @@ pub fn chat_start(
         "--permission-prompt-tool", "stdio",
     ]);
     cmd.args([if resume { "--resume" } else { "--session-id" }, &key]);
+    if bypass {
+        cmd.arg("--dangerously-skip-permissions");
+    }
     for (flag, v) in [("--model", model), ("--effort", effort)] {
         match v.filter(|v| !v.is_empty()) {
             Some(v) if plain(&v) => {

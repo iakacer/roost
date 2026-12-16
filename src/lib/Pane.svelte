@@ -48,6 +48,10 @@
       {#if run?.rex && store.rex?.apps}
         <button class="btn ghost ic" title={t("Show in Rex: switch the Rex apps to this terminal too")} onclick={() => store.showInRexApps(o!.key)}><Icon name="cast" size={15} /></button>
       {/if}
+      <!-- Lit while this conversation's Claude runs with its permission checks bypassed. -->
+      <button class="btn ghost ic" class:warn={store.bypass[o.key]}
+        title={store.bypass[o.key] ? t("Permission checks bypassed: Claude acts without asking (click to ask again; Claude restarts)") : t("Bypass permission checks: Claude acts without asking (Claude restarts)")}
+        onclick={() => store.toggleBypass(o!.key)}><Icon name={store.bypass[o.key] ? "unshield" : "shield"} size={15} /></button>
       <button class="btn ghost ic" class:on={store.keep[o.key]} title={store.keep[o.key] ? t("Kept running: won't sleep on its own (click to undo)") : t("Keep running: don't sleep on its own")} onclick={() => store.toggleKeep(o!.key)}>
         <Icon name="pin" size={15} />
       </button>
@@ -175,6 +179,11 @@
   .h-path.link:hover {
     background: var(--hover);
     color: var(--fg);
+  }
+  .ic.warn,
+  .ic.warn:hover:not(:disabled) {
+    color: var(--blocked);
+    background: color-mix(in srgb, var(--blocked) 16%, transparent);
   }
   .ic.lit {
     color: var(--accent);

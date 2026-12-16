@@ -165,7 +165,7 @@
     }
     // A new conversation shows up in the list with its title once Claude has saved it.
     if (chat.isNew) for (const ms of [2500, 8000]) setTimeout(() => store.refresh(), ms);
-    chat.send(text, isOpen, { model: prefs.p.chatModel, effort: prefs.p.chatEffort }, att);
+    chat.send(text, isOpen, { model: prefs.p.chatModel, effort: prefs.p.chatEffort, bypass: Boolean(store.bypass[chat.key]) }, att);
     text = "";
     att = [];
     stick = true;

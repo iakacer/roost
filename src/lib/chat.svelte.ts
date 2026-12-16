@@ -146,7 +146,7 @@ export class Chat {
   }
 
   /** opts: the model and effort to run with ("" for Claude Code's own setting). */
-  async send(text: string, isOpen: () => boolean, opts = { model: "", effort: "" }, att: Attachment[] = []) {
+  async send(text: string, isOpen: () => boolean, opts: { model: string; effort: string; bypass?: boolean } = { model: "", effort: "" }, att: Attachment[] = []) {
     text = text.trim();
     if ((!text && !att.length) || this.busy) return;
     this.error = "";
@@ -157,8 +157,8 @@ export class Chat {
     this.busy = true;
     this.lastActive = Date.now();
     try {
-      // Another model or effort: Claude Code takes them when it starts, so start it again.
-      const want = `${opts.model}|${opts.effort}`;
+      // Another model, effort or permission mode: Claude Code takes them when it starts, so start it again.
+      const want = `${opts.model}|${opts.effort}|${Boolean(opts.bypass)}`;
       if (this.running && this.startedWith !== want) {
         await this.end();
         Object.assign(this, { busy: true, error: "" }); // its exit isn't the end of this turn

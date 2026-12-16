@@ -95,6 +95,9 @@ memory, and they pick up where they left off when you click them.
   process exits. In Rex its tab stays, waiting, so every Rex app still shows it. After a day
   asleep (or an hour, eight hours, or never) it hibernates: the tab closes too, and nothing of it
   runs until you click it. Pin the ones that should keep running.
+- The shield in a conversation's bar runs its Claude with permission checks bypassed
+  (`--dangerously-skip-permissions`), in chat, in Roost's terminal and in its Rex tab; Claude
+  restarts to take it, and the shield stays lit while it is on. Click again to be asked again.
 - The status bar counts what works, what waits for you and what Rex holds. Point at a count for
   a quick list, or click it for the full list in Settings (Running, Conversations in Rex). In
   every list a right-click sleeps, hibernates or deletes a conversation.

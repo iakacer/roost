@@ -3,7 +3,7 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import {
   listWorkspaces, newSessionId, resetRuns, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexRehold, rexOnlyWaiting, rexKeys, rexLabel, rexWrite, chatStamp,
   rexHosts, rexRemote, listSubagents, rexShell, rexClose, deleteConversation, type SubAgent, type Workspace, type Running, type RexState, type RexConv, type RexHost, type Remote, type RemoteTerm, type RexNode,
-  worktreeOf, gitWorktreeRemove, rexResizePane, rexRemoteWindow, rexMoveBlock, rexOwnTab,
+  worktreeOf, gitWorktreeRemove, rexResizePane, rexRemoteWindow, rexMoveBlock, rexOwnTab, setBypass,
 } from "./api";
 import { Chat } from "./chat.svelte";
 import { t } from "./i18n.svelte";
@@ -1225,6 +1225,7 @@ class Store {
       if (tab) await rexClose(null, tab.session_id, tab.block_id).then(() => this.refreshRex(), () => {});
       delete this.fresh[key];
       delete this.chats[key];
+      if (this.bypass[key]) this.toggleBypass(key);
       this.unshow(key);
       this.forget(key);
       this.setHidden(this.hidden.filter((k) => k !== key));
@@ -1263,7 +1264,7 @@ class Store {
       } else if (!a && this.useRex) {
         this.runInRex(key, cwd, title);
       } else if (!a) {
-        this.startTerminal(key, cwd, title, ["claude", "--resume", key]);
+        this.startTerminal(key, cwd, title, this.claudeArgv(key, false));
       }
     } else {
       this.chat(key, cwd).unseen = false;
@@ -1278,7 +1279,7 @@ class Store {
     this.open = { key, cwd, title };
     if (this.viewOf(key) !== "terminal") this.chat(key, cwd, true);
     else if (this.useRex) this.runInRex(key, cwd, title, true);
-    else this.startTerminal(key, cwd, title, ["claude", "--session-id", key]);
+    else this.startTerminal(key, cwd, title, this.claudeArgv(key, true));
   }
 
   /** Switch a conversation between chat and terminal. Only one runs it at a time. */
@@ -1301,7 +1302,7 @@ class Store {
       c?.stop();
       delete this.chats[key];
       if (this.useRex) this.runInRex(key, cwd, title, unsaved);
-      else this.startTerminal(key, cwd, title, ["claude", unsaved ? "--session-id" : "--resume", key]);
+      else this.startTerminal(key, cwd, title, this.claudeArgv(key, unsaved));
     } else if (this.runs[key]) {
       // The terminal's Claude quits; the chat shows the conversation at once, and reads it again
       // once Roost's own terminal has gone (term-exit). In Rex the tab stays, waiting (pollAway).
@@ -1310,6 +1311,27 @@ class Store {
     } else {
       this.chat(key, cwd);
     }
+  }
+
+  /** Conversations whose Claude runs with its permission checks bypassed (toggleBypass). */
+  bypass = $state<Record<string, true>>(JSON.parse(localStorage.getItem("bypass") ?? "{}"));
+  /** How Roost's own terminal starts a conversation's Claude. */
+  private claudeArgv(key: string, fresh: boolean) {
+    return ["claude", fresh ? "--session-id" : "--resume", key, ...(this.bypass[key] ? ["--dangerously-skip-permissions"] : [])];
+  }
+  /** Bypass a conversation's permission checks, or check again: Claude runs that way from its
+   *  next start, so a running one starts again now (chat: with the next message). */
+  async toggleBypass(key: string) {
+    const on = !this.bypass[key];
+    try {
+      await setBypass(key, on); // for its Rex tab's holder
+    } catch (e) {
+      return void (this.error = String(e));
+    }
+    if (on) this.bypass[key] = true;
+    else delete this.bypass[key];
+    localStorage.setItem("bypass", JSON.stringify(this.bypass));
+    if (this.runs[key] && !this.runs[key].server) this.restart(key);
   }
 
   startTerminal(key: string, cwd: string, title: string, argv: string[], state: RunState = "starting") {
@@ -1442,7 +1464,7 @@ class Store {
       if (run?.server) return this.unshow(payload.key);
       if (run && this.restarting.delete(payload.key)) {
         // After the terminal is gone from the page, so a new one starts (not the old one kept).
-        return void setTimeout(() => this.startTerminal(run.key, run.cwd, run.title, ["claude", "--resume", run.key]), 50);
+        return void setTimeout(() => this.startTerminal(run.key, run.cwd, run.title, this.claudeArgv(run.key, false)), 50);
       }
       let key = payload.key;
       // Inside Claude the person may have switched to another conversation: follow it.

@@ -403,5 +403,7 @@ const dict: Dict = {
   "Roost asks GitHub for the latest release when it starts and every hour, and shows a link when there is a newer one. Nothing about you or your projects is sent.": "Roost при запуске и каждый час спрашивает у GitHub последнюю версию и показывает ссылку, если есть новее. Ничего о вас и ваших проектах не отправляется.",
   "Release notes": "Заметки к выпуску",
   "Click again: close it (what runs in it stops)": "Нажмите ещё раз: закрыть (то, что в нём работает, остановится)",
+  "Permission checks bypassed: Claude acts without asking (click to ask again; Claude restarts)": "Проверки разрешений пропускаются: Claude действует без вопросов (нажмите, чтобы снова спрашивать; Claude перезапустится)",
+  "Bypass permission checks: Claude acts without asking (Claude restarts)": "Пропускать проверки разрешений: Claude действует без вопросов (Claude перезапустится)",
 };
 export default dict;
