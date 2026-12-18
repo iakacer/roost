@@ -4,6 +4,16 @@
 
 <p align="center">One window for all your Claude Code conversations, across every project.</p>
 
+<p align="center">
+  <a href="https://github.com/iakacer/roost/releases/latest"><img src="https://img.shields.io/github/v/release/iakacer/roost?label=download" alt="Latest release"></a>
+  <a href="https://github.com/iakacer/roost/releases"><img src="https://img.shields.io/github/downloads/iakacer/roost/total" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2011-0078d4" alt="Platform: Windows 11">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/iakacer/roost" alt="MIT license"></a>
+</p>
+
+Roost is a free, open-source Windows desktop app for
+[Claude Code](https://code.claude.com/docs/en/overview), Anthropic's coding agent.
+
 If you use Claude Code in a lot of folders, you know the mess: a dozen terminal tabs, no idea
 which one finished and which one is waiting for your answer, and old sessions you forgot about
 still holding memory in the background.
@@ -191,6 +201,19 @@ Claude's files from another folder instead of your home (the screenshots use mad
 projects this way). `ROOST_REX` points at a `rex` binary in an unusual place, and
 `ROOST_REX=none` acts as if Rex weren't installed. `ROOST_DEBUG=1` saves the first 64 KB of each
 terminal's output to `%TEMP%\roost-<id>.raw`.
+
+## FAQ
+
+**Does Roost need an API key?** No. It runs the Claude Code you already have, with its own login.
+
+**Is Roost made by Anthropic?** No. It is an independent project; see Credits.
+
+**Does it run on Mac or Linux?** Roost runs on Windows 11. The Mac build exists in the code but
+hasn't been tested yet.
+
+**Do I need Rex?** No. Without Rex, Roost uses its own terminals, which stop when Roost closes.
+
+**What does it cost?** Nothing. Roost is open source under the MIT license.
 
 ## Credits
 
