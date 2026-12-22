@@ -29,6 +29,7 @@ Use `pc`, Paperclip's own command line. It acts as this computer's agent and kee
 | See this project's open tasks | `pc tasks --project roost --state todo,in_progress,in_review,blocked` |
 | Claim a task given to you or to nobody | `pc tasks claim <task> --lease 60m` |
 | The owner asked here and there is no task yet | `pc tasks create --project roost --title "<what>" --claim`, then `pc tasks renew <task> --lease 60m` |
+| Right after you claim: say which session you are | `pc label <task> session="<conversation title>" session-id=<id> computer="<computer>"` |
 | Still working: before a long step, and after each commit | `pc tasks renew <task> --lease 60m` |
 | Finished, ready for review | `pc tasks release <task> --status in_review -m "<report>"` |
 | Only the owner can answer | `pc ask <task> "<question>" --human` |
@@ -36,6 +37,8 @@ Use `pc`, Paperclip's own command line. It acts as this computer's agent and kee
 | Found more work | `pc tasks create --project roost --title "<what>"` |
 | Found work that can't start yet | create it, then `pc tasks move <task> --status backlog` |
 
+- **Say which session you are.** Several sessions on one computer share one agent name, so a reviewer can't tell them apart. The label from the table does it once: it stays on the task when you ask, block or hand over. In Claude Code the plugin gives you the exact command after a claim, and the id is in the environment variable `CLAUDE_CODE_SESSION_ID`. No title? Use your name from step 5.
+- **Work that comes back goes to any new session in this project**, because the history is in the task: read it, claim it, put your own label on it. The earlier session is needed only when it was in the middle of something the task doesn't tell; the reviewer then says so in the comment, and the owner opens that session from the label.
 - **You hand work over for review; you don't mark it done.** The reviewer does that, or sets it back to `todo` with a comment.
 - **A claim lasts an hour at most**, then the task goes back to `todo`. If `pc` answers `claim_lost`, claim the task again and repeat the command. If somebody else has it by then, stop and ask the owner.
 - **`task_not_claimable`** means someone has it, it is given to another agent, or it isn't in `todo`. Don't retry: `pc read <task>` shows which. Ask the owner if it should be yours.
