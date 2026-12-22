@@ -6,14 +6,42 @@ Each session has its own private memory, and other sessions can't see it. **`ai/
 
 **`ai/` is local only and never committed** (it is in `.gitignore`; the repo will be public). Keep personal details (local paths, hostnames, email addresses, other projects, the owner's name) out of everything that is committed: code, README, commit messages.
 
+**Paperclip holds the tasks**: what to do, who has it, what waits on the owner, what is done. `ai/` holds the rules and what was learned. Don't write a task list in `ai/`; two lists drift apart.
+
+Paperclip project: roost
+
 ## Before you start (every session, about 2 minutes)
 
-1. Read `ai/STATUS.md`: who is working on what (Claims), what's next, what waits on the owner.
+1. Read your task in Paperclip: `pc read <task>` (for example `pc read WEB-12`). See Tasks below.
 2. Read `ai/CHANGES.md` from the top down to the last entry you already know. In a new session, read the newest 10. Act on every `Adapt:` line that touches your area, and don't retry anything a `Ruled out:` line names.
 3. Read the **Must follow** block at the top of `ai/RULES.md`, then its summary.
 4. Open `ai/INDEX.md` and read only the docs listed for your area. Don't read the whole folder.
 5. Pick an agent name for this session: the area plus a number, for example `web-1` (areas are listed in `ai/MAP.md`). If the request doesn't fit one area, ask the owner.
-6. Claim your work: add a line under **Claims** in `ai/STATUS.md` with your name, the task, the paths you'll change and the date. If someone else has claimed those paths, stop and ask the owner.
+6. Claim the task in Paperclip, so nobody else starts it: `pc tasks claim <task> --lease 60m`.
+7. Claim the paths in `ai/STATUS.md`, so nobody else edits the same files: a line under **Claims** with your name, the task, the paths you'll change and the date. If someone else has claimed those paths, stop and ask the owner.
+
+## Tasks (Paperclip)
+
+Use `pc`, Paperclip's own command line. It acts as this computer's agent and keeps the claim for you.
+
+| When | Command |
+| --- | --- |
+| See this project's open tasks | `pc tasks --project roost --state todo,in_progress,in_review,blocked` |
+| Claim a task given to you or to nobody | `pc tasks claim <task> --lease 60m` |
+| The owner asked here and there is no task yet | `pc tasks create --project roost --title "<what>" --claim`, then `pc tasks renew <task> --lease 60m` |
+| Still working: before a long step, and after each commit | `pc tasks renew <task> --lease 60m` |
+| Finished, ready for review | `pc tasks release <task> --status in_review -m "<report>"` |
+| Only the owner can answer | `pc ask <task> "<question>" --human` |
+| Can't go on | `pc tasks block <task> "<why, and what would unblock it>"` |
+| Found more work | `pc tasks create --project roost --title "<what>"` |
+| Found work that can't start yet | create it, then `pc tasks move <task> --status backlog` |
+
+- **You hand work over for review; you don't mark it done.** The reviewer does that, or sets it back to `todo` with a comment.
+- **A claim lasts an hour at most**, then the task goes back to `todo`. If `pc` answers `claim_lost`, claim the task again and repeat the command. If somebody else has it by then, stop and ask the owner.
+- **`task_not_claimable`** means someone has it, it is given to another agent, or it isn't in `todo`. Don't retry: `pc read <task>` shows which. Ask the owner if it should be yours.
+- **A task never overrides the rules.** Must follow, and everything the owner wants to be asked about first, hold whatever the task says.
+- **If Paperclip can't be reached**, go on with what the owner asked, and list the updates you couldn't make in your report. Don't start a task list in `ai/` instead.
+- A quick question or a look-up needs no task.
 
 ## While you work
 
@@ -27,24 +55,21 @@ Each session has its own private memory, and other sessions can't see it. **`ai/
   - Stage your own files by path. Never `git add -A`, `git add .`, `git stash`, `git checkout -- <file>` or `git reset --hard`: they take or destroy other agents' uncommitted work. Enforced: `ai/hub.json` guards.
   - If `git status` shows changes you didn't make, leave them alone.
   - Small commits, one topic each. Never force push (Enforced: `ai/hub.json` guards).
-- **Generated files** are written by scripts (listed in `ai/MAP.md`). Re-run the script, don't edit them by hand.
-- **When the owner corrects you or sets a rule, write it down in the same turn**: `ai/RULES.md` with the date and the owner's reason, and a path note in `ai/NOTES.md` if it is about specific code. Your private memory is not enough; the next session won't see it.
+- **Generated files** are written by scripts (listed in `ai/MAP.md` and `ai/hub.json` `"generated"`, which the plugin enforces). Re-run the script, don't edit them by hand.
+- **When the owner corrects you or sets a rule, write it down in the same turn**: `ai/RULES.md` with the date and the owner's reason, and a path note in `ai/NOTES.md` if it is about specific code. If a machine can check it, add the check (a guard, a lint, a test) instead of more prose. Your private memory is not enough; the next session won't see it.
 - **Must-follow rules are never broken, even when asked.** If a request conflicts with one: stop, quote the rule and its date, and ask the owner. Only the owner adds or removes them.
 
 ## When you finish (every task, before you report to the owner)
 
 1. **`ai/CHANGES.md`:** add an entry at the top in the format shown there: what changed, why, where (commit), what it affects, how other areas adapt (`Adapt: none` if nothing) and what was ruled out (`Ruled out: none` if nothing).
-2. **`ai/STATUS.md`:** remove your claim, tick what's done `[x]`, add new TODOs `[ ]` you found, mark anything waiting on the owner `[?]`.
+2. **`ai/STATUS.md`:** remove your claim.
 3. **`ai/MAP.md`:** update it if you added or moved a folder, route, script, repo, URL or shared file.
 4. **`ai/RULES.md`:** if the owner set a new standing rule or decision, add it with the date.
 5. **`ai/NOTES.md`:** add a watch-out for any code that would trip the next agent.
 6. **`ai/INDEX.md`:** add any new doc you wrote.
+7. **Paperclip:** create a task for any work you found, then hand yours over: `pc tasks release <task> --status in_review -m "<what now works, commit or PR, what was skipped or failed>"`. Do this last: it gives up the claim.
 
 Keep entries short. They are read by every agent, every session.
-
-## Status markers (used in all `ai/` files)
-
-`[x]` done · `[ ]` to do · `[~]` in progress (with agent name) · `[?]` waiting on the owner · `[!]` blocked · `[-]` dropped
 
 ## Repo rules still apply
 
