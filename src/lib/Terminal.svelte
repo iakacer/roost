@@ -216,6 +216,15 @@
     term.loadAddon(new WebLinksAddon((_e, uri) => openLink(uri)));
     if (!run.server) term.registerLinkProvider(pathLinks(term, { activate: openPath, hover: fileHint, leave: noHint }));
     term.open(el);
+    // Claude Code takes mouse events and opens a Ctrl+clicked link by itself: keep that click from
+    // it, or the link opens twice. xterm's links listen on the screen, its mouse reports outside it.
+    const screen = el.querySelector<HTMLElement>(".xterm-screen")!;
+    screen.addEventListener("mousedown", (e) => {
+      if (!(e.ctrlKey || e.metaKey) || !screen.classList.contains("xterm-cursor-pointer")) return;
+      e.stopPropagation();
+      e.preventDefault();
+      term.focus();
+    });
     try {
       term.loadAddon(new WebglAddon());
     } catch {
