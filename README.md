@@ -194,9 +194,12 @@ You need Node.js and Rust.
 
     npm install
     npm run tauri dev                      # run with hot reload
-    npm run tauri build                    # installer in src-tauri/target/release/bundle/nsis
+    npm run build:installer                # installer in src-tauri/target/release/bundle/nsis
     npm run check                          # type check
     node scripts/i18n-check.mjs            # every language has every text
+
+`build:installer` is `npm run tauri build` without the paths of your home folder in the programs,
+which Rust would otherwise write there.
 
 `ROOST_INSTANCE=1` starts a second Roost next to the one you use, for testing. `ROOST_HOME` reads
 Claude's files from another folder instead of your home (the screenshots use made-up

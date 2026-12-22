@@ -12,7 +12,8 @@ if (status !== 0) process.exit(status ?? 1);
 const exe = process.platform === "win32" ? ".exe" : "";
 const dir = `${process.env.CARGO_TARGET_DIR ?? "src-tauri/target"}/release`;
 for (const name of ["roost", "roost-hold"]) {
-  if (readFileSync(`${dir}/${name}${exe}`).includes(home)) {
+  const program = readFileSync(`${dir}/${name}${exe}`);
+  if (program.includes(home) || program.includes(home.replaceAll("\\", "/"))) {
     console.error(`${name}${exe} contains the path of your home folder: don't publish this build.`);
     process.exit(1);
   }
