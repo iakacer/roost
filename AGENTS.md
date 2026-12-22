@@ -9,7 +9,7 @@ Each session has its own private memory, and other sessions can't see it. **`ai/
 **Paperclip holds the tasks**: what to do, who has it, what waits on the owner, what is done. `ai/` holds the rules and what was learned. Don't write a task list in `ai/`; two lists drift apart.
 
 Paperclip project: roost
-Reviewer: Hermes
+Reviewer: Claude-Server
 
 ## Before you start (every session, about 2 minutes)
 
