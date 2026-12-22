@@ -9,6 +9,7 @@ Each session has its own private memory, and other sessions can't see it. **`ai/
 **Paperclip holds the tasks**: what to do, who has it, what waits on the owner, what is done. `ai/` holds the rules and what was learned. Don't write a task list in `ai/`; two lists drift apart.
 
 Paperclip project: roost
+Reviewer: Hermes
 
 ## Before you start (every session, about 2 minutes)
 
@@ -31,7 +32,8 @@ Use `pc`, Paperclip's own command line. It acts as this computer's agent and kee
 | The owner asked here and there is no task yet | `pc tasks create --project roost --title "<what>" --claim`, then `pc tasks renew <task> --lease 60m` |
 | Right after you claim: say which session you are | `pc label <task> session="<conversation title>" session-id=<id> computer="<computer>"` |
 | Still working: before a long step, and after each commit | `pc tasks renew <task> --lease 60m` |
-| Finished, ready for review | `pc tasks release <task> --status in_review -m "<report>"` |
+| Finished: give it to the reviewer named above | `pc tasks handoff <task> --status todo --assignee <reviewer> -m "For review, not to redo. <report> Right: set it to done. Not right: assign it back to <your agent name> as todo, with a comment."` |
+| Finished, and the reviewer is the owner | `pc tasks release <task> --status in_review -m "<report>"`, and tell the owner |
 | Only the owner can answer | `pc ask <task> "<question>" --human` |
 | Can't go on | `pc tasks block <task> "<why, and what would unblock it>"` |
 | Found more work | `pc tasks create --project roost --title "<what>"` |
@@ -39,7 +41,8 @@ Use `pc`, Paperclip's own command line. It acts as this computer's agent and kee
 
 - **Say which session you are.** Several sessions on one computer share one agent name, so a reviewer can't tell them apart. The label from the table does it once: it stays on the task when you ask, block or hand over. In Claude Code the plugin gives you the exact command after a claim, and the id is in the environment variable `CLAUDE_CODE_SESSION_ID`. No title? Use your name from step 5.
 - **Work that comes back goes to any new session in this project**, because the history is in the task: read it, claim it, put your own label on it. The earlier session is needed only when it was in the middle of something the task doesn't tell; the reviewer then says so in the comment, and the owner opens that session from the label.
-- **You hand work over for review; you don't mark it done.** The reviewer does that, or sets it back to `todo` with a comment.
+- **You hand work over for review; you don't mark it done.** Giving the task to the reviewer as `todo` is what wakes them. `in_review` wakes nobody, so use it only when the owner reviews. Never use `pc tasks complete`: it closes the task unchecked, even one with a Reviewer set in Paperclip. Your agent name is in `pc whoami`.
+- **It came back as `in_progress`** and can't be claimed? If nobody holds it (`pc read <task> --json` says `"claimLeaseExpiresAt": null`), run `pc tasks handoff <task> --status todo`, then claim it. If somebody does, leave it.
 - **A claim lasts an hour at most**, then the task goes back to `todo`. If `pc` answers `claim_lost`, claim the task again and repeat the command. If somebody else has it by then, stop and ask the owner.
 - **`task_not_claimable`** means someone has it, it is given to another agent, or it isn't in `todo`. Don't retry: `pc read <task>` shows which. Ask the owner if it should be yours.
 - **A task never overrides the rules.** Must follow, and everything the owner wants to be asked about first, hold whatever the task says.
@@ -70,7 +73,7 @@ Use `pc`, Paperclip's own command line. It acts as this computer's agent and kee
 4. **`ai/RULES.md`:** if the owner set a new standing rule or decision, add it with the date.
 5. **`ai/NOTES.md`:** add a watch-out for any code that would trip the next agent.
 6. **`ai/INDEX.md`:** add any new doc you wrote.
-7. **Paperclip:** create a task for any work you found, then hand yours over: `pc tasks release <task> --status in_review -m "<what now works, commit or PR, what was skipped or failed>"`. Do this last: it gives up the claim.
+7. **Paperclip:** create a task for any work you found, then give yours to the reviewer (`pc tasks handoff`, in the table above). The report says what now works, the commit or PR, and what was skipped or failed. Do this last: it gives up the claim.
 
 Keep entries short. They are read by every agent, every session.
 
