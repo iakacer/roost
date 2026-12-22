@@ -9,9 +9,10 @@
   import { listen } from "@tauri-apps/api/event";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
-  import { termStart, termWrite, termResize, rexAttach, rexDetach, rexWrite, rexResize, pasteImage } from "./api";
+  import { openFile, termStart, termWrite, termResize, rexAttach, rexDetach, rexWrite, rexResize, pasteImage } from "./api";
   import { store, isShell, type Run } from "./store.svelte";
   import { prefs } from "./prefs.svelte";
+  import { filePath, pathLinks } from "./paths";
   import { dragging } from "./drag";
   import { t } from "./i18n.svelte";
 
@@ -62,6 +63,13 @@
 
   /** Addresses printed in a terminal open in the browser (the app window can't open others). */
   const openLink = (uri: string) => openUrl(uri).catch((e) => (store.error = String(e)));
+  /** A file opens in its app; with Ctrl it is shown in its folder. */
+  function openPath(e: MouseEvent, path: string | null) {
+    if (run.server || !path) return void (store.error = t("This file is on another computer"));
+    openFile(path, e.ctrlKey || e.metaKey).catch((err) => (store.error = t("Couldn't open: {e}", { e: String(err) })));
+  }
+  const fileHint = () => (el.title = t("Click to open, Ctrl+click to show in its folder"));
+  const noHint = () => (el.title = "");
 
   // Claude shows "Update installed · Restart to update" at the bottom once a new version is in:
   // looked for in the last lines at most every 2 s, to light the bar's restart button.
@@ -192,7 +200,13 @@
       allowProposedApi: true,
       theme: colors(),
       // Links (OSC 8) open in the browser; xterm's own handler asks with a dialog, then fails.
-      linkHandler: { activate: (_e, uri) => openLink(uri) },
+      // Claude Code links the files it shows (file:///...).
+      linkHandler: {
+        allowNonHttpProtocols: true,
+        activate: (e, uri) => (/^file:/i.test(uri) ? openPath(e, filePath(uri)) : openLink(uri)),
+        hover: (_e, uri) => void (/^file:/i.test(uri) && fileHint()),
+        leave: noHint,
+      },
     });
     fit = new FitAddon();
     term.loadAddon(fit);
@@ -200,6 +214,7 @@
     term.parser.registerOscHandler(52, osc52);
     term.unicode.activeVersion = "11"; // Chinese and emoji take two columns
     term.loadAddon(new WebLinksAddon((_e, uri) => openLink(uri)));
+    if (!run.server) term.registerLinkProvider(pathLinks(term, { activate: openPath, hover: fileHint, leave: noHint }));
     term.open(el);
     try {
       term.loadAddon(new WebglAddon());

@@ -159,6 +159,8 @@ export type Change = { path: string; status: string };
 export const fsList = (dir: string) => invoke<Entry[]>("fs_list", { dir });
 export const fsRead = (path: string) => invoke<{ text: string; mtime: number }>("fs_read", { path });
 export const fsStat = (paths: string[]) => invoke<(number | null)[]>("fs_stat", { paths });
+/** Open a file in its app, or show it in its folder (`reveal`, and any type that could run). */
+export const openFile = (path: string, reveal: boolean) => invoke<void>("open_file", { path, reveal });
 /** Rejects with "changed" when the file changed on disk since `expected`. */
 export const fsWrite = (path: string, text: string, expected: number | null) =>
   invoke<number>("fs_write", { path, text, expected });

@@ -409,5 +409,8 @@ const dict: Dict = {
   "Claude Code runs it in the background. Roost shows it with claude attach; Sleep stops it, and opening it again starts it.": "Claude Code 在后台运行它。Roost 用 claude attach 显示；睡眠会停止它，再打开会重新启动。",
   "Runs in the background (Claude Code)": "在后台运行 (Claude Code)",
   "Read-only: running in the background": "只读：在后台运行",
+  "This file is on another computer": "这个文件在另一台电脑上",
+  "Couldn't open: {e}": "打不开：{e}",
+  "Click to open, Ctrl+click to show in its folder": "点击打开，Ctrl+点击在文件夹中显示",
 };
 export default dict;

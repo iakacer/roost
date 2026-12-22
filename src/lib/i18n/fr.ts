@@ -409,5 +409,8 @@ const dict: Dict = {
   "Claude Code runs it in the background. Roost shows it with claude attach; Sleep stops it, and opening it again starts it.": "Claude Code l'exécute en arrière-plan. Roost l'affiche avec claude attach ; Mettre en veille l'arrête, la rouvrir la relance.",
   "Runs in the background (Claude Code)": "Tourne en arrière-plan (Claude Code)",
   "Read-only: running in the background": "Lecture seule : en arrière-plan",
+  "This file is on another computer": "Ce fichier est sur un autre ordinateur",
+  "Couldn't open: {e}": "Ouverture impossible : {e}",
+  "Click to open, Ctrl+click to show in its folder": "Clic pour ouvrir, Ctrl+clic pour l'afficher dans son dossier",
 };
 export default dict;

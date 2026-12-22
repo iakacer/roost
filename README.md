@@ -65,6 +65,8 @@ memory, and they pick up where they left off when you click them.
 - Copying in the terminal: selecting text copies it (Ctrl+C too, while text is selected), and so
   does Claude Code's own mouse selection. If the clipboard refuses, Roost says why.
 - Shift+Enter starts a new line in Claude Code's input in the terminal, as Alt+Enter does.
+- Click a file Claude shows in the terminal (its images, or a full path) to open it; Ctrl+click
+  shows it in its folder. Scripts and programs are only ever shown in their folder.
 - Files dropped on a terminal, and an image pasted into it with Ctrl+V, go in as their paths, as
   in Windows Terminal; Claude Code takes an image by its path. A pasted image is saved in the
   temp folder first (roost-paste, cleared after a day).

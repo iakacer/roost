@@ -82,6 +82,46 @@ pub async fn fs_stat(paths: Vec<String>) -> Vec<Option<u64>> {
     paths.iter().map(|p| mtime(Path::new(p)).ok()).collect()
 }
 
+/// Types a click opens in their app. Anything else is shown in its folder instead: the path comes
+/// from what a program printed, and opening a script (.bat, .js, .py) or a shortcut runs it.
+const OPENS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "svg", "pdf", "txt", "md", "log", "csv", "json", "html", "htm",
+    "mp4", "webm", "mov", "mp3", "wav", "docx", "xlsx", "pptx",
+];
+
+fn opens(p: &Path) -> bool {
+    p.extension().is_some_and(|e| OPENS.contains(&e.to_string_lossy().to_lowercase().as_str()))
+}
+
+/// On a disk of this computer. A network path (`\\host\share`) would sign in to that host.
+fn local(p: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        matches!(p.components().next(), Some(Component::Prefix(x)) if matches!(x.kind(), Prefix::Disk(_))) && p.is_absolute()
+    }
+    #[cfg(not(windows))]
+    p.is_absolute()
+}
+
+/// A file or folder clicked in a terminal: opened in its app, or shown in its folder (`reveal`).
+#[tauri::command]
+pub async fn open_file(app: tauri::AppHandle, path: String, reveal: bool) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let p = Path::new(&path);
+    if !local(p) {
+        return Err(format!("not a file on this computer: {path}"));
+    }
+    if !p.exists() {
+        return Err(format!("no longer there: {path}"));
+    }
+    if !reveal && (p.is_dir() || opens(p)) {
+        app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
+    } else {
+        app.opener().reveal_item_in_dir(p).map_err(|e| e.to_string())
+    }
+}
+
 /// Save a file. With `expected`, refuse if the file changed on disk since it was read.
 #[tauri::command]
 pub async fn fs_write(path: String, text: String, expected: Option<u64>) -> Result<u64, String> {
@@ -451,6 +491,20 @@ pub async fn fs_find(dir: String, query: String) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clicked_files() {
+        assert!(opens(Path::new("a/shot.PNG")) && opens(Path::new("notes.md")));
+        for f in ["run.bat", "x.js", "x.py", "x.exe", "x.lnk", "x.png.cmd", "x.bat.", "noext"] {
+            assert!(!opens(Path::new(f)), "{f}");
+        }
+        assert!(!local(Path::new("shot.png")));
+        #[cfg(windows)]
+        {
+            assert!(local(Path::new(r"C:\a\shot.png")) && local(Path::new("C:/a/shot.png")));
+            assert!(!local(Path::new(r"\\host\share\shot.png")) && !local(Path::new("//host/share/a.png")));
+        }
+    }
 
     #[test]
     fn status_lines() {

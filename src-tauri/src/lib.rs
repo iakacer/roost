@@ -169,6 +169,7 @@ pub fn run() {
             files::fs_list,
             files::fs_read,
             files::fs_stat,
+            files::open_file,
             files::fs_write,
             files::git_status,
             files::git_head,

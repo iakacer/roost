@@ -409,5 +409,8 @@ const dict: Dict = {
   "Claude Code runs it in the background. Roost shows it with claude attach; Sleep stops it, and opening it again starts it.": "Claude Code가 백그라운드에서 실행합니다. Roost는 claude attach로 보여 줍니다. 잠자기는 멈추고, 다시 열면 다시 시작합니다.",
   "Runs in the background (Claude Code)": "백그라운드에서 실행 중 (Claude Code)",
   "Read-only: running in the background": "읽기 전용: 백그라운드에서 실행 중",
+  "This file is on another computer": "이 파일은 다른 컴퓨터에 있습니다",
+  "Couldn't open: {e}": "열 수 없습니다: {e}",
+  "Click to open, Ctrl+click to show in its folder": "클릭하면 열기, Ctrl+클릭하면 폴더에서 보기",
 };
 export default dict;
