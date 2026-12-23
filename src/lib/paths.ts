@@ -3,10 +3,18 @@
 import type { ILink, ILinkProvider, Terminal } from "@xterm/xterm";
 import { fsStat } from "./api";
 
-/** The path a file: link points at; null when it names another computer (file://host/...). */
-export function filePath(uri: string): string | null {
+/** Whether a link is to a file and not the web: file:, a full path, or one without a scheme
+ *  (Claude links `docs/plan.md` as it wrote it, from the conversation's folder). */
+export const isFile = (uri: string) => /^(file:|[a-z]:[\\/])/i.test(uri) || !/^[a-z][a-z\d+.-]*:/i.test(noLine(uri));
+/** Without the line number of `store.ts:42` or `store.ts:42:7`. */
+const noLine = (uri: string) => uri.replace(/(:\d+){1,2}$/, "");
+
+/** The path a file link points at, from `cwd` if it is a relative one; null when it names another
+ *  computer (file://host/...). */
+export function filePath(uri: string, cwd: string): string | null {
   try {
-    const u = new URL(uri);
+    const base = encodeURI(`file:///${cwd.replaceAll("\\", "/").replace(/^\//, "")}/`).replace(/[#?]/g, encodeURIComponent);
+    const u = new URL(noLine(uri).replace(/^(?=[a-z]:[\\/])/i, "file:///"), base);
     if (u.protocol !== "file:" || u.hostname) return null;
     const p = decodeURIComponent(u.pathname);
     return /^\/[A-Za-z]:/.test(p) ? p.slice(1).replaceAll("/", "\\") : p;

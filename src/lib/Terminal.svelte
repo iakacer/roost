@@ -12,7 +12,7 @@
   import { openFile, termStart, termWrite, termResize, rexAttach, rexDetach, rexWrite, rexResize, pasteImage } from "./api";
   import { store, isShell, type Run } from "./store.svelte";
   import { prefs } from "./prefs.svelte";
-  import { filePath, pathLinks } from "./paths";
+  import { filePath, isFile, pathLinks } from "./paths";
   import { dragging } from "./drag";
   import { t } from "./i18n.svelte";
 
@@ -200,11 +200,11 @@
       allowProposedApi: true,
       theme: colors(),
       // Links (OSC 8) open in the browser; xterm's own handler asks with a dialog, then fails.
-      // Claude Code links the files it shows (file:///...).
+      // Claude Code links the files it shows (file:///..., or a path from the conversation's folder).
       linkHandler: {
         allowNonHttpProtocols: true,
-        activate: (e, uri) => (/^file:/i.test(uri) ? openPath(e, filePath(uri)) : openLink(uri)),
-        hover: (_e, uri) => void (/^file:/i.test(uri) && fileHint()),
+        activate: (e, uri) => (isFile(uri) ? openPath(e, filePath(uri, run.cwd)) : openLink(uri)),
+        hover: (_e, uri) => void (isFile(uri) && fileHint()),
         leave: noHint,
       },
     });
