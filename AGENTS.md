@@ -72,7 +72,7 @@ Use `pc`, Paperclip's own command line. It acts as this computer's agent and kee
 3. **`ai/MAP.md`:** update it if you added or moved a folder, route, script, repo, URL or shared file.
 4. **`ai/RULES.md`:** if the owner set a new standing rule or decision, add it with the date.
 5. **`ai/NOTES.md`:** add a watch-out for any code that would trip the next agent.
-6. **`ai/INDEX.md`:** add any new doc you wrote.
+6. **`ai/INDEX.md`:** add any new doc you wrote. **`ai/features.md`:** update the section of every feature you added, changed or removed.
 7. **Paperclip:** create a task for any work you found, then give yours to the reviewer (`pc tasks handoff`, in the table above). The report says what now works, the commit or PR, and what was skipped or failed. Do this last: it gives up the claim.
 
 Keep entries short. They are read by every agent, every session.
