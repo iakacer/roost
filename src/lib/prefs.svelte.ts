@@ -29,6 +29,7 @@ export const DENSITY = { 0: ["Compact", 24], 1: ["Standard", 28], 2: ["Roomy", 3
 export const WS_ICONS = [["folder", "Folder"], ["letter", "Letter"], ["tint", "Tinted"], ["color", "Colour"], ["none", "No icon"]] as const;
 export type WsIcon = (typeof WS_ICONS)[number][0];
 export const TERM_FONTS = ["MonaspaceArgon NF", "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "Fira Code", "Consolas"];
+export const TERM_SIZES = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as const;
 
 const DEFAULTS = {
   /** The interface language (i18n.svelte.ts). */
@@ -84,6 +85,8 @@ const DEFAULTS = {
   look: 2,
 };
 type Prefs = typeof DEFAULTS;
+/** What "Reset appearance" sets back: the choices on that page of Settings, nothing else. */
+const LOOK = ["theme", "accent", "zoom", "radius", "statusBar", "termFont", "termSize"] as const;
 
 /** The saved choices. Until 0.33 everything had a violet accent and every hibernated conversation an
  *  empty circle; both were defaults, saved along with any other choice, so they move on once. */
@@ -103,8 +106,7 @@ class Store {
     localStorage.setItem("prefs", JSON.stringify(this.p));
   }
   reset() {
-    this.p = { ...DEFAULTS };
-    localStorage.removeItem("prefs");
+    for (const k of LOOK) this.set(k, DEFAULTS[k]);
   }
 
   get colors() {

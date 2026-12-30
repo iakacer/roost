@@ -169,27 +169,87 @@ h3 {
 .field input::placeholder {
   color: var(--fg-3);
 }
-/* A menu to pick from: <span class="field pick"><select>…</select><Icon name="chevron" /></span> */
+/* What a <select> opens looks like the app's menus (.float; in a rule of its own, because a web view
+   too old for ::picker drops the whole rule and shows the system's list). */
+select,
+select::picker(select) {
+  appearance: base-select;
+}
+select {
+  align-items: center;
+}
+select::picker-icon {
+  display: none;
+}
+/* Under what was clicked, or over it where there is no room; half the window at most, so one of the
+   two always has enough. */
+select::picker(select) {
+  position-try: normal flip-block;
+  max-height: min(320px, 45vh);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+  margin: 4px 0;
+  padding: 4px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 8px 24px #0008;
+}
+option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 28px;
+  padding: 0 16px 0 8px;
+  border-radius: var(--r-sm);
+  background: var(--raised);
+  color: var(--fg-2);
+  font-weight: 400;
+}
+option:is(:hover, :focus-visible) {
+  outline: none;
+  background: color-mix(in srgb, var(--raised), var(--fg) 8%);
+  color: var(--fg);
+}
+option:checked {
+  color: var(--fg);
+}
+option::checkmark {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+}
+/* One of a few, at the end of a line: the one that is set and a small arrow, nothing round them until
+   the pointer comes. <span class="pick"><select>…</select><Icon name="chevron" size={14} /></span> */
 .pick {
+  flex: none;
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding: 0;
 }
 .pick select {
-  height: 100%;
-  padding: 0 28px 0 8px;
+  height: 28px;
+  padding: 0 24px 0 8px;
   border: 0;
-  outline: none;
-  appearance: none;
+  border-radius: var(--r-sm);
   background: none;
+  color: var(--fg-2);
+  cursor: pointer;
 }
-.pick option {
-  background: var(--raised);
+.pick select:is(:hover, :open) {
+  background: var(--hover);
+  color: var(--fg);
+}
+.pick select::picker(select) {
+  position-area: block-end span-inline-start;
 }
 .pick svg {
   position: absolute;
-  right: 8px;
+  right: 5px;
   rotate: 90deg;
   color: var(--fg-3);
   pointer-events: none;

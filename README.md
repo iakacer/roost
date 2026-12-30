@@ -32,7 +32,7 @@ memory, and they pick up where they left off when you click them.
   VS Code's Project Manager and adds every folder that has Claude Code conversations. You can
   import any other folder.
 - A live status for each conversation, reported by Claude itself: working, waiting for you, done,
-  idle, asleep or hibernated (no light; Settings > Appearance can give those an empty circle). A
+  idle, asleep or hibernated (no light; Settings > Sidebar can give those an empty circle). A
   folded project shows the lights of what goes on inside it. Conversations running somewhere else
   (VS Code, another terminal) show up too.
 - The sort button at the top of the sidebar picks the order: Recent (the latest conversation

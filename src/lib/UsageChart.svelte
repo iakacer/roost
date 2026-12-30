@@ -16,7 +16,7 @@
     label: string;
   } = $props();
 
-  const H = 132, PAD_L = 4, PAD_R = 86, PAD_T = 18, PAD_B = 4;
+  const H = 120, PAD_L = 4, PAD_R = 86, PAD_T = 18, PAD_B = 4;
   let w = $state(480);
   let hover = $state<number | null>(null);
 
@@ -95,6 +95,8 @@
   .chart {
     position: relative;
     min-width: 0;
+  }
+  .chart ~ :global(.chart) {
     margin-top: 16px;
   }
   .c-head {

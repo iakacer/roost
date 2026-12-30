@@ -338,10 +338,12 @@
       <div class="bar">
         <button class="ib" title={t("Attach files or images (or paste or drop them here)")} onclick={pick}><Icon name="plus" /></button>
         <select class="btn ghost" title={t("Model")} value={prefs.p.chatModel} onchange={(e) => setOpt("chatModel", e.currentTarget.value)}>
+          <button><selectedcontent></selectedcontent></button>
           <option value="">{chat.model && !prefs.p.chatModel ? pretty(chat.model) : t("Default model")}</option>
           {#each MODELS as [v, n]}<option value={v}>{n}</option>{/each}
         </select>
         <select class="btn ghost" title={t("Effort")} value={prefs.p.chatEffort} onchange={(e) => setOpt("chatEffort", e.currentTarget.value)}>
+          <button><selectedcontent></selectedcontent></button>
           <option value="">{t("Default effort")}</option>
           {#each EFFORTS as [v, n]}<option value={v}>{t(n)}</option>{/each}
         </select>
@@ -616,15 +618,11 @@
   .bar select {
     flex: 0 1 auto;
     min-width: 0;
-    appearance: none;
-    field-sizing: content;
     padding: 0 8px;
-    outline: none;
-    text-overflow: ellipsis;
   }
-  .bar option {
-    background: var(--raised);
-    color: var(--fg);
+  .bar selectedcontent {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .atts {
     display: flex;
