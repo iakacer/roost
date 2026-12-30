@@ -32,8 +32,6 @@ class Mods {
   /** On or off, as the person set it; unset: on, unless it runs commands. */
   on = $state<Record<string, boolean>>(JSON.parse(localStorage.getItem("modsOn") ?? "{}"));
   private sounds = new Map<string, Promise<ArrayBuffer>>();
-  /** The panel in the right-hand column instead of Files and Git: `<mod>/<panel>`, or "". */
-  shown = $state(localStorage.getItem("modPanel") ?? "");
 
   async load() {
     const r = await invoke<{ dir: string; mods: Mod[] }>("mods_list");
@@ -86,13 +84,6 @@ class Mods {
   /** The panels of mods that are on. */
   get panels() {
     return this.active.flatMap((m) => m.panels.map((p) => ({ key: `${m.id}/${p.id}`, mod: m, panel: p })));
-  }
-  /** The one shown, if its mod is still on. */
-  get panel() {
-    return this.panels.find((p) => p.key === this.shown);
-  }
-  show(key: string) {
-    localStorage.setItem("modPanel", (this.shown = key));
   }
   /** Where a mod's file is served (mods.rs `serve`). */
   url(mod: string, file: string) {

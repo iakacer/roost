@@ -43,6 +43,23 @@ memory, and they pick up where they left off when you click them.
 - Subagents listed under the conversation that started them, so you can read what they did.
 - Plain shells too (PowerShell, Command Prompt, Git Bash, zsh and so on) next to the conversations.
 
+### Your turn
+
+- The first page of the panel on the right lists what waits for you, over every project and every
+  Rex host: the conversations where Claude spoke last and you haven't replied, each with one
+  sentence that says what it needs from you. The number on its icon stays in sight when the panel
+  is folded.
+- An entry leaves when you reply, when you tick it, or when you put it off to another day (it
+  comes back on that day). Looking at it changes nothing. A deadline in Claude's message shows on
+  the entry, in red once it has passed.
+- Below it: what Claude is working on, what is finished and worth a look, and what comes later.
+- Claude Haiku does the sorting and writes the sentence, through the Claude Code login you already
+  have: about 2,000 tokens for a conversation you left unanswered. It sorts well but not
+  perfectly, so finished ones stay listed too. Settings > General turns it off; the list then
+  shows every unanswered conversation with its last words.
+- For another Rex host Roost reads Claude's screen there. When that computer sleeps, its entries
+  stay and say when it was last seen.
+
 ### A note when Claude finishes or needs you
 
 - A sound and a short note beside the sidebar when a conversation finishes or Claude needs an
@@ -86,7 +103,7 @@ memory, and they pick up where they left off when you click them.
 
 <img src="docs/github.png" align="right" width="360" alt="The Git panel with this branch's pull request, the open pull requests, and one of them open with its checks (made-up repository)">
 
-- A files and Git panel next to the conversation: file tree, search, changed files, a diff
+- Files and Git pages in the panel on the right, for the open conversation's folder: file tree, search, changed files, a diff
   against the last commit, an editor (Ctrl+S saves), worktrees and recent commits. Click a
   commit to see what it changed.
 - GitHub in the Git panel, read only: the current branch's pull request (review state and
@@ -114,9 +131,8 @@ memory, and they pick up where they left off when you click them.
   with their state. Opening one shows it with `claude attach`; Sleep stops it (`claude stop`) and
   opening it again starts it; Delete takes it off Claude's list too. When ← moves a conversation
   to the background, only the new one is listed.
-- The status bar counts what works, what waits for you and what Rex holds. Point at a count for
-  a quick list, or click it for the full list in Settings (Running, Conversations in Rex). In
-  every list a right-click sleeps, hibernates or deletes a conversation.
+- The status bar counts the conversations Rex holds. Point at it for a quick list, or click it
+  for the full list in Settings; Settings > Running lists every one that runs. In every list a right-click sleeps, hibernates or deletes a conversation.
 - The status bar also shows the memory and CPU that Roost, the Rex server and Claude Code use on
   this computer (with what they start, such as MCP servers), and nothing else. Point at it for
   each one; click it for Settings > Resources, with charts of the last 5 minutes, 30 minutes or
@@ -129,7 +145,7 @@ memory, and they pick up where they left off when you click them.
 - Five dark themes, accent colours, zoom, and the interface in 10 languages: English, 简体中文,
   繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil) and Русский.
 - Mods: a folder with a `mod.json` adds themes, sounds, commands in the right-click menus, hooks
-  (a command when a conversation finishes or needs you), or panels next to Files and Git (the
+  (a command when a conversation finishes or needs you), or pages in the panel on the right (the
   mod's own page, sealed off from the network and from Roost). Settings > Mods turns each on or
   off. How to make one: [docs/mods.md](docs/mods.md).
 

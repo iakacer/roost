@@ -20,9 +20,11 @@
   import { emit, onEvent } from "$lib/events";
   import { mods } from "$lib/mods.svelte";
   import ModPanel from "$lib/ModPanel.svelte";
+  import TurnPanel from "$lib/TurnPanel.svelte";
+  import { turn } from "$lib/turn.svelte";
   import { prefs, applyPrefs, THEMES, ACCENTS } from "$lib/prefs.svelte";
   import Palette, { type PaletteItem } from "$lib/Palette.svelte";
-  import { panel, showPanel } from "$lib/files.svelte";
+  import { panel, showPanel, filesFor } from "$lib/files.svelte";
   import { t } from "$lib/i18n.svelte";
   import { usage, watchUsage, GROUPS, COLORS, sum, cpuSum, bytes, pct } from "$lib/usage.svelte";
   import { update, watchUpdates, available, RELEASES, canInstall, installUpdate } from "$lib/update.svelte";
@@ -43,11 +45,31 @@
   let panelW = $state(Number(localStorage.getItem("panelW")) || 520);
   // On a narrow window the panel gives way, so the conversation keeps at least 400 px.
   let winW = $state(innerWidth);
-  let panelShown = $derived(Math.max(260, Math.min(panelW, winW - (prefs.p.sideHidden ? 0 : prefs.p.sidebar) - 400)));
+  const RAIL = 46;
+  let panelShown = $derived(Math.max(260, Math.min(panelW, winW - (prefs.p.sideHidden ? 0 : prefs.p.sidebar) - 400 - RAIL)));
 
   const dragPanel = (e: PointerEvent) =>
-    drag(e, (m) => (panelW = Math.max(260, Math.min(innerWidth - m.clientX - 8, innerWidth - prefs.p.sidebar - 320))),
+    drag(e, (m) => (panelW = Math.max(260, Math.min(innerWidth - m.clientX - 8 - RAIL, innerWidth - prefs.p.sidebar - 320 - RAIL))),
       () => localStorage.setItem("panelW", String(panelW)));
+
+  /** The folder Files and Git are about: the open conversation's, on this computer. */
+  let folder = $derived(store.open && !store.open.host ? store.open.cwd : null);
+  let modPanel = $derived(mods.panels.find((p) => panel.page === `mod:${p.key}`));
+  /** The page on screen: one that has nothing to show now gives way to "Your turn" until it has. */
+  let page = $derived(modPanel ? panel.page : folder && (panel.page === "files" || panel.page === "git") ? panel.page : "turn");
+  /** Its icon opens a page; the open page's own icon folds the panel to the icons. */
+  const pickPage = (p: string) => showPanel(!(panel.open && page === p), p);
+  let repo = $derived(folder ? filesFor(folder) : null);
+  // On its own: a derived value doesn't follow state it made itself (filesFor makes it).
+  let changes = $derived(repo?.changes?.length ?? 0);
+  // The Files and Git pages keep themselves up to date; for the number on the icon alone, slower.
+  $effect(() => {
+    const f = repo;
+    if (!f || (panel.open && (page === "files" || page === "git"))) return;
+    f.poll();
+    const id = setInterval(() => document.hasFocus() && f.poll(), 15_000);
+    return () => clearInterval(id);
+  });
   /** The splitter between two panes: the share of the first follows the pointer. */
   const dragRatio = (e: PointerEvent, n: Extract<Layout, { dir: string }>) => {
     const box = (e.currentTarget as HTMLElement).parentElement!.getBoundingClientRect();
@@ -326,7 +348,7 @@
   });
 
   onMount(() => {
-    store.init();
+    store.init().then(() => turn.start());
     mods.load().catch(() => {});
     addEventListener("roostpalette", () => (palette = true));
     // "Update now" in Settings > About Roost: the same as the status bar's.
@@ -503,13 +525,9 @@
     }
     if (JSON.stringify(next) !== JSON.stringify(notePos)) notePos = next;
   }
-  let totals = $derived(
-    store.workspaces.map(counts).reduce((a, c) => ({ working: a.working + c.working, blocked: a.blocked + c.blocked }), { working: 0, blocked: 0 }),
-  );
-
-  /** The status bar's lists, shown while the pointer is on an item: what runs in Rex, what
-   *  works, what waits (and, in Settings, all that runs). A row jumps to its conversation. */
-  type PeekKind = "rex" | "working" | "blocked" | "running" | "usage";
+  /** The status bar's lists, shown while the pointer is on an item: what runs in Rex (and, in
+   *  Settings, all that runs). A row jumps to its conversation. */
+  type PeekKind = "rex" | "running" | "usage";
   let peek = $state<{ kind: PeekKind; x: number; y: number } | null>(null);
   let peekTimer: ReturnType<typeof setTimeout> | undefined;
   function peekOpen(kind: PeekKind, e: Event) {
@@ -519,7 +537,7 @@
   }
   const peekClose = () => (clearTimeout(peekTimer), (peekTimer = setTimeout(() => (peek = null), 180)));
   const peekStay = () => clearTimeout(peekTimer);
-  const PEEK_HEAD = { rex: "Conversations in Rex", working: "Working", blocked: "Waiting for you", running: "Running", usage: "Resources" };
+  const PEEK_HEAD = { rex: "Conversations in Rex", running: "Running", usage: "Resources" };
   $effect(() => watchUsage(prefs.p.usage));
   let usageNow = $derived(usage.samples.at(-1));
 
@@ -531,12 +549,9 @@
       list = (store.rex?.convs ?? []).map(
         (c) => byId.get(c.id) ?? { id: c.id, title: c.label || c.id.slice(0, 8), cwd: "", ws: store.rex?.sessions.find((s) => s.session_id === c.session_id)?.label ?? "Rex" },
       );
-    } else if (kind === "running") {
+    } else {
       const rank = (c: Conv) => ["working", "starting", "blocked", "done"].indexOf(stateOf(c.id)) >>> 0; // working first, idle last
       list = all.filter((c) => store.awake(c.id)).sort((a, b) => rank(a) - rank(b));
-    } else {
-      const want = kind === "working" ? ["working", "starting"] : ["blocked", "done"];
-      list = all.filter((c) => want.includes(stateOf(c.id)));
     }
     const groups = new Map<string, Conv[]>();
     for (const c of list) groups.set(c.ws, [...(groups.get(c.ws) ?? []), c]);
@@ -576,7 +591,9 @@
         if (it !== "-" && "action" in it && !it.confirm && it.label !== t("Open")) out.push({ group: o.title, label: it.label, hint: it.hint, run: it.action });
     for (const it of headItems()) if (it !== "-" && "action" in it) out.push({ group: A, label: it.label, hint: it.hint, run: it.action });
     for (const w of store.workspaces) out.push({ group: A, label: t("New conversation in {name}", { name: w.name }), run: () => store.newConversation(w.path) });
-    if (o && !o.host) out.push({ group: A, label: panel.open ? t("Hide Files and Git") : t("Show Files and Git"), run: () => showPanel(!panel.open) });
+    for (const [p, name] of [["turn", t("Your turn")], ...(folder ? [["files", t("Files")], ["git", "Git"]] : [])])
+      if (!panel.open || page !== p) out.push({ group: A, label: t("Show {name}", { name }), run: () => showPanel(true, p) });
+    if (panel.open) out.push({ group: A, label: t("Hide the right panel"), run: () => showPanel(false) });
     out.push({ group: A, label: prefs.p.sideHidden ? t("Show sidebar") : t("Hide sidebar"), run: () => prefs.set("sideHidden", !prefs.p.sideHidden) });
     for (const it of sortItems()) if (it !== "-" && "action" in it) out.push({ group: S, label: `${t("Sidebar order")}: ${it.label}`, hint: it.icon ? "✓" : it.hint, run: it.action });
     for (const [tab, name] of [["general", "General"], ["notify", "Notifications"], ["look", "Appearance"], ["rex", "Rex"], ["mods", "Mods"], ["about", "About Roost"], ["running", "Running"]] as const)
@@ -637,6 +654,13 @@
       {/each}
     </div>
   {/if}
+{/snippet}
+
+{#snippet railBtn(p: string, name: string, icon: "turn" | "files" | "branch" | null, n: number, off = false)}
+  <button class="r" class:on={panel.open && page === p} title={name} aria-label={n ? `${name}, ${n}` : name} aria-pressed={panel.open && page === p} disabled={off} onclick={() => pickPage(p)}>
+    {#if icon}<Icon name={icon} size={18} />{:else}<span class="r-letter">{[...name][0]}</span>{/if}
+    {#if n}<i class:hot={p === "turn"}>{n > 99 ? "99+" : n}</i>{/if}
+  </button>
 {/snippet}
 
 <!-- Every terminal stays here, running, and is moved into the pane that shows it. -->
@@ -863,9 +887,6 @@
         <Icon name="search" size={13} /><span class="lbl">{t("Search")}</span><kbd>Ctrl K</kbd>
       </button>
       <span class="grow" data-tauri-drag-region></span>
-      {#if store.open && !store.open.host}
-        <button class="btn ghost" class:on={panel.open} title={t("Files, Git and the editor")} onclick={() => showPanel(!panel.open)}><Icon name="files" size={14} />{t("Files")} · Git</button>
-      {/if}
       {#if ownFrame}
         <div class="winbtns">
           <button title={t("Minimize")} onclick={() => win.minimize()}><Icon name="min" size={14} /></button>
@@ -883,17 +904,38 @@
           {@render tree(store.layout)}
         {/if}
       </div>
-      {#if store.open && panel.open && !store.open.host}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      {#if panel.open}
         <div class="splitter" onpointerdown={dragPanel} ondblclick={() => localStorage.setItem("panelW", String((panelW = 520)))} title={t("Drag to change the width, double-click to reset")}></div>
-        <section class="card files" style:width="{panelShown}px">
-          {#if mods.panel}
-            {#key mods.panel.key}<ModPanel mod={mods.panel.mod} panel={mods.panel.panel} />{/key}
-          {:else}
-            {#key folderKey(store.open.cwd)}<FilePanel cwd={store.open.cwd} />{/key}
-          {/if}
-        </section>
+      {:else}
+        <div class="gap"></div>
       {/if}
+      <div class="card side-panel">
+        {#if panel.open}
+          <section style:width="{panelShown}px">
+            {#if modPanel}
+              {#key modPanel.key}<ModPanel mod={modPanel.mod} panel={modPanel.panel} />{/key}
+            {:else if folder && page !== "turn"}
+              {#key folderKey(folder)}<FilePanel cwd={folder} view={page === "git" ? "git" : "files"} />{/key}
+            {:else}
+              <TurnPanel />
+            {/if}
+          </section>
+        {/if}
+        <!-- Above the line: every computer. Below: the open conversation's folder, and mods. -->
+        <nav class="rail">
+          {@render railBtn("turn", t("Your turn"), "turn", turn.count)}
+          <span class="r-sep"></span>
+          {@render railBtn("files", t("Files"), "files", 0, !folder)}
+          {@render railBtn("git", "Git", "branch", changes, !folder)}
+          {#each mods.panels as p (p.key)}
+            {@render railBtn(`mod:${p.key}`, p.panel.title, null, 0)}
+          {/each}
+          <span class="grow"></span>
+          <button class="r" title={panel.open ? t("Hide the right panel") : t("Show the right panel")} aria-label={panel.open ? t("Hide the right panel") : t("Show the right panel")}
+            onclick={() => showPanel(!panel.open)}><Icon name="panel" size={17} /></button>
+        </nav>
+      </div>
     </div>
 
     {#if prefs.p.statusBar}
@@ -905,16 +947,6 @@
           <span class="dot {store.rex.running && store.rex.apps ? 'working' : store.rex.running ? 'idle' : 'asleep'} still"></span>
           Rex{#if !store.rex.running} · {t("The server isn't running")}{/if}
           {#if store.rex.convs.length}<span class="st-n">· {t("{n} conversations", { n: store.rex.convs.length })}</span>{/if}
-        </button>
-      {/if}
-      {#if totals.working}
-        <button class="st-item" onclick={() => ((peek = null), openSettings("running"))} onpointerenter={(e) => peekOpen("working", e)} onpointerleave={peekClose}>
-          <span class="dot working still"></span>{t("{n} working", { n: totals.working })}
-        </button>
-      {/if}
-      {#if totals.blocked}
-        <button class="st-item" onclick={() => ((peek = null), openSettings("running"))} onpointerenter={(e) => peekOpen("blocked", e)} onpointerleave={peekClose}>
-          <span class="dot blocked"></span>{t("{n} waiting for you", { n: totals.blocked })}
         </button>
       {/if}
       <span class="grow"></span>
@@ -1698,10 +1730,19 @@
     height: 0;
     overflow: hidden;
   }
-  .files {
-    flex: none;
-    min-width: 0;
-  }
+  .gap { flex: none; width: 8px; }
+  .side-panel { flex: none; display: flex; min-width: 0; }
+  .side-panel > section { position: relative; min-width: 0; border-right: 1px solid var(--line); }
+  .rail { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; box-sizing: border-box; width: 45px; padding: 7px 0; }
+  .r { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--fg-3); }
+  .r:hover { background: var(--hover); color: var(--fg); }
+  .r.on { background: var(--accent-bg); color: var(--accent); }
+  .r:disabled { background: none; color: var(--fg-3); opacity: 0.35; }
+  .r i { position: absolute; top: -2px; right: -3px; box-sizing: border-box; min-width: 15px; padding: 0 4px; border-radius: 8px; background: var(--line-2); color: var(--fg);
+    font-size: 10px; font-style: normal; font-weight: 600; line-height: 15px; text-align: center; }
+  .r i.hot { background: #f2a33a; color: #1a1204; }
+  .r-sep { flex: none; width: 20px; border-top: 1px solid var(--line-2); margin: 3px 0; }
+  .r-letter { font-size: 14px; font-weight: 600; }
 
   .foot-gap {
     height: 8px;

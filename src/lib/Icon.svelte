@@ -31,6 +31,9 @@
     info: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 11v5 M12 7.5h.01",
     pulse: "M3 12h4l3-7l4 14l3-7h4",
     pr: "M6 3a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5z M6 8v8 M6 16a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5z M18 16a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5z M18 16V9a3 3 0 0 0-3-3h-4 M13 4l-2 2l2 2",
+    turn: "M4 13l2.5-8h11L20 13v6H4z M4 13h5a3 3 0 0 0 6 0h5",
+    clock: "M12 4a8.5 8.5 0 1 0 0 17a8.5 8.5 0 0 0 0-17z M12 8v4.5l3 2",
+    panel: "M4 5h16v14H4z M14.5 5v14",
     issue: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 10.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 0 0 0-3z",
   } as const;
   let { name, size = 15 }: { name: keyof typeof paths; size?: number } = $props();

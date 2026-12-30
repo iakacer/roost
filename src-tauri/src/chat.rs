@@ -24,7 +24,7 @@ pub struct Chats(Mutex<HashMap<String, Arc<Chat>>>);
 
 /// Ends Claude and everything it started (MCP servers, shells). Killing only the process leaves
 /// those running; with Claude installed by npm it is only the `cmd.exe` in front of node.
-fn end(child: &mut Child) {
+pub(crate) fn end(child: &mut Child) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

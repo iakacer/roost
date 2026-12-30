@@ -69,6 +69,8 @@ const DEFAULTS = {
   usage: true,
   /** A system notification for the same moments, while Roost isn't in front. */
   osNotes: true,
+  /** "Your turn": Claude Haiku sorts what conversations ended with and sums it up (turn.svelte.ts). */
+  turnSort: true,
   /** Ask GitHub once a day for a newer Roost (update.svelte.ts). */
   updates: true,
 };

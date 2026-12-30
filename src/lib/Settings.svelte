@@ -156,6 +156,12 @@
           {@render seg([["chat", "Chat"], ["terminal", "Terminal"]] as const, store.defaultView, (v) => store.setDefaultView(v))}
         </div>
       </section>
+      <section>
+        <label class="line">
+          <span class="grow">{t("Sort \"Your turn\" with Claude Haiku")}{@render tip(t("When a conversation ends and you don't reply, Haiku reads Claude's last message, decides whether it waits for you, and sums it up in one sentence. It uses your Claude plan, about 2,000 tokens each time. Off: the list shows every unanswered conversation with its last words."))}</span>
+          <input type="checkbox" class="switch" checked={prefs.p.turnSort} onchange={(e) => prefs.set("turnSort", e.currentTarget.checked)} />
+        </label>
+      </section>
       {#if store.hidden.length}
         <section>
           <div class="line">

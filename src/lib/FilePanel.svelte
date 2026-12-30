@@ -9,65 +9,9 @@
   import GhView from "./GhView.svelte";
   import { drag } from "./drag";
   import { t } from "./i18n.svelte";
-  import { mods } from "./mods.svelte";
 
-  /** The panel's two views, as tabs or both at once (side by side, or one over the other).
-   *  Drag a view's name to place it: onto a side to split, onto the middle to make tabs. */
-  type View = "files" | "git";
-  const NAMES: Record<View, string> = { files: "Files", git: "Git" };
-  type Lay = { mode: "tabs" | "cols" | "rows"; first: View; ratio: number };
-  let view = $state<View>((localStorage.getItem("panelView") as View) ?? "files");
-  let lay = $state<Lay>({ mode: "tabs", first: "files", ratio: 0.5, ...JSON.parse(localStorage.getItem("panelLayout") ?? "{}") });
-  const pick = (v: View) => localStorage.setItem("panelView", (view = v));
-  const saveLay = () => localStorage.setItem("panelLayout", JSON.stringify(lay));
-  const other = (v: View): View => (v === "files" ? "git" : "files");
-
-  type Zone = "left" | "right" | "top" | "bottom" | "center";
-  let region = $state<HTMLDivElement>();
-  let moving = $state<{ what: View; zone: Zone | null } | null>(null);
-  let dragged = false;
-  function zoneAt(m: PointerEvent): Zone | null {
-    const r = region!.getBoundingClientRect();
-    const x = (m.clientX - r.left) / r.width, y = (m.clientY - r.top) / r.height;
-    if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-    return x < 0.3 ? "left" : x > 0.7 ? "right" : y < 0.3 ? "top" : y > 0.7 ? "bottom" : "center";
-  }
-  function startMove(e: PointerEvent, what: View) {
-    if (e.button !== 0) return;
-    const [sx, sy] = [e.clientX, e.clientY];
-    dragged = false;
-    const onMove = (m: PointerEvent) => {
-      if (!moving && Math.hypot(m.clientX - sx, m.clientY - sy) < 6) return;
-      dragged = true;
-      document.body.classList.add("dragging");
-      moving = { what, zone: zoneAt(m) };
-    };
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      document.body.classList.remove("dragging");
-      const z = moving?.zone;
-      if (z === "center") (lay.mode = "tabs"), pick(what);
-      else if (z) {
-        lay.mode = z === "left" || z === "right" ? "cols" : "rows";
-        lay.first = z === "left" || z === "top" ? what : other(what);
-      }
-      if (z) saveLay();
-      moving = null;
-      window.dispatchEvent(new Event("roost-relayout"));
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp, { once: true });
-  }
-  const ZONE_WORDS: Record<Zone, string> = { left: "Place left", right: "Place right", top: "Place on top", bottom: "Place below", center: "Make tabs" };
-  const dragSplit = (e: PointerEvent) => {
-    const box = region!.getBoundingClientRect();
-    drag(e, (m) => {
-      const r = lay.mode === "cols" ? (m.clientX - box.left) / box.width : (m.clientY - box.top) / box.height;
-      lay.ratio = Math.max(0.2, Math.min(0.8, r));
-    }, saveLay);
-  };
-
-  let { cwd }: { cwd: string } = $props();
+  /** Two pages of the right-hand panel over one editor: the folder's files, or Git. */
+  let { cwd, view }: { cwd: string; view: "files" | "git" } = $props();
   let files = $derived(filesFor(cwd));
   let tab = $derived(files.tab);
   let treeH = $state(Number(localStorage.getItem("treeH")) || 260);
@@ -136,10 +80,6 @@
   {/each}
 {/snippet}
 
-{#snippet name(v: View)}
-  {t(NAMES[v])}{#if v === "git" && files.changes?.length}<span class="count">{files.changes.length}</span>{/if}
-{/snippet}
-
 {#snippet filesView()}
   <div class="find-wrap">
     <label class="find">
@@ -189,50 +129,14 @@
 
 <div class="panel">
   <div class="head">
-    {#if lay.mode === "tabs"}
-      {#each ["files", "git"] as const as v}
-        <button class="vtab" class:on={view === v} title={t("Click to switch; drag to a side of the panel to show both")}
-          onpointerdown={(e) => startMove(e, v)} onclick={() => !dragged && pick(v)}>
-          {@render name(v)}
-        </button>
-      {/each}
-    {:else}
-      <!-- Both views on screen: one click back to tabs (dragging a name to the middle does it too). -->
-      <button class="vtab merge" title={t("Drag a name to the middle to make tabs")}
-        onclick={() => ((lay.mode = "tabs"), saveLay(), window.dispatchEvent(new Event("roost-relayout")))}>{t("Make tabs")}</button>
-    {/if}
-    <!-- Panels of mods (ModPanel.svelte), shown instead of Files and Git. -->
-    {#each mods.panels as p (p.key)}
-      <button class="vtab mod" title={p.mod.name} onclick={() => mods.show(p.key)}>{p.panel.title}</button>
-    {/each}
+    <h2>{view === "git" ? "Git" : t("Files")}</h2>
     <span class="fill"></span>
     <button class="chip" title={t("Open {path} in the file manager", { path: cwd })} onclick={() => revealItemInDir(cwd)}>
       <Icon name="folder" size={12} />{baseName(cwd.replace(/[\\/]+$/, "")) || cwd}
     </button>
   </div>
-  <div class="tree" class:split={lay.mode !== "tabs"} class:full={!files.tabs.length} bind:this={region}
-    style:height={files.tabs.length ? `${treeH}px` : undefined}>
-    {#if lay.mode === "tabs"}
-      {@render (view === "git" ? gitView : filesView)()}
-    {:else}
-      <div class="halves {lay.mode}">
-        {#each [lay.first, other(lay.first)] as v, i (v)}
-          {#if i === 1}
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div class="splitter" class:y={lay.mode === "rows"} onpointerdown={dragSplit}
-              ondblclick={() => ((lay.ratio = 0.5), saveLay())} title={t("Drag to resize, double-click to split evenly")}></div>
-          {/if}
-          <section style:flex="{i ? 1 - lay.ratio : lay.ratio} 1 0">
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div class="sec-head" title={t("Drag to move; drag to the middle to make tabs")} onpointerdown={(e) => startMove(e, v)}>{@render name(v)}</div>
-            <div class="sec-body">{@render (v === "git" ? gitView : filesView)()}</div>
-          </section>
-        {/each}
-      </div>
-    {/if}
-    {#if moving?.zone}
-      <div class="drop {moving.zone}"><span>{t(NAMES[moving.what])} · {t(ZONE_WORDS[moving.zone])}</span></div>
-    {/if}
+  <div class="tree" class:full={!files.tabs.length} style:height={files.tabs.length ? `${treeH}px` : undefined}>
+    {@render (view === "git" ? gitView : filesView)()}
   </div>
 
   {#if files.tabs.length}
@@ -281,13 +185,8 @@
 
 <style>
   .panel { position: absolute; inset: 0; display: flex; flex-direction: column; }
-  .head { display: flex; align-items: center; gap: 2px; height: 38px; flex: none; padding: 0 12px; border-bottom: 1px solid var(--line); }
-  .vtab { display: flex; align-items: center; gap: 6px; padding: 4px 10px; cursor: grab; border-radius: var(--r-sm); color: var(--fg-2); font-weight: 600; }
-  .vtab:hover { background: var(--hover); color: var(--fg); }
-  .vtab.on { background: var(--raised); color: var(--fg); }
-  .vtab.mod,
-  .vtab.merge { cursor: pointer; }
-  .vtab.merge { padding: 3px 10px; background: var(--raised); font-size: 12px; font-weight: 500; }
+  .head { display: flex; align-items: center; gap: 8px; height: 38px; flex: none; padding: 0 12px; border-bottom: 1px solid var(--line); }
+  h2 { margin: 0; font-size: 13px; font-weight: 600; }
   .chip { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 2px 8px; border-radius: 5px; background: var(--raised);
     color: var(--fg-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chip:hover { color: var(--fg); }
@@ -298,23 +197,7 @@
   .find input::placeholder { color: var(--fg-3); }
   .find button { display: grid; place-items: center; color: var(--fg-3); }
   .tree { overflow: auto; flex: none; padding: 6px; position: relative; }
-  .tree.split { overflow: hidden; padding: 0; display: flex; }
-  .halves { flex: 1; min-width: 0; min-height: 0; display: flex; }
-  .halves.rows { flex-direction: column; }
-  .halves section { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-  .sec-head { flex: none; padding: 6px 10px; font-weight: 600; color: var(--fg-2); cursor: grab; border-bottom: 1px solid var(--line);
-    display: flex; align-items: center; gap: 6px; }
-  .sec-head:hover { color: var(--fg); }
-  .sec-body { flex: 1; min-height: 0; overflow: auto; padding: 6px; }
   .find-wrap { position: sticky; top: -6px; z-index: 1; margin: -6px -6px 6px; padding: 6px 6px 0; background: var(--panel); }
-  .drop { position: absolute; z-index: 5; display: grid; place-items: center; pointer-events: none; border-radius: var(--r-sm);
-    background: var(--accent-bg); outline: 2px solid var(--accent); outline-offset: -2px; transition: all 0.08s; }
-  .drop span { padding: 3px 10px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; }
-  .drop.left { inset: 4px 50% 4px 4px; }
-  .drop.right { inset: 4px 4px 4px 50%; }
-  .drop.top { inset: 4px 4px 50% 4px; }
-  .drop.bottom { inset: 50% 4px 4px 4px; }
-  .drop.center { inset: 4px; }
   .tree.full { flex: 1; }
   button { background: none; border: 0; text-align: left; }
   .sec, .row { box-sizing: border-box; display: flex; align-items: center; gap: 4px; width: 100%; border-radius: 5px; }

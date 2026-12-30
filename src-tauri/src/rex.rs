@@ -175,6 +175,8 @@ struct StatusRecord {
     state: String,
     #[serde(default)]
     kind: Option<String>,
+    #[serde(default)]
+    updated_at: Option<String>,
 }
 
 #[derive(Serialize, Default)]
@@ -568,6 +570,11 @@ pub async fn rex_only_waiting(id: String) -> Result<(String, String), String> {
     .map_err(|e| e.to_string())?
 }
 
+/// What a terminal on another Rex host shows, as text.
+pub(crate) fn capture(endpoint: &str, block: &str) -> Result<String, String> {
+    rex_on(Some(endpoint), &["--timeout", "8s", "capture", "-b", block, "--trim", "--unwrap"], None)
+}
+
 /// Another Rex host this machine's Rex knows (`rex hosts`), such as the Mac's server.
 #[derive(Serialize)]
 pub struct Host {
@@ -606,6 +613,8 @@ pub struct RemoteTerm {
     program: String,
     state: Option<String>,
     kind: Option<String>,
+    /// When Claude reported that state.
+    since: Option<String>,
     /// A lazy agent tab (such as claude-tab): the command that starts it again. With no
     /// state, it waits for Enter (asleep).
     tab: Option<Vec<String>>,
@@ -662,6 +671,7 @@ pub async fn rex_remote(endpoint: String) -> Remote {
                             program: b.program.unwrap_or_default(),
                             state: status.map(|r| r.state.clone()),
                             kind: status.and_then(|r| r.kind.clone()),
+                            since: status.and_then(|r| r.updated_at.clone()),
                             tab: b.tab,
                             block_label: b.block_label.unwrap_or_default(),
                         }

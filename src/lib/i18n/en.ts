@@ -8,5 +8,8 @@ const dict: Dict = {
   "({n} more characters)": { one: "({n} more character)", other: "({n} more characters)" },
   "{n} conversations": { one: "{n} conversation", other: "{n} conversations" },
   "{n} Rex apps connected": { one: "{n} Rex app connected", other: "{n} Rex apps connected" },
+  "in {n} days": { one: "in {n} day", other: "in {n} days" },
+  "{n} days overdue": { one: "{n} day overdue", other: "{n} days overdue" },
+  "{n} days left": { one: "{n} day left", other: "{n} days left" },
 };
 export default dict;

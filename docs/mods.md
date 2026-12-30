@@ -51,7 +51,7 @@ Every field except `api` and `name` can be left out.
 | `sounds` | Files in the mod's folder for `done` (a conversation finished) and `input` (Claude needs an answer). wav or mp3, at most 10 MB each. Pick them in Settings > General > Sound set. |
 | `commands` | Items for the right-click menu of a conversation (`"conversation"`) or a workspace (`"workspace"`). With `"in": []` a command shows in no menu, and only the mod's panel can run it. |
 | `hooks` | Run one of the mod's commands when a conversation finishes (`"done"`) or needs an answer (`"input"`). See [Hooks](#hooks). |
-| `panels` | Pages in the mod's folder, shown as tabs next to Files and Git. See [Panels](#panels). |
+| `panels` | Pages in the mod's folder, shown in the panel on the right, each with an icon (its title's first letter) under Files and Git. See [Panels](#panels). |
 | `permissions` | What its panels may ask for beyond the basics. Roost 0.16 knows `"conversations"`; others are ignored. |
 
 ### Theme colours

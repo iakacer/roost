@@ -104,12 +104,7 @@
 
 <div class="panel">
   <div class="head">
-    {#each [["files", "Files"], ["git", "Git"]] as [v, name]}
-      <button class="vtab" onclick={() => (localStorage.setItem("panelView", v), mods.show(""))}>{t(name)}</button>
-    {/each}
-    {#each mods.panels as p (p.key)}
-      <button class="vtab" class:on={p.key === mods.shown} title={p.mod.name} onclick={() => mods.show(p.key)}>{p.panel.title}</button>
-    {/each}
+    <h2 title={mod.name}>{panel.title}</h2>
   </div>
   <iframe bind:this={frame} title={panel.title} src={mods.url(mod.id, panel.entry)} sandbox="allow-scripts" onload={hello}></iframe>
 </div>
@@ -122,9 +117,7 @@
     min-height: 0;
   }
   .head { display: flex; align-items: center; gap: 2px; height: 38px; flex: none; padding: 0 12px; border-bottom: 1px solid var(--line); }
-  .vtab { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--fg-2); font-weight: 600; }
-  .vtab:hover { background: var(--hover); color: var(--fg); }
-  .vtab.on { background: var(--raised); color: var(--fg); }
+  h2 { margin: 0; font-size: 13px; font-weight: 600; }
   iframe {
     flex: 1;
     min-height: 0;

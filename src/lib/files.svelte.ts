@@ -186,8 +186,11 @@ const all: Record<string, Files> = {};
 export const filesFor = (cwd: string) => (all[folderKey(cwd)] ??= new Files(cwd));
 
 /** Whether the file panel is shown (for every conversation). */
-export const panel = $state({ open: localStorage.getItem("panel") !== "0" });
-export function showPanel(open: boolean) {
-  panel.open = open;
+/** The right-hand panel shows one page at a time: "turn" (every computer's), "files" and "git"
+ *  (the open conversation's folder), or a mod's panel (`mod:<key>`). */
+export const panel = $state({ open: localStorage.getItem("panel") !== "0", page: localStorage.getItem("panelPage") ?? "turn" });
+export function showPanel(open: boolean, page = panel.page) {
+  Object.assign(panel, { open, page });
   localStorage.setItem("panel", open ? "1" : "0");
+  localStorage.setItem("panelPage", page);
 }

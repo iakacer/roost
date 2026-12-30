@@ -98,7 +98,7 @@
     ["Read", "Write", "Edit", "MultiEdit", "NotebookEdit"].includes(b.name) ? b.input?.file_path ?? b.input?.notebook_path : undefined;
   function openFile(e: MouseEvent, b: Extract<Block, { kind: "tool" }>) {
     e.preventDefault(); // don't fold the tool open
-    showPanel(true);
+    showPanel(true, "files");
     filesFor(chat.cwd).open(fileOf(b)!, b.name !== "Read");
   }
   /** What "Allow for this conversation" would remember, from Claude's permission suggestions. */

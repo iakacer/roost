@@ -62,12 +62,13 @@ for name, files in {"lantern-api": ["main.go", "go.mod"], "field-notes": ["index
 def enc(path): return re.sub(r"[^A-Za-z0-9]", "-", path)
 def conv(cwd, title, msgs, ago_s):
     sid = str(uuid.uuid4())
+    at = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(now - ago_s))
     lines = []
     for role, content in msgs:
         if role == "user":
             lines.append({"type": "user", "message": {"role": "user", "content": content}, "cwd": cwd, "sessionId": sid})
         else:
-            lines.append({"type": "assistant", "message": {"id": "msg_" + uuid.uuid4().hex[:12], "role": "assistant", "content": content}, "cwd": cwd, "sessionId": sid})
+            lines.append({"type": "assistant", "message": {"id": "msg_" + uuid.uuid4().hex[:12], "role": "assistant", "content": content}, "cwd": cwd, "sessionId": sid, "timestamp": at})
     lines.append({"type": "ai-title", "aiTitle": title, "sessionId": sid})
     path = os.path.join(HOME, ".claude", "projects", enc(cwd), sid + ".jsonl")
     w(path, "".join(json.dumps(l, separators=(",", ":"), ensure_ascii=False) + "\n" for l in lines))
@@ -97,12 +98,12 @@ main = conv(web, "Add coupon codes to checkout", [
 ], 60)
 working = conv(web, "Fix the flaky cart test on CI", [("user", "The cart test fails on CI about one run in five. Find out why."), ("assistant", [{"type": "text", "text": "Looking at the test run logs."}])], 30)
 waiting = conv(P("lantern-api"), "Rate limit the /search endpoint", [("user", "Add rate limiting to /search, 30 requests a minute per key."), ("assistant", [{"type": "text", "text": "Should the limit apply per API key or per IP for anonymous calls?"}])], 300)
-conv(P("lantern-api"), "Health check for the load balancer", [("user", "Add a /healthz endpoint."), ("assistant", [{"type": "text", "text": "Added."}])], 3 * 3600)
-conv(P("lantern-api"), "Upgrade to Go 1.24", [("user", "Upgrade the project to Go 1.24."), ("assistant", [{"type": "text", "text": "Upgraded."}])], 26 * 3600)
-conv(P("field-notes"), "Summarise this week's interviews", [("user", "Summarise the interview notes from this week."), ("assistant", [{"type": "text", "text": "Here is the summary."}])], 2 * 3600)
-conv(P("field-notes"), "Tag notes by theme", [("user", "Tag every note by theme."), ("assistant", [{"type": "text", "text": "Tagged."}])], 4 * 86400)
-conv(P("dotfiles"), "Speed up zsh startup", [("user", "zsh takes two seconds to start. Make it faster."), ("assistant", [{"type": "text", "text": "Done."}])], 5 * 86400)
-conv(web, "Product page images load slowly", [("user", "Product images load slowly on mobile."), ("assistant", [{"type": "text", "text": "Fixed."}])], 7 * 3600)
+conv(P("lantern-api"), "Health check for the load balancer", [("user", "Add a /healthz endpoint."), ("assistant", [{"type": "text", "text": "Added `/healthz`: it answers 200 while the database is reachable, 503 otherwise. Deployed and checked, nothing left to do."}])], 3 * 3600)
+conv(P("lantern-api"), "Upgrade to Go 1.24", [("user", "Upgrade the project to Go 1.24."), ("assistant", [{"type": "text", "text": "The project builds on Go 1.24 and all tests pass, but I haven't merged it: the CI image is still on 1.22. Which way do you want it?\n\nA. Bump the shared CI image (other repos use it too)\nB. Pin 1.24 only for this repo"}])], 26 * 3600)
+conv(P("field-notes"), "Summarise this week's interviews", [("user", "Summarise the interview notes from this week."), ("assistant", [{"type": "text", "text": "The summary of the six interviews is in `week.md`. Have a look at the three quotes at the top, I picked them for the report."}])], 2 * 3600)
+conv(P("field-notes"), "Tag notes by theme", [("user", "Tag every note by theme."), ("assistant", [{"type": "text", "text": "All 214 notes are tagged. The archive export link from the old app stops working in 6 days: download it before then, I can't log in there for you."}])], 4 * 86400)
+conv(P("dotfiles"), "Speed up zsh startup", [("user", "zsh takes two seconds to start. Make it faster."), ("assistant", [{"type": "text", "text": "zsh now starts in 180 ms. The new prompt cache needs a week of use before I can tell whether it holds: say \"check zsh\" in 7 days and I'll compare."}])], 5 * 86400)
+conv(web, "Product page images load slowly", [("user", "Product images load slowly on mobile."), ("assistant", [{"type": "text", "text": "Images are lazy-loaded now and the page is 1.1 MB lighter. To put the smaller images live I need you to run `npm run deploy`: it asks for your password."}])], 7 * 3600)
 
 w(os.path.join(HOME, "project-manager.json"), json.dumps([{"name": n, "rootPath": P(n), "enabled": True} for n in ["acme-web", "lantern-api", "field-notes", "dotfiles"]]))
 

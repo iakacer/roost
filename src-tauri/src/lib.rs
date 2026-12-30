@@ -9,6 +9,7 @@ mod rexlink;
 mod running;
 mod sessions;
 mod term;
+mod turn;
 mod update;
 mod usage;
 
@@ -133,6 +134,8 @@ pub fn run() {
             hold::set_bypass,
             agents::claude_agents,
             agents::claude_agent,
+            turn::turn_read,
+            turn::turn_sort,
             usage::usage,
             github::gh_read,
             files::git_show,

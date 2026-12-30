@@ -1,7 +1,10 @@
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { t, lang } from "./i18n.svelte";
 
-export type Session = { id: string; title: string; modified: number };
+/** said: when Claude said the last thing, if nobody replied since. */
+export type Session = { id: string; title: string; modified: number; said?: string | null;
+  /** Claude has since written its own recap. */
+  recap?: boolean };
 export type Workspace = {
   name: string; path: string; saved: boolean; sessions: Session[];
   /** A linked git worktree: the repository's own folder and its branch (store.refresh fills these in). */
@@ -132,6 +135,8 @@ export const rexLabel = (server: string | null, sessionId: string, windowId: str
 export type RexHost = { label: string; endpoint: string };
 export const rexHosts = () => invoke<RexHost[]>("rex_hosts");
 export type RemoteTerm = { block_id: string; window_id: string; title: string; label: string; cwd: string; program: string; state: string | null; kind: string | null;
+  /** When Claude reported that state. */
+  since?: string | null;
   /** A lazy agent tab (claude-tab): the command that starts it again. No state: it waits for Enter. */
   tab: string[] | null;
   /** The pane's own name ("shell": none given). */
@@ -142,6 +147,13 @@ export type Remote = { online: boolean; sessions: { session_id: string; label: s
 export type RexNode = { block_id?: string; rect?: number[]; split?: { direction: string; ratio: number; before: RexNode; after: RexNode } };
 export type RexSplit = { window_id: string; focused?: string; layout: RexNode };
 export const rexRemote = (endpoint: string) => invoke<Remote>("rex_remote", { endpoint });
+/** What Claude said last on another host's terminal (`asking`: the question it shows), with a stamp of that text. */
+export const turnRead = (endpoint: string, block: string, asking: boolean) => invoke<{ text: string; stamp: string; recap: boolean } | null>("turn_read", { endpoint, block, asking });
+export type TurnItem = { id?: string; text?: string; written?: string };
+export type TurnSorted = { tail: string; group: string | null; say: string; date: string | null };
+/** Have Claude Haiku sort these (turn.rs); `ask` off: only each one's last paragraph. */
+export const turnSort = (items: TurnItem[], today: string, language: string, ask: boolean) =>
+  invoke<{ items: TurnSorted[]; error: string | null }>("turn_sort", { items, today, language, ask });
 export const rexDetach = (key: string) => invoke<void>("rex_detach", { key });
 let rexWrites: Promise<unknown> = Promise.resolve();
 export const rexWrite = (key: string, data: string) =>
