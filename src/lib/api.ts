@@ -151,6 +151,18 @@ export const rexRemote = (endpoint: string) => invoke<Remote>("rex_remote", { en
 export const turnRead = (endpoint: string, block: string, asking: boolean) => invoke<{ text: string; stamp: string; recap: boolean } | null>("turn_read", { endpoint, block, asking });
 export type TurnItem = { id?: string; text?: string; written?: string };
 export type TurnSorted = { tail: string; group: string | null; say: string; date: string | null };
+/** One conversation's report by Claude itself (Roost's plugin, plugin.rs). Times: that computer's, ISO. */
+export type TurnReport = {
+  id: string; cwd: string; block: string; started: string; asked: string; said: string; tail: string; busy: boolean;
+  items: { name: string; later: boolean; by: string | null; at: string; say: string }[];
+};
+/** `endpoint`: another Rex host; else this computer. */
+export const turnReports = (endpoint?: string) => invoke<TurnReport[]>("turn_reports", { endpoint });
+/** Roost's plugin there: none, on, old (this Roost has a newer one), off, other (a folder of that name that isn't it). */
+export type PluginState = "none" | "on" | "old" | "off" | "other";
+export const pluginState = (endpoint?: string) => invoke<PluginState>("plugin_state", { endpoint });
+export const pluginSet = (endpoint: string | undefined, on: boolean) => invoke<void>("plugin_set", { endpoint, on });
+
 /** Have Claude Haiku sort these (turn.rs); `ask` off: only each one's last paragraph. */
 export const turnSort = (items: TurnItem[], today: string, language: string, ask: boolean) =>
   invoke<{ items: TurnSorted[]; error: string | null }>("turn_sort", { items, today, language, ask });

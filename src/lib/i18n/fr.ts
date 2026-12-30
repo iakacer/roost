@@ -424,5 +424,11 @@ const dict: Dict = {
   "Show the right panel": "Afficher le panneau de droite",
   "Sort \"Your turn\" with Claude Haiku": "Trier « À vous » avec Claude Haiku",
   "When a conversation ends and you don't reply, Haiku reads Claude's last message, decides whether it waits for you, and sums it up in one sentence. It uses your Claude plan, about 2,000 tokens each time. Off: the list shows every unanswered conversation with its last words.": "Quand une conversation s'arrête et que vous ne répondez pas, Haiku lit le dernier message de Claude, décide s'il vous attend et le résume en une phrase. Cela utilise votre forfait Claude, environ 2 000 jetons à chaque fois. Désactivé : la liste montre toutes les conversations sans réponse avec leurs derniers mots.",
+  "Let Claude list here itself what waits for you": "Laisser Claude noter ici ce qui vous attend",
+  "Turn on": "Activer",
+  "Not now": "Pas maintenant",
+  "Adds Roost's plugin to Claude Code on: {list}. Works from each conversation's next start.": "Ajoute le plugin de Roost à Claude Code sur : {list}. Actif dès le prochain démarrage de chaque conversation.",
+  "Claude reports to \"Your turn\" itself": "Claude signale lui-même dans « À vous »",
+  "Adds Roost's plugin to Claude Code on that computer (~/.claude/skills/roost). Claude then lists each open matter in its own words and strikes it once it is settled, from each conversation's next start. Conversations without it are sorted as below.": "Ajoute le plugin de Roost à Claude Code sur cet ordinateur (~/.claude/skills/roost). Dès le prochain démarrage de chaque conversation, Claude note chaque point en suspens avec ses mots et le raye une fois réglé. Les conversations sans plugin sont triées comme ci-dessous.",
 };
 export default dict;

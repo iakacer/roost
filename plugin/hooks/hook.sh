@@ -1,0 +1,55 @@
+#!/bin/sh
+# The plugin's hooks: hook.sh start|asked|allow|said, with the hook's JSON on stdin. Plain sh and
+# sed, so nothing else has to be installed. A conversation's file, one line per thing, tabs between:
+#   start  <time> <folder> <Rex block>
+#   asked  <time>                       the user's last message
+#   said   <time> <1: work goes on in the background> <the last paragraph Claude wrote, as a JSON string>
+#   need|later <name> <day> <time> <sentence>    (bin/roost writes these)
+# A program's own `claude -p` is nobody's conversation (Roost's chat, one too, sets ROOST).
+case "$CLAUDE_CODE_ENTRYPOINT" in sdk*) [ -n "$ROOST" ] || exit 0 ;; esac
+in=$(tr -d '\n\r')
+field() { printf '%s' "$in" | sed -nE 's/.*"'"$1"'" *: *"((\\.|[^"\\])*)".*/\1/p'; }
+tab=$(printf '\t')
+
+if [ "$1" = allow ]; then
+  # A command of nothing but `roost need|later|done|list` needs no permission: it only writes the
+  # file above. Quoted words go first (in double quotes the shell still reads $, ` and \), then
+  # each part between ; or && has to be one, with nothing left that means something to a shell.
+  c=$(field command | sed 's/\\n/\
+/g; s/\\"/"/g; s/\\\\/\\/g' | sed -E "s/\"[^\"\$\`\\\\]*\"|'[^']*'/Q/g" | sed 's/&&/;/g; s/;/\
+/g' | grep -vE '^[[:space:]]*$')
+  [ -n "$c" ] || exit 0
+  printf '%s\n' "$c" | grep -qvE '^ *roost (need|later|done|list)( [A-Za-z0-9 ._-]*)?$' && exit 0
+  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"Only writes the list Roost shows"}}'
+  exit 0
+fi
+
+id=$(field session_id)
+case "$id" in ""|*[!A-Za-z0-9-]*) exit 0 ;; esac
+dir="${ROOST_TURNS:-$HOME/.claude/roost/turns}"; f="$dir/$id"
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+# Put a line in place of the one of the same kind.
+put() {
+  mkdir -p "$dir" || exit 0
+  { printf '%s\n' "$1"; [ -f "$f" ] && grep -v "^${1%%"$tab"*}$tab" "$f"; true; } > "$f.$$" && mv "$f.$$" "$f"
+}
+open_ones() { [ -f "$f" ] && grep -E "^(need|later)$tab" "$f" | awk -F"$tab" '{ print "- " $1 " " $2 ($3 == "" ? "" : " (" $3 ")") ": " $5 }'; }
+
+case "$1" in
+  start)
+    chmod +x "${CLAUDE_PLUGIN_ROOT:-$(dirname "$0")/..}/bin/roost" 2>/dev/null
+    put "start$tab$now$tab$(field cwd | sed 's/\\\\/\\/g')$tab$REX_BLOCK"
+    find "$dir" -type f -mtime +90 -exec rm -f {} + 2>/dev/null
+    cat "$(dirname "$0")/start.md"
+    o=$(open_ones); [ -n "$o" ] && printf '\nOn the list from this conversation:\n%s\n' "$o"
+    ;;
+  asked)
+    put "asked$tab$now"
+    o=$(open_ones); [ -n "$o" ] && printf 'Still on the user'"'"'s Roost list from this conversation (`roost done <name>` for each one this settles):\n%s\n' "$o"
+    ;;
+  said)
+    bg=0; printf '%s' "$in" | grep -qE '"background_tasks" *: *\[ *\{' && bg=1
+    put "said$tab$now$tab$bg$tab$(field last_assistant_message | sed -E 's/(\\n|\\r| )+$//; s/.*\\n\\n//' | cut -c1-1500)"
+    ;;
+esac
+exit 0

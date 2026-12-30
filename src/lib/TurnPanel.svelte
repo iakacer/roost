@@ -40,6 +40,17 @@
     menu = at;
   }
 
+  let turningOn = $state(false);
+  async function turnOn() {
+    turningOn = true;
+    try {
+      for (const h of turn.offer) await turn.setPlugin(h, true);
+    } catch (e) {
+      store.error = String(e);
+    }
+    turningOn = false;
+  }
+
   /** The right end of a row: the day it is about, else how long it has waited. */
   function when(e: Entry): { text: string; tone: "" | "late" | "soon" } {
     if (e.date) {
@@ -85,14 +96,14 @@
       {name}<span class="n">{list.length}</span><span class="chev" class:open={unfolded[k]}><Icon name="chevron" size={12} /></span>
     </button>
     {#if unfolded[k]}
-      {#each list as e (e.key)}{@render row(e)}{/each}
+      {#each list as e (e.id)}{@render row(e)}{/each}
     {/if}
   {/if}
 {/snippet}
 
 <div class="turn">
   <h2 class="sec mine">{t("Your turn")}{#if turn.count}<span class="n">{turn.count}</span>{/if}{#if turn.sorting}<span class="reading" title={t("Reading what is new…")}></span>{/if}</h2>
-  {#each all ? turn.mine : turn.mine.slice(0, SHOWN) as e (e.key)}
+  {#each all ? turn.mine : turn.mine.slice(0, SHOWN) as e (e.id)}
     {@render row(e)}
   {:else}
     <div class="none"><Icon name="check" size={14} />{t("Nothing waits for you")}</div>
@@ -102,6 +113,15 @@
   {/if}
   {#if turn.error}
     <div class="none" title={turn.error}><Icon name="info" size={14} />{t("Claude can't sort these now; they show their own last words")}</div>
+  {/if}
+
+  {#if turn.offer.length}
+    {@const on = turn.offer.map((h) => h || t("This computer")).join(", ")}
+    <div class="offer">
+      <span>{t("Let Claude list here itself what waits for you")}</span>
+      <button class="yes" disabled={turningOn} title={t("Adds Roost's plugin to Claude Code on: {list}. Works from each conversation's next start.", { list: on })} onclick={turnOn}>{t("Turn on")}</button>
+      <button class="no" title={t("Not now")} aria-label={t("Not now")} onclick={() => turn.decline()}><Icon name="close" size={12} /></button>
+    </div>
   {/if}
 
   {#if turn.busy.length}
@@ -159,6 +179,12 @@
   .act.on { background: #4cc47a; border-color: #4cc47a; color: #10130f; }
   .ticked .s { color: var(--fg-3); text-decoration: line-through; }
   .none { display: flex; align-items: center; gap: 7px; padding: 7px 10px; font-size: 12px; color: var(--fg-3); }
+  .offer { display: flex; align-items: center; gap: 8px; margin: 8px 2px 0; padding: 7px 6px 7px 10px; border-radius: var(--r-sm); font-size: 12px; background: var(--raised); color: var(--fg-2); }
+  .offer span { flex: 1; min-width: 0; }
+  .yes { flex: none; padding: 4px 9px; border-radius: 6px; font-size: 12px; background: var(--accent-bg); color: var(--accent); }
+  .yes:disabled { opacity: 0.5; }
+  .no { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 6px; color: var(--fg-3); }
+  .no:hover, .yes:hover { color: var(--fg); }
   .more { width: 100%; padding: 6px 10px; border-radius: var(--r-sm); font-size: 12px; color: var(--fg-3); }
   .more:hover { background: var(--hover); color: var(--fg-2); }
   .reading { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: reading 1.2s ease-in-out infinite; }

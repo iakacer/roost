@@ -190,7 +190,7 @@ fn take(said: &str, out: &mut [Sorted]) -> usize {
 }
 
 /// The last paragraph with words in it, without Markdown's marks.
-fn last_paragraph(text: &str) -> String {
+pub(crate) fn last_paragraph(text: &str) -> String {
     let own = |p: &&str| p.chars().any(char::is_alphanumeric) && !p.starts_with("[Claude's own recap");
     let p = text.split("\n\n").filter(own).last().unwrap_or("");
     let p = p.replace(['*', '`', '|'], "");

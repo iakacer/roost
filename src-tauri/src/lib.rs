@@ -4,6 +4,7 @@ mod files;
 mod github;
 mod hold;
 mod mods;
+mod plugin;
 mod rex;
 mod rexlink;
 mod running;
@@ -136,6 +137,9 @@ pub fn run() {
             agents::claude_agent,
             turn::turn_read,
             turn::turn_sort,
+            plugin::plugin_state,
+            plugin::plugin_set,
+            plugin::turn_reports,
             usage::usage,
             github::gh_read,
             files::git_show,

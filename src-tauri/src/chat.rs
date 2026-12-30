@@ -182,6 +182,7 @@ pub fn chat_start(
             cmd.env_remove(k);
         }
     }
+    cmd.env("ROOST", "chat"); // for the plugin's hooks: a person talks here
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

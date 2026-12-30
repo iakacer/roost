@@ -53,12 +53,18 @@ memory, and they pick up where they left off when you click them.
   comes back on that day). Looking at it changes nothing. A deadline in Claude's message shows on
   the entry, in red once it has passed.
 - Below it: what Claude is working on, what is finished and worth a look, and what comes later.
-- Claude Haiku does the sorting and writes the sentence, through the Claude Code login you already
-  have: about 2,000 tokens for a conversation you left unanswered. It sorts well but not
-  perfectly, so finished ones stay listed too. Settings > General turns it off; the list then
-  shows every unanswered conversation with its last words.
-- For another Rex host Roost reads Claude's screen there. When that computer sleeps, its entries
-  stay and say when it was last seen.
+- **Claude reports itself.** Turn this on in the panel (or Settings > General, per computer) and
+  Roost adds a small plugin to Claude Code there, in `~/.claude/skills/roost`. From a
+  conversation's next start, Claude puts each matter that needs you on the list in its own words,
+  with a deadline if there is one, and strikes it once it is settled. One conversation can have
+  several. It costs about 400 tokens at a conversation's start and a short command per matter;
+  what it reports stays in small files on that computer (`~/.claude/roost/turns`).
+- In conversations without the plugin, Claude Haiku reads Claude's last message, decides whether it
+  waits for you and writes the sentence, through the Claude Code login you already have: about
+  2,000 tokens for a conversation you left unanswered. It sorts well but not perfectly. Settings >
+  General turns it off; those conversations then show their last words.
+- The same goes for another Rex host: Roost reads the reports there, or without the plugin Claude's
+  screen. When that computer sleeps, its entries stay and say when it was last seen.
 
 ### A note when Claude finishes or needs you
 

@@ -72,7 +72,7 @@ pub(crate) fn rex(args: &[&str], input: Option<&str>) -> Result<String, String> 
 }
 
 /// The same, against another Rex host (`-S <address>`).
-fn rex_on(server: Option<&str>, args: &[&str], input: Option<&str>) -> Result<String, String> {
+pub(crate) fn rex_on(server: Option<&str>, args: &[&str], input: Option<&str>) -> Result<String, String> {
     let path = locate().ok_or("Rex not found")?;
     let mut cmd = Command::new(path);
     if let Some(s) = server {

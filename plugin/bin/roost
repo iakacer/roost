@@ -1,0 +1,25 @@
+#!/bin/sh
+# The list of what waits for the user in this conversation, which Roost shows with all the others.
+usage() { echo 'usage: roost need <name> "<sentence>" [--by YYYY-MM-DD] | roost later <name> "<sentence>" --by YYYY-MM-DD | roost done <name> | roost list' >&2; exit 2; }
+id="$CLAUDE_CODE_SESSION_ID"
+case "$id" in ""|*[!A-Za-z0-9-]*) echo "roost: not in a Claude Code conversation" >&2; exit 2 ;; esac
+dir="${ROOST_TURNS:-$HOME/.claude/roost/turns}"; f="$dir/$id"; tab=$(printf '\t')
+mkdir -p "$dir" && touch "$f" || exit 1
+kind="$1"; name="$2"
+case "$kind" in
+  list) grep -E "^(need|later)$tab" "$f"; exit 0 ;;
+  need|later|done) ;;
+  *) usage ;;
+esac
+case "$name" in ""|-*|*[!A-Za-z0-9._-]*) echo "roost: a name is letters, digits, dots and dashes" >&2; exit 2 ;; esac
+line=""
+if [ "$kind" != done ]; then
+  say=$(printf '%s' "$3" | tr '\t\n\r' '   '); by=""
+  [ -n "$say" ] || usage
+  if [ -n "$4" ]; then [ "$4" = --by ] && by="$5" || usage; fi
+  case "$by" in ""|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "roost: --by takes a day as YYYY-MM-DD" >&2; exit 2 ;; esac
+  [ "$kind$by" = later ] && usage
+  line="$kind$tab$name$tab$by$tab$(date -u +%Y-%m-%dT%H:%M:%SZ)$tab$say"
+fi
+{ grep -vE "^(need|later)$tab$(printf '%s' "$name" | sed 's/\./\\./g')$tab" "$f"; [ -n "$line" ] && printf '%s\n' "$line"; } > "$f.$$"
+mv "$f.$$" "$f" && echo "ok, $(grep -cE "^(need|later)$tab" "$f") on the list"

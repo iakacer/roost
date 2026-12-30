@@ -17,6 +17,7 @@
   import { update, checkUpdate, available, RELEASES, canInstall } from "./update.svelte";
   import { chime } from "./sound";
   import { mods } from "./mods.svelte";
+  import { turn } from "./turn.svelte";
   import { usage, GROUPS, COLORS, sum, cpuSum, bytes, pct } from "./usage.svelte";
   import UsageChart from "./UsageChart.svelte";
 
@@ -79,6 +80,12 @@
     } finally {
       busy = false;
     }
+  }
+  async function report(host: string, box: HTMLInputElement) {
+    busy = true;
+    await turn.setPlugin(host, box.checked).catch((e) => (store.error = String(e)));
+    box.checked = turn.plugin[host] === "on";
+    busy = false;
   }
   const SLEEP = [[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hour"], [0, "Never"]] as const;
   const HOST = [["auto", "Auto"], ["rex", "Rex"], ["roost", "Roost"]] as const;
@@ -155,6 +162,17 @@
           <span class="grow">{t("Open conversations as")}{@render tip(t("Each conversation remembers what you last picked for it."))}</span>
           {@render seg([["chat", "Chat"], ["terminal", "Terminal"]] as const, store.defaultView, (v) => store.setDefaultView(v))}
         </div>
+      </section>
+      <section>
+        <div class="line">
+          <span class="grow">{t("Claude reports to \"Your turn\" itself")}{@render tip(t("Adds Roost's plugin to Claude Code on that computer (~/.claude/skills/roost). Claude then lists each open matter in its own words and strikes it once it is settled, from each conversation's next start. Conversations without it are sorted as below."))}</span>
+        </div>
+        {#each ["", ...store.hosts.map((h) => h.label)] as h (h)}
+          <label class="line sub">
+            <span class="grow">{h || t("This computer")}</span>
+            <input type="checkbox" class="switch" disabled={busy || !turn.plugin[h] || turn.plugin[h] === "other" || Boolean(h && !store.remotes[h]?.online)} checked={turn.plugin[h] === "on" || turn.plugin[h] === "old"} onchange={(e) => report(h, e.currentTarget)} />
+          </label>
+        {/each}
       </section>
       <section>
         <label class="line">

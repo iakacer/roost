@@ -424,5 +424,11 @@ const dict: Dict = {
   "Show the right panel": "Rechte Leiste einblenden",
   "Sort \"Your turn\" with Claude Haiku": "„Du bist dran“ mit Claude Haiku sortieren",
   "When a conversation ends and you don't reply, Haiku reads Claude's last message, decides whether it waits for you, and sums it up in one sentence. It uses your Claude plan, about 2,000 tokens each time. Off: the list shows every unanswered conversation with its last words.": "Wenn eine Unterhaltung endet und du nicht antwortest, liest Haiku Claudes letzte Nachricht, entscheidet, ob sie auf dich wartet, und fasst sie in einem Satz zusammen. Das nutzt deinen Claude-Plan, etwa 2.000 Token pro Mal. Aus: Die Liste zeigt alle unbeantworteten Unterhaltungen mit ihren letzten Worten.",
+  "Let Claude list here itself what waits for you": "Claude selbst hier eintragen lassen, was auf dich wartet",
+  "Turn on": "Einschalten",
+  "Not now": "Nicht jetzt",
+  "Adds Roost's plugin to Claude Code on: {list}. Works from each conversation's next start.": "Fügt Claude Code das Roost-Plugin hinzu auf: {list}. Gilt ab dem nächsten Start jeder Unterhaltung.",
+  "Claude reports to \"Your turn\" itself": "Claude meldet selbst an „Du bist dran“",
+  "Adds Roost's plugin to Claude Code on that computer (~/.claude/skills/roost). Claude then lists each open matter in its own words and strikes it once it is settled, from each conversation's next start. Conversations without it are sorted as below.": "Fügt Claude Code auf diesem Computer das Roost-Plugin hinzu (~/.claude/skills/roost). Ab dem nächsten Start jeder Unterhaltung trägt Claude jede offene Sache in eigenen Worten ein und streicht sie, sobald sie erledigt ist. Unterhaltungen ohne Plugin werden wie unten sortiert.",
 };
 export default dict;

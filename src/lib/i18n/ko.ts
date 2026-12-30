@@ -424,5 +424,11 @@ const dict: Dict = {
   "Show the right panel": "오른쪽 패널 표시",
   "Sort \"Your turn\" with Claude Haiku": "Claude Haiku로 ‘내 차례’ 분류",
   "When a conversation ends and you don't reply, Haiku reads Claude's last message, decides whether it waits for you, and sums it up in one sentence. It uses your Claude plan, about 2,000 tokens each time. Off: the list shows every unanswered conversation with its last words.": "대화가 멈추고 답하지 않으면 Haiku가 Claude의 마지막 메시지를 읽고 나를 기다리는지 판단해 한 문장으로 요약합니다. Claude 요금제를 사용하며 한 번에 약 2,000토큰입니다. 끄면 답하지 않은 모든 대화가 마지막 말과 함께 표시됩니다.",
+  "Let Claude list here itself what waits for you": "나를 기다리는 일을 Claude가 직접 여기에 올리기",
+  "Turn on": "켜기",
+  "Not now": "나중에",
+  "Adds Roost's plugin to Claude Code on: {list}. Works from each conversation's next start.": "다음 컴퓨터의 Claude Code에 Roost 플러그인을 추가합니다: {list}. 각 대화가 다음에 시작될 때부터 적용됩니다.",
+  "Claude reports to \"Your turn\" itself": "Claude가 직접 \"내 차례\"에 보고",
+  "Adds Roost's plugin to Claude Code on that computer (~/.claude/skills/roost). Claude then lists each open matter in its own words and strikes it once it is settled, from each conversation's next start. Conversations without it are sorted as below.": "그 컴퓨터의 Claude Code에 Roost 플러그인을 추가합니다(~/.claude/skills/roost). 각 대화가 다음에 시작될 때부터 Claude가 남은 일을 직접 적고, 해결되면 지웁니다. 플러그인이 없는 대화는 아래 방식으로 분류됩니다.",
 };
 export default dict;

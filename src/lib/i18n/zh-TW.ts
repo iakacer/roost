@@ -424,5 +424,11 @@ const dict: Dict = {
   "Show the right panel": "展開右側欄",
   "Sort \"Your turn\" with Claude Haiku": "用 Claude Haiku 為「輪到你」分類",
   "When a conversation ends and you don't reply, Haiku reads Claude's last message, decides whether it waits for you, and sums it up in one sentence. It uses your Claude plan, about 2,000 tokens each time. Off: the list shows every unanswered conversation with its last words.": "對話停下、你沒回時，Haiku 讀 Claude 最後一段話，判斷是不是在等你，再寫成一句話。用的是你的 Claude 方案，每次約 2,000 token。關掉後，列表會列出所有沒回的對話和它們的原話。",
+  "Let Claude list here itself what waits for you": "讓 Claude 自己把等你的事列到這裡",
+  "Turn on": "開啟",
+  "Not now": "暫不",
+  "Adds Roost's plugin to Claude Code on: {list}. Works from each conversation's next start.": "為這些電腦的 Claude Code 裝上 Roost 外掛：{list}。每個對話下次啟動後生效。",
+  "Claude reports to \"Your turn\" itself": "讓 Claude 自己向「輪到你」回報",
+  "Adds Roost's plugin to Claude Code on that computer (~/.claude/skills/roost). Claude then lists each open matter in its own words and strikes it once it is settled, from each conversation's next start. Conversations without it are sorted as below.": "為那台電腦的 Claude Code 裝上 Roost 外掛（~/.claude/skills/roost）。之後 Claude 會自己寫下每件還沒定的事，辦完了自己劃掉，每個對話下次啟動後生效。沒有外掛的對話按下面的方式分類。",
 };
 export default dict;

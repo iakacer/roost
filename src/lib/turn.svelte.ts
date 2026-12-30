@@ -1,8 +1,10 @@
 // "Your turn": the conversations, on this computer and on the other Rex hosts, where Claude
-// spoke last and the person hasn't answered. Claude Haiku (turn.rs) says for each whether it
-// waits for them, in one sentence, with a date if there is one. An entry leaves when they
-// answer, tick it, or put it off to a day; looking at it changes nothing.
-import { turnRead, turnSort, type RexHost, type RemoteTerm } from "./api";
+// spoke last and the person hasn't answered. With Roost's plugin (plugin.rs) Claude itself
+// reports each matter that waits for them, and strikes it when it is settled. In a conversation
+// without it, Claude Haiku (turn.rs) says from the last message whether it waits for them, in one
+// sentence, with a date if there is one. An entry leaves when they answer, tick it, or put it off
+// to a day; looking at it changes nothing.
+import { turnRead, turnSort, turnReports, pluginState, pluginSet, type PluginState, type RemoteTerm, type TurnReport } from "./api";
 import { store, tabAsleep } from "./store.svelte";
 import { prefs } from "./prefs.svelte";
 import { LANGS, lang } from "./i18n.svelte";
@@ -10,6 +12,8 @@ import { LANGS, lang } from "./i18n.svelte";
 /** N: waits for the person. O: finished, worth a look. D: later. */
 export type TurnGroup = "N" | "O" | "D";
 export type Entry = {
+  /** Its own: the conversation's key, with the matter's name if Claude reported it. */
+  id: string;
   key: string;
   project: string;
   title: string;
@@ -47,8 +51,12 @@ type Kept = {
   marks: Record<string, Mark>;
   /** What was last read on other hosts: it stays while they are away. */
   far: Record<string, Far>;
+  /** What Claude last reported there, by host. */
+  reports: Record<string, TurnReport[]>;
   /** When each host last answered. */
   seen: Record<string, number>;
+  /** The plugin wasn't wanted: not offered again (Settings has it). */
+  declined?: boolean;
 };
 
 const DAY = 86_400_000;
@@ -75,9 +83,17 @@ function farState(term: RemoteTerm): "working" | "blocked" | "still" | null {
   return /^[\u2800-\u28ff]/.test(term.title) ? "working" : "still";
 }
 
+/** What changes when it has something new to say. */
+const sigOf = (x: RemoteTerm) => (farState(x) === "working" ? "working" : [farState(x), x.since, x.title].join());
+
+/** The last sign of life in a report. */
+const last = (r: TurnReport) => [r.started, r.asked, r.said].sort()[2];
+
+type Open = Omit<Entry, "id" | "group" | "say" | "tail" | "date" | "ticked">;
+
 class Turn {
   private kept = $state<Kept>({
-    since: Date.now() - 14 * DAY, sorted: {}, marks: {}, far: {}, seen: {},
+    since: Date.now() - 14 * DAY, sorted: {}, marks: {}, far: {}, reports: {}, seen: {},
     ...JSON.parse(localStorage.getItem("turn") ?? "{}"),
   });
   private now = $state(Date.now());
@@ -90,18 +106,75 @@ class Turn {
   private reading = false;
   /** Other hosts' terminals: the state last read, and when. */
   private read: Record<string, { sig: string; at: number }> = {};
+  /** Where the plugin was looked for since the host came up. */
+  private checked = new Set<string>();
+  /** When each host's reports were last read. */
+  private readAt: Record<string, number> = {};
 
   private save() {
     localStorage.setItem("turn", JSON.stringify(this.kept));
   }
 
-  /** Every unanswered message, sorted or not. */
+  /** Claude's own reports on this computer. */
+  private here = $state.raw<TurnReport[]>([]);
+  /** Roost's plugin, by host ("": this computer); of one that is away, what it was. */
+  plugin = $state<Record<string, PluginState>>({});
+  /** By conversation; of several in one terminal of another host, the last one. */
+  private reports = $derived.by(() => {
+    const out = new Map<string, TurnReport & { host?: string }>(this.here.map((r) => [r.id, r]));
+    for (const [host, list] of Object.entries(this.kept.reports))
+      for (const r of list) {
+        const key = `rex:${host}:${r.block}`, was = out.get(key);
+        if (r.block && (!was || last(was) < last(r))) out.set(key, { ...r, host });
+      }
+    return out;
+  });
+  /** Claude's report, unless it has gone on without the plugin since. `said`: its last message. */
+  private report(key: string, said?: string | null) {
+    const r = this.reports.get(key);
+    if (!r || (!r.said && !r.items.length)) return;
+    return !said || Date.parse(r.said) > Date.parse(said) - 120_000 ? r : undefined;
+  }
+
+  /** What Claude reported: one entry for each open matter; without any, the finished work. */
+  private told = $derived.by(() => {
+    const out: Omit<Entry, "ticked">[] = [];
+    const add = (e: Pick<Entry, "key" | "project" | "title" | "cwd" | "host" | "gone">, r: TurnReport, working: boolean, said: string | null) => {
+      const all = { ...e, blocked: false, recap: false };
+      for (const m of r.items) {
+        // They have answered something and Claude is at it: it may be settled in a moment.
+        if (working && r.asked > m.at) continue;
+        out.push({ ...all, id: `${e.key}#${m.name}`, stamp: m.at, at: Date.parse(m.at), group: m.later ? "D" : "N", say: m.say, tail: "", date: m.by });
+      }
+      // Nothing reported: finished, unless its last words ask something after all. Work of its own
+      // in the background may bring it back in a moment (or it is a server that stays on).
+      if (r.items.length || working || !said || (r.busy && this.now - Date.parse(said) < 3_600_000)) return;
+      out.push({ ...all, id: e.key, stamp: said, at: Date.parse(said), group: /[?？][\s"'”’」』)）]*$/.test(r.tail) ? "N" : "O", say: r.tail, tail: "", date: null });
+    };
+    for (const w of store.workspaces)
+      for (const s of w.sessions) {
+        const r = this.report(s.id, s.said), st = store.statusOf(s.id);
+        if (r && st !== "blocked") add({ key: s.id, project: w.name, title: s.title, cwd: w.path, gone: false }, r, st === "working" || st === "starting", s.said ?? null);
+      }
+    for (const [key, { host }] of this.reports) {
+      const r = host && this.report(key);
+      if (!r) continue;
+      const term = store.remoteOf(key)?.term, st = term && farState(term);
+      if (st === "blocked") continue;
+      const title = (term && this.farTitle(host, term)) || base(r.cwd);
+      add({ key, host, project: base(r.cwd), title, cwd: r.cwd, gone: !term && Boolean(store.remotes[host]?.online) }, r, st === "working", r.said > r.asked ? r.said : null);
+    }
+    return out;
+  });
+
+  /** Every other unanswered message, sorted or not. */
   private open = $derived.by(() => {
-    const out: Omit<Entry, "group" | "say" | "tail" | "date" | "ticked">[] = [];
+    const out: Open[] = [];
     for (const w of store.workspaces)
       for (const s of w.sessions) {
         const st = store.statusOf(s.id);
         if (st === "working" || st === "starting" || (!s.said && st !== "blocked")) continue;
+        if (st !== "blocked" && this.report(s.id, s.said)) continue;
         const at = s.said ? Date.parse(s.said) : null;
         if (st !== "blocked" && at! < this.kept.since) continue;
         out.push({ key: s.id, project: w.name, title: s.title, cwd: w.path, stamp: s.said ?? "", at, blocked: st === "blocked", recap: Boolean(s.recap), gone: false });
@@ -110,6 +183,7 @@ class Turn {
       if (f.at && f.at < this.kept.since) continue;
       const term = store.remoteOf(key)?.term;
       if (term && farState(term) === "working") continue;
+      if (this.report(key) && !(f.blocked && term && farState(term) === "blocked")) continue;
       const gone = !term && Boolean(store.remotes[f.host]?.online);
       out.push({ key, project: f.project, title: f.title, cwd: f.cwd, host: f.host, stamp: f.stamp, at: f.at, blocked: f.blocked, recap: f.recap, gone });
     }
@@ -119,19 +193,25 @@ class Turn {
   private entries = $derived.by(() => {
     const today = isoDay(this.now);
     const out: Entry[] = [];
+    const all: Omit<Entry, "ticked">[] = [...this.told];
     for (const e of this.open) {
       const s = this.kept.sorted[e.key]?.stamp === e.stamp ? this.kept.sorted[e.key] : undefined;
-      const m = this.kept.marks[e.key]?.stamp === e.stamp ? this.kept.marks[e.key] : undefined;
-      const ticked = e.key in this.ticked;
-      if ((m?.done && !ticked) || (!s && !m && !e.blocked)) continue;
-      const date = m?.until ?? s?.d ?? null;
-      let group: TurnGroup = s?.g === "O" || s?.g === "F" ? "O" : s?.g === "D" ? "D" : "N";
+      if (!s && !e.blocked && this.kept.marks[e.key]?.stamp !== e.stamp) continue;
+      const group = s?.g === "O" || s?.g === "F" ? "O" : s?.g === "D" ? "D" : "N";
+      all.push({ ...e, id: e.key, group, say: s?.say || s?.tail || "", tail: s?.tail ?? "", date: s?.d ?? null });
+    }
+    for (const e of all) {
+      const m = this.kept.marks[e.id]?.stamp === e.stamp ? this.kept.marks[e.id] : undefined;
+      const ticked = e.id in this.ticked;
+      if (m?.done && !ticked) continue;
+      const date = m?.until ?? e.date;
+      let group = e.group;
       if (e.blocked) group = "N";
       else if (m?.until || group === "D") group = date && date <= today ? "N" : "D";
       if (e.gone && group === "O") continue;
       // Finished things are news for a few days.
       if (group === "O" && e.at && e.at < this.now - 3 * DAY) continue;
-      out.push({ ...e, group, say: s?.say || s?.tail || "", tail: s?.tail ?? "", date: group === "O" ? null : date, ticked });
+      out.push({ ...e, group, date: group === "O" ? null : date, ticked });
     }
     return out;
   });
@@ -156,12 +236,12 @@ class Turn {
       for (const s of store.remotes[h.label]?.sessions ?? [])
         for (const x of s.terms)
           if (farState(x) === "working")
-            out.push({ key: `rex:${h.label}:${x.block_id}`, project: base(x.cwd), title: this.farTitle(h, x), cwd: x.cwd, host: h.label, since: x.since ? Date.parse(x.since) : null });
+            out.push({ key: `rex:${h.label}:${x.block_id}`, project: base(x.cwd), title: this.farTitle(h.label, x), cwd: x.cwd, host: h.label, since: x.since ? Date.parse(x.since) : null });
     return out;
   });
 
   /** The conversation's name, which Claude writes in the terminal's title, else the tab's. */
-  private farTitle = (h: RexHost, x: RemoteTerm) => x.title.match(/^[✳\u2800-\u28ff]\s*(.+)/)?.[1] ?? store.remoteName(h.label, x);
+  private farTitle = (host: string, x: RemoteTerm) => x.title.match(/^[✳\u2800-\u28ff]\s*(.+)/)?.[1] ?? store.remoteName(host, x);
 
   /** When a host that has been away for a while last answered. */
   lastSeen(host: string): number | null {
@@ -171,17 +251,17 @@ class Turn {
 
   tick(e: Entry) {
     if (e.ticked) {
-      delete this.ticked[e.key];
-      delete this.kept.marks[e.key];
+      delete this.ticked[e.id];
+      delete this.kept.marks[e.id];
       return this.save();
     }
-    this.kept.marks[e.key] = { stamp: e.stamp, done: true, t: Date.now() };
-    const t = (this.ticked[e.key] = Date.now());
-    setTimeout(() => this.ticked[e.key] === t && delete this.ticked[e.key], 4000);
+    this.kept.marks[e.id] = { stamp: e.stamp, done: true, t: Date.now() };
+    const t = (this.ticked[e.id] = Date.now());
+    setTimeout(() => this.ticked[e.id] === t && delete this.ticked[e.id], 4000);
     this.save();
   }
   putOff(e: Entry, until: string) {
-    this.kept.marks[e.key] = { stamp: e.stamp, until, t: Date.now() };
+    this.kept.marks[e.id] = { stamp: e.stamp, until, t: Date.now() };
     this.save();
   }
 
@@ -192,14 +272,38 @@ class Turn {
   }
 
   start() {
-    // What hasn't come up for two months is over.
-    const old = Date.now() - 60 * DAY;
+    // What hasn't come up for three months is over.
+    const old = Date.now() - 100 * DAY; // longer than Claude's reports are kept (90)
     for (const list of [this.kept.sorted, this.kept.marks]) for (const [k, v] of Object.entries(list)) if (v.t < old) delete list[k];
+    this.checkPlugin("");
     setInterval(() => {
       this.now = Date.now();
       this.readFar();
-      this.sort();
+      // Claude's own reports first: what is in them needs no sorting.
+      turnReports().then((r) => (this.here = r), () => {}).then(() => this.sort());
     }, 5000);
+  }
+
+  /** Is the plugin on that computer? An earlier one than this Roost's is brought up to date. */
+  private async checkPlugin(host: string) {
+    const at = store.hosts.find((h) => h.label === host)?.endpoint;
+    try {
+      this.plugin[host] = await pluginState(at);
+      this.checked.add(host);
+      if (this.plugin[host] === "old") await this.setPlugin(host, true);
+    } catch {} // asked again when the host comes back
+  }
+  /** Have Claude report on that computer, from each conversation's next start, or no more. */
+  async setPlugin(host: string, on: boolean) {
+    await pluginSet(store.hosts.find((h) => h.label === host)?.endpoint, on);
+    this.plugin[host] = on ? "on" : "off";
+  }
+
+  /** The computers it could be on and isn't: the offer to turn it on, until declined. */
+  offer = $derived(this.kept.declined ? [] : ["", ...store.hosts.map((h) => h.label)].filter((h) => this.plugin[h] === "none" && (!h || store.remotes[h]?.online)));
+  decline() {
+    this.kept.declined = true;
+    this.save();
   }
 
   /** Read the other hosts' terminals where something changed since the last time. */
@@ -209,16 +313,32 @@ class Turn {
     let changed = false;
     for (const h of store.hosts) {
       const r = store.remotes[h.label];
-      if (!r?.online) continue;
+      if (!r?.online) {
+        this.checked.delete(h.label);
+        continue;
+      }
+      if (!this.checked.has(h.label)) await this.checkPlugin(h.label);
       if (Date.now() - (this.kept.seen[h.label] ?? 0) > 60_000) (this.kept.seen[h.label] = Date.now()), (changed = true);
-      for (const x of r.sessions.flatMap((s) => s.terms)) {
+      const terms = r.sessions.flatMap((s) => s.terms);
+      // Claude's reports: when something there changed, and now and then (a short turn can pass
+      // between two looks).
+      const moved = terms.some((x) => farState(x) && this.read[`rex:${h.label}:${x.block_id}`]?.sig !== sigOf(x));
+      if (moved || Date.now() - (this.readAt[h.label] ?? 0) > 60_000) {
+        try {
+          const now = await turnReports(h.endpoint);
+          if (JSON.stringify(now) !== JSON.stringify(this.kept.reports[h.label] ?? [])) (this.kept.reports[h.label] = now), (changed = true);
+          // Once more in a moment after a change: Claude's hook may still have been writing.
+          this.readAt[h.label] = Date.now() - (moved ? 57_000 : 0);
+        } catch {} // gone again: next time
+      }
+      for (const x of terms) {
         const key = `rex:${h.label}:${x.block_id}`, st = farState(x), was = this.read[key];
         if (!st) continue;
-        const sig = st === "working" ? st : [st, x.since, x.title].join();
+        const sig = sigOf(x);
         // Again now and then: a short turn can pass between two looks.
         if (was?.sig === sig && (st === "working" || Date.now() - was.at < 300_000)) continue;
         this.read[key] = { sig, at: Date.now() };
-        if (st === "working") continue;
+        if (st === "working" || (st !== "blocked" && this.report(key))) continue;
         try {
           const now = await turnRead(h.endpoint, x.block_id, st === "blocked");
           const old = this.kept.far[key];
@@ -232,7 +352,7 @@ class Turn {
           }
           // Found at start, with no time on it: unknown, rather than "now".
           const at = x.since ? Date.parse(x.since) : was || old ? Date.now() : null;
-          this.kept.far[key] = { host: h.label, project: base(x.cwd), title: this.farTitle(h, x), cwd: x.cwd, ...now, at, blocked: st === "blocked" };
+          this.kept.far[key] = { host: h.label, project: base(x.cwd), title: this.farTitle(h.label, x), cwd: x.cwd, ...now, at, blocked: st === "blocked" };
           changed = true;
         } catch {
           delete this.read[key]; // gone again: next time
