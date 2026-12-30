@@ -85,7 +85,7 @@
 
 {#snippet row(e: Entry)}
   {@const w = when(e)}
-  <div class="it" class:on={store.open?.key === e.key} class:ticked={e.ticked}>
+  <div class="card it" class:on={store.open?.key === e.key} class:ticked={e.ticked}>
     <button class="go" title={hint(e)} disabled={Boolean(e.host) && !store.remoteOf(e.key)} onclick={() => show(e)}>
       <span class="say">{say(e)}</span>{#if e.blocked}<span class="dot blocked"></span>{/if}
     </button>
@@ -102,10 +102,11 @@
   </div>
 {/snippet}
 
+<!-- What asks for nothing: cards without a ground of their own. -->
 {#snippet folded(k: string, name: string, list: Entry[])}
   {#if list.length}
     <button class="sec" aria-expanded={Boolean(unfolded[k])} onclick={() => fold(k)}>
-      <span class="fill">{name}</span>{#if !unfolded[k]}<span class="n">{list.length}</span>{/if}<span class="chev" class:open={unfolded[k]}><Icon name="chevron" size={14} /></span>
+      <span>{name}</span><span class="n fill">{list.length}</span><span class="chev" class:open={unfolded[k]}><Icon name="chevron" size={14} /></span>
     </button>
     {#if unfolded[k]}
       {#each list as e (e.id)}{@render row(e)}{/each}
@@ -113,7 +114,7 @@
   {/if}
 {/snippet}
 
-<div class="phead"><h2>{t("Your turn")}</h2></div>
+<div class="phead"><h2>{t("Your turn")}{#if turn.count}<span class="n">{turn.count}</span>{/if}</h2></div>
 <div class="turn scroll">
   {#each all ? turn.mine : turn.mine.slice(0, SHOWN) as e (e.id)}
     {@render row(e)}
@@ -137,9 +138,9 @@
   {/if}
 
   {#if turn.busy.length}
-    <h2 class="sec">{t("Working")}</h2>
+    <h2 class="sec"><span>{t("Working")}</span><span class="n">{turn.busy.length}</span></h2>
     {#each turn.busy as b (b.key)}
-      <div class="it" class:on={store.open?.key === b.key}>
+      <div class="card it" class:on={store.open?.key === b.key}>
         <button class="go" onclick={() => show(b)}><span class="say">{b.title}</span><span class="dot working"></span></button>
         <div class="from">{@render from(b)}<span class="when">{b.since ? ago(b.since) : ""}</span></div>
       </div>
@@ -154,44 +155,36 @@
 
 <style>
   .phead {
-    padding: 0 10px 0 8px;
+    padding: 0 12px;
+  }
+  .phead .n {
+    margin-left: 8px;
   }
   .turn {
     flex: 1;
-    padding-bottom: 16px;
+    padding: 12px 0 16px;
   }
   .sec {
     margin-top: 24px;
   }
-  /* What Claude says, then which project it is about, on which computer, since when. All of it is
+  /* One matter, one card: what Claude says, then which project it is about, on which computer, since when. All of it is
      the button (.go::after). What else can be done comes up before the time. */
   .it {
     position: relative;
-    padding: 8px 8px 6px;
-    border-radius: var(--r-sm);
+    padding: 10px 12px 8px;
   }
-  .it + .it::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 8px;
-    right: 8px;
-    border-top: 1px solid var(--line);
-    opacity: 0.6;
+  .it + .it {
+    margin-top: 8px;
   }
-  .it:is(.on, :hover)::before,
-  .it:is(.on, :hover) + .it::before {
-    display: none;
+  .sec ~ .it {
+    background: none;
   }
-  .it.on {
-    background: var(--sel);
+  .turn .it:is(:hover, :focus-within) {
+    background: color-mix(in srgb, var(--panel), var(--fg) 4%);
   }
-  .it:hover,
-  .it:focus-within {
-    background: var(--hover);
-  }
-  .it.on:hover {
-    background: var(--sel);
+  .turn .it.on {
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--line-2);
   }
   .go {
     display: flex;
@@ -207,7 +200,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    border-radius: var(--r-sm);
+    border-radius: var(--radius);
   }
   .go:focus-visible::after {
     outline: 2px solid var(--accent);
@@ -240,7 +233,7 @@
     align-items: center;
     gap: 8px;
     height: 20px;
-    margin-top: 2px;
+    margin-top: 4px;
     color: var(--fg-3);
     font-size: var(--small);
   }
@@ -282,8 +275,13 @@
     text-decoration: line-through;
   }
   .none {
-    padding: 5px 8px;
+    padding: 4px 12px;
     color: var(--fg-3);
+  }
+  .more {
+    margin-top: 4px;
+    padding: 0 12px;
+    font-size: var(--small);
   }
   .more:not(:hover) {
     color: var(--fg-3);
@@ -292,11 +290,10 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    margin-top: 12px;
-    padding: 8px 2px 8px 8px;
-    border-radius: var(--r-sm);
-    background: var(--panel);
-    color: var(--fg-2);
+    margin-top: 16px;
+    padding: 0 0 0 12px;
+    color: var(--fg-3);
+    font-size: var(--small);
   }
   .picker {
     position: fixed;

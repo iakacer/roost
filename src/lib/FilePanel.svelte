@@ -100,9 +100,10 @@
   <GitPanel {cwd} onopen={(kind, ref, name) => files.openView(kind, ref, name)}>
     {#if files.changes?.length}
       <button class="sec" aria-expanded={files.showChanges} onclick={() => (files.showChanges = !files.showChanges)}>
-        <span class="fill">{t("Changes")}</span><span class="n">{files.changes.length}</span><span class="chev" class:open={files.showChanges}><Icon name="chevron" size={14} /></span>
+        <span>{t("Changes")}</span><span class="n fill">{files.changes.length}</span><span class="chev" class:open={files.showChanges}><Icon name="chevron" size={14} /></span>
       </button>
       {#if files.showChanges}
+        <div class="card">
         {#each files.changes as c (c.path)}
           <button class="item" class:on={files.active === c.path} class:gone={c.status === "D"} disabled={c.status === "D"}
             title="{files.rel(c.path)}&#10;{word[c.status] ? t(word[c.status]) : c.status}" onclick={() => files.open(c.path, true)}
@@ -112,6 +113,7 @@
             <span class="meta" class:conflict={c.status === "C"}>{c.status}</span>
           </button>
         {/each}
+        </div>
       {/if}
     {:else if files.changes}
       <div class="sec">{t("Changes")}</div>
@@ -131,7 +133,7 @@
     {#if query}<button class="ib s" title={t("Clear")} aria-label={t("Clear")} onclick={() => (query = "")}><Icon name="close" size={14} /></button>{/if}
   </label>
 {/if}
-<div class="tree scroll" class:full={!files.tabs.length} style:height={files.tabs.length ? `${treeH}px` : undefined}>
+<div class="tree scroll" class:git={view === "git"} class:full={!files.tabs.length} style:height={files.tabs.length ? `${treeH}px` : undefined}>
   {@render (view === "git" ? gitView : filesView)()}
 </div>
 
@@ -182,7 +184,7 @@
 
 <style>
   .phead {
-    padding: 0 4px 0 8px;
+    padding: 0 4px 0 12px;
   }
   .where {
     flex: 0 1 auto;
@@ -209,6 +211,9 @@
   }
   .tree {
     flex: none;
+  }
+  .tree.git {
+    padding-top: 12px;
   }
   .tree.full {
     flex: 1;
@@ -240,7 +245,7 @@
     text-decoration: line-through;
   }
   .none {
-    padding: 5px 8px;
+    padding: 4px 12px;
     color: var(--fg-3);
   }
   .pane {

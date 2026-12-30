@@ -1471,6 +1471,7 @@
     border-right: 1px solid var(--line);
   }
   .page.over {
+    background: var(--bg); /* as beside the conversation: its cards and buttons are lighter */
     position: absolute;
     z-index: 20;
     top: 0;

@@ -105,6 +105,7 @@
 {#if info === null}
   <div class="none" title={t("Not a git repository: no branches, changes or diffs.")}>{t("Not a git repository")}</div>
 {:else if info}
+  <div class="card">
   <div class="branch">
     <Icon name="branch" />
     <b>{info.branch ?? t("(detached HEAD)")}</b>
@@ -126,15 +127,17 @@
       {@render checks(b.statusCheckRollup)}
     </button>
   {/if}
+  </div>
 
   {@render children()}
 
   {#if gh.state === "ok"}
     {#each [["prs", "Pull requests", gh.prs.length], ["issues", "Issues", gh.issues.length]] as const as [k, name, n]}
       <button class="sec" aria-expanded={!folded[k]} onclick={() => fold(k)}>
-        <span class="fill">{t(name)}</span><span class="n">{n}</span><span class="chev" class:open={!folded[k]}><Icon name="chevron" size={14} /></span>
+        <span>{t(name)}</span><span class="n fill">{n}</span><span class="chev" class:open={!folded[k]}><Icon name="chevron" size={14} /></span>
       </button>
       {#if !folded[k]}
+        <div class="card">
         {#if k === "prs"}
           {#each gh.prs as p (p.number)}
             <button class="item" class:draft={p.isDraft} title="{p.title}&#10;{p.author?.login}, {p.headRefName}{p.isDraft ? `, ${t('Draft')}` : ''}" onclick={() => onopen("pr", String(p.number), `#${p.number}`)}>
@@ -160,6 +163,7 @@
             <div class="none">{t("None")}</div>
           {/each}
         {/if}
+        </div>
       {/if}
     {/each}
   {:else if GH_HINT[gh.state]}
@@ -179,6 +183,7 @@
     </form>
   {/if}
   {#if info.worktrees.length > 1}
+    <div class="card">
     {#each info.worktrees as w, i (w.path)}
       <button class="item" title={w.path} disabled={busy || w.current} onclick={(e) => wtMenu(e, w.path, i === 0)} oncontextmenu={(e) => wtMenu(e, w.path, i === 0)}>
         <span class="file">{base(w.path)}</span>
@@ -186,10 +191,12 @@
         {#if w.current}<span class="meta">{t("Current")}</span>{:else}<span class="ic"><Icon name="more" /></span>{/if}
       </button>
     {/each}
+    </div>
   {/if}
 
   {#if info.log.length}
     <div class="sec">{t("Recent commits")}</div>
+    <div class="card">
     {#each info.log as c (c.hash)}
       <button class="item" title="{c.hash} {c.subject}" onclick={() => onopen("commit", c.hash, c.hash.slice(0, 7))}>
         <span class="num hash">{c.hash}</span>
@@ -197,6 +204,7 @@
         <span class="meta">{ago(c.when * 1000)}</span>
       </button>
     {/each}
+    </div>
   {/if}
 {/if}
 {#if menu}<Menu at={menu} onclose={() => (menu = null)} />{/if}
@@ -208,6 +216,7 @@
   }
   .none.gh {
     margin-top: 16px;
+    padding: 0 12px;
   }
   .branch {
     display: flex;

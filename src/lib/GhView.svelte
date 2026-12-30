@@ -301,6 +301,7 @@
   }
   .sec {
     margin-top: 24px;
+    padding: 0 8px;
   }
   .talk {
     margin-top: 8px;

@@ -347,7 +347,15 @@ option::checkmark {
 .float .scroll {
   --under: var(--raised);
 }
-/* A heading in a list. .n: how many. */
+/* What belongs together in the right-hand panel: one matter, or the lines of one group. Its heading
+   (.sec) stands outside it, small and quiet, so the two can't be taken for each other. */
+.card {
+  padding: 4px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+/* A heading of a list. .n: how many. */
 .sec {
   display: flex;
   align-items: center;
@@ -355,12 +363,13 @@ option::checkmark {
   box-sizing: border-box;
   width: 100%;
   min-height: var(--row);
-  margin: 16px 0 0;
-  padding: 0 8px;
+  margin: 16px 0 4px;
+  padding: 0 12px;
   border: 0;
   border-radius: var(--r-sm);
   background: none;
-  color: var(--fg);
+  color: var(--fg-3);
+  font-size: var(--small);
   font-weight: 600;
   text-align: left;
 }
