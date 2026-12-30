@@ -1067,6 +1067,12 @@
     --pad: 8px; /* a heading's own room at both ends: less inside a coloured block */
     flex: 1;
     padding: 0 0 16px 8px;
+    /* .scroll's line at the top, and one above Settings while the list goes on under it. */
+    background:
+      linear-gradient(var(--under) 0 0) 0 0 / 100% 3px no-repeat local,
+      linear-gradient(var(--under) 0 0) 0 100% / 100% 3px no-repeat local,
+      linear-gradient(var(--line) 0 0) 0 0 / calc(100% - 8px) 1px no-repeat,
+      linear-gradient(var(--line) 0 0) 0 100% / calc(100% - 8px) 1px no-repeat;
   }
   .side-foot {
     flex: none;
