@@ -303,6 +303,7 @@
       el.removeEventListener("wheel", updatePin);
       clearTimeout(copiedTimer);
       term.dispose();
+      root.remove(); // moved into a pane: Svelte takes away only the place it came from
     };
   });
 
