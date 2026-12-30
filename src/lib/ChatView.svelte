@@ -576,6 +576,7 @@
     color: var(--fg-2);
   }
   .composer {
+    container-type: inline-size;
     padding: 4px;
     border: 1px solid transparent;
   }
@@ -606,6 +607,11 @@
   .bar {
     display: flex;
     align-items: center;
+  }
+  @container (max-width: 200px) {
+    .bar select {
+      display: none;
+    }
   }
   .bar select {
     flex: 0 1 auto;

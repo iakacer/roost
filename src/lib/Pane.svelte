@@ -28,7 +28,7 @@
   // The bar gives its room to the name: as the pane narrows, the folder goes, then the buttons
   // move into the … menu, the last ones first to come back. Close is always there.
   let width = $state(0);
-  type Tool = { icon: "cast" | "shield" | "unshield" | "pin" | "refresh" | "moon" | "trash" | "cols" | "rows"; name: string; tip: string; on?: boolean; warn?: boolean; action: () => void };
+  type Tool = { icon: "cast" | "shield" | "unshield" | "pin" | "refresh" | "moon" | "trash" | "cols" | "rows" | "expand" | "shrink"; name: string; tip: string; on?: boolean; warn?: boolean; action: () => void };
   let tools = $derived.by((): Tool[] => {
     if (!o || o.host || o.sub) return [];
     const key = o.key, bypass = store.bypass[key], keep = store.keep[key];
@@ -57,8 +57,12 @@
     { icon: "cols", name: t("Split left and right"), tip: t("Split left and right"), action: () => store.split(id, "row") },
     { icon: "rows", name: t("Split top and bottom"), tip: t("Split top and bottom"), action: () => store.split(id, "col") },
   ]);
+  let zoom = $derived.by((): Tool => {
+    const on = store.zoomed === id, name = on ? t("Restore") : t("Maximize this pane");
+    return { icon: on ? "shrink" : "expand", name, tip: name, action: () => store.toggleZoom(id) };
+  });
   let two = $derived(Boolean(o && !o.host && !o.sub && !o.shell)); // both views, and most of the buttons
-  let wide = $derived({ path: width >= (two ? 720 : 480), tools: width >= (two ? 600 : 360), view: width >= 420, splits: width >= 320 });
+  let wide = $derived({ path: width >= (two ? 720 : 480), tools: width >= (two ? 600 : 360), view: width >= 420, splits: width >= 320, zoom: width >= 240 });
   /** The buttons in the bar. The lit shield always is one: that nobody is asked has to stay in sight. */
   let inBar = $derived(wide.tools ? tools : tools.filter((x) => x.warn));
   let menu = $state<MenuAt | null>(null);
@@ -67,7 +71,7 @@
     const groups: MenuItem[][] = [
       !wide.view && two ? (["chat", "terminal"] as const).map((v) => ({ label: v === "chat" ? t("Chat") : t("Terminal"), checked: view === v, action: () => store.setView(o!.key, v) })) : [],
       tools.filter((x) => !inBar.includes(x)).map(item),
-      wide.splits ? [] : splits.map(item),
+      [...(wide.splits ? [] : splits), ...(several && !wide.zoom ? [zoom] : [])].map(item),
     ];
     return groups.filter((g) => g.length).flatMap((g, i): MenuItem[] => (i ? ["-", ...g] : g));
   }
@@ -81,7 +85,7 @@
       <!-- The state is the light; its words (and where it runs) are in the tooltip, to keep the bar short. -->
       <span class="dot {status}" title={[store.wordOf(o.key), o.sub && t("Subagent"), run?.kind, o.host ? t("On {host}", { host: o.host }) : store.whereText(o.key)].filter(Boolean).join("\n")}></span>
       <span class="title" {title}>{title}</span>
-      {#if o.host}<span class="tag" style:--tint={prefs.p.tints["host:" + o.host]}>{o.host}</span>{/if}
+      {#if o.host && wide.zoom}<span class="tag" style:--tint={prefs.p.tints["host:" + o.host]}>{o.host}</span>{/if}
       {#if wide.path}
         {#if o.host}
           <span class="path" title={o.cwd}><bdi>{o.cwd}</bdi></span>
@@ -104,11 +108,7 @@
     <!-- The pane's own buttons: split, maximize, close. -->
     <div class="btns">
       {#if wide.splits}{#each splits as x (x.icon)}{@render button(x)}{/each}{/if}
-      {#if several}
-        <button class="ib" title={store.zoomed === id ? t("Restore") : t("Maximize this pane")} onclick={() => store.toggleZoom(id)}>
-          <Icon name={store.zoomed === id ? "shrink" : "expand"} />
-        </button>
-      {/if}
+      {#if several && wide.zoom}{@render button(zoom)}{/if}
       {#if several || o}
         <button class="ib" title={several ? t("Close pane (the conversation keeps running)") : t("Clear pane")} onclick={() => store.closePane(id)}><Icon name="close" /></button>
       {/if}
