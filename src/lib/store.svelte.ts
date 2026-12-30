@@ -65,11 +65,28 @@ function prune(n: Layout, drop: (pane: string) => boolean): Layout | null {
 const rexBlocks = (n: RexNode): string[] => (n.split ? [...rexBlocks(n.split.before), ...rexBlocks(n.split.after)] : n.block_id ? [n.block_id] : []);
 /** A lazy agent tab of another Rex host (claude-tab) waiting for Enter: its Claude has quit. */
 export const tabAsleep = (term: RemoteTerm) => Boolean(term.tab && !term.state);
+/** Programs that only wait for a command: no Claude in that terminal. */
+export const SHELLS = ["bash", "zsh", "fish", "sh", "pwsh", "pwsh.exe", "cmd.exe", "powershell.exe"];
 /** A lazy agent tab of another Rex host that Roost closed (hibernated): what opens it again. */
 export type Parked = { id: string; session_id: string; label: string; cwd: string; tab: string[] };
+/** A terminal's title without Claude's sign for what it is doing (✳, or a turning Braille one):
+ *  the light says that. */
+const unsigned = (title: string) => title.replace(/^[✳\u2800-\u28ff]\s*/, "");
 /** The title of a terminal of another Rex host. */
 export const remoteTitle = (term: RemoteTerm) =>
-  term.label || term.title || [term.program, term.cwd.split(/[\\/]/).filter(Boolean).pop()].filter(Boolean).join(" · ") || t("Terminal");
+  term.label || unsigned(term.title) || [term.program, term.cwd.split(/[\\/]/).filter(Boolean).pop()].filter(Boolean).join(" ") || t("Terminal");
+
+/** What ran on the other hosts when Roost last looked, so the list has its place from the start:
+ *  names only, since what each one does (and whether Enter would wake it) has to be asked. */
+function pastRemotes(): Record<string, Remote> {
+  const all: Record<string, Remote> = JSON.parse(localStorage.getItem("remotes") ?? "{}");
+  for (const r of Object.values(all)) {
+    r.online = false;
+    r.past = true;
+    for (const s of r.sessions) for (const x of s.terms) Object.assign(x, { state: null, since: null, tab: null, title: x.title.replace(/^[\u2800-\u28ff]/, "✳") });
+  }
+  return all;
+}
 
 /** What a state is called on screen (getters: they follow the language). */
 export const STATUS_WORDS: Record<Status, string> = {
@@ -102,6 +119,8 @@ export const subRunning = (s: SubAgent) => !s.finished && Date.now() - s.modifie
 
 class Store {
   workspaces = $state<Workspace[]>([]);
+  /** The list has been read once. */
+  ready = $state(false);
   runs = $state<Record<string, Run>>({});
   chats = $state<Record<string, Chat>>({});
   views = $state<Record<string, View>>({});
@@ -137,8 +156,8 @@ class Store {
   /** Roost's window is in front (a reply that finished on screen while it is counts as seen). */
   focused = $state(document.hasFocus());
   /** Other Rex hosts, and what runs on each (by label). */
-  hosts = $state<RexHost[]>([]);
-  remotes = $state<Record<string, Remote>>({});
+  hosts = $state<RexHost[]>(JSON.parse(localStorage.getItem("hosts") ?? "[]"));
+  remotes = $state<Record<string, Remote>>(pastRemotes());
   /** Tabs of other Rex hosts hibernated from Roost, by host: listed under their space. */
   parked = $state<Record<string, Parked[]>>(JSON.parse(localStorage.getItem("parked") ?? "{}"));
   /** Since when each lazy agent tab of another host has been idle (to sleep it). */
@@ -404,8 +423,8 @@ class Store {
     for (const o of Object.values(c.panes)) if (o && o.key !== key) this.reopen(o);
     this.focus = this.paneOf(key) ?? c.focus;
   }
-  /** Start what a pane of a group shows again, as clicking it in the list would. */
-  private reopen(o: Open) {
+  /** Start what a pane shows again, as clicking it in the list would. */
+  reopen(o: Open) {
     if (o.shell) return this.showShell(o.key);
     if (o.sub) return void (this.views[o.key] = "chat", this.chat(o.key, o.cwd));
     if (o.host) {
@@ -440,7 +459,7 @@ class Store {
     const rest = tab.filter((x) => !own(x));
     const first = rest.find((x) => x.state || x.tab) ?? rest[0];
     if (first?.block_id === term.block_id) return remoteTitle(term);
-    return term.title || term.program || remoteTitle(term);
+    return unsigned(term.title) || term.program || remoteTitle(term);
   }
   /** What the list shows for a conversation or terminal of a split tab. */
   memberOf(key: string): { title: string; shell: boolean; term?: RemoteTerm } {
@@ -537,12 +556,12 @@ class Store {
     }
     return out;
   }
-  /** Where it runs, for titles: " · In Rex" and so on. */
+  /** Where it runs, for titles: "In Rex" and so on; "" for nowhere. */
   whereText(key: string) {
     const a = this.away(key);
-    if (!this.runs[key] && this.sleepingTab(key)) return " · " + t("Tab kept in Rex");
-    if (a?.where === "bg" || (this.runs[key] && this.bg[key])) return " · " + t("In the background (Claude Code)");
-    return this.runs[key]?.rex || a?.where === "rex" ? " · " + t("In Rex") : a ? " · " + t("Running elsewhere") : "";
+    if (!this.runs[key] && this.sleepingTab(key)) return t("Tab kept in Rex");
+    if (a?.where === "bg" || (this.runs[key] && this.bg[key])) return t("In the background (Claude Code)");
+    return this.runs[key]?.rex || a?.where === "rex" ? t("In Rex") : a ? t("Running elsewhere") : "";
   }
   paneOf(key: string) {
     return Object.keys(this.panes).find((p) => this.panes[p]?.key === key);
@@ -722,7 +741,7 @@ class Store {
    *  running anywhere is hibernated. */
   wordOf(key: string) {
     const s = this.statusOf(key);
-    return s === "asleep" && this.sleepingTab(key) ? t("Asleep") : STATUS_WORDS[s];
+    return s === "asleep" && (key.startsWith("rex:") || this.sleepingTab(key)) ? t("Asleep") : STATUS_WORDS[s];
   }
 
   /** Its tab in Rex, asleep (Claude quit, the tab waits for Enter). */
@@ -743,11 +762,16 @@ class Store {
     }
     const r = this.runs[key];
     if (r?.rex && this.sleepingTab(key)?.block_id === r.rex.block_id) return "asleep";
-    if (r?.server) {
-      const m = this.remoteOf(key);
-      if (m && tabAsleep(m.term)) return "asleep";
-    }
+    const far = this.remoteOf(key)?.term;
+    if (far && tabAsleep(far)) return "asleep";
     if (r) return r.state;
+    if (far) {
+      // On another Rex host: Claude's state if it reports one, else it just runs. A shell, or
+      // Roost's holder, with no Claude in it: a tab waiting for Enter.
+      const s = far.state;
+      if (s === "working" || s === "blocked" || s === "done" || s === "error") return s;
+      return !s && (SHELLS.includes(far.program) || far.program.startsWith("roost-hold")) ? "asleep" : "idle";
+    }
     const c = this.chats[key];
     if (c?.running) return c.ask ? "blocked" : c.busy ? "working" : c.unseen ? "done" : "idle";
     const a = this.away(key);
@@ -816,7 +840,10 @@ class Store {
         if (this.remotes[h.label]?.online === false && tick % 6) return; // offline: every 30 s
         const r = await rexRemote(h.endpoint).catch(() => null);
         if (!r) return;
-        if (JSON.stringify(r) !== JSON.stringify(this.remotes[h.label])) this.remotes[h.label] = r;
+        if (JSON.stringify(r) !== JSON.stringify(this.remotes[h.label])) {
+          this.remotes[h.label] = r;
+          if (r.online) localStorage.setItem("remotes", JSON.stringify(this.remotes));
+        }
         for (const s of r.sessions)
           for (const t of s.terms) {
             const key = `rex:${h.label}:${t.block_id}`;
@@ -1538,6 +1565,7 @@ class Store {
     window.addEventListener("pagehide", () => this.group && this.keepGroup());
     window.addEventListener("roost-relayout", () => this.group && this.keepGroup());
     await this.refresh();
+    this.ready = true;
     await listen<{ key: string; fields: Record<string, string> }>("term-status", ({ payload }) => {
       const st = payload.fields.state as RunState | undefined;
       if (st) this.setState(payload.key, st, payload.fields.kind);
@@ -1577,6 +1605,7 @@ class Store {
     setInterval(() => this.pollSubs(), 4000);
     const hosts = async () => {
       this.hosts = await rexHosts().catch(() => []);
+      localStorage.setItem("hosts", JSON.stringify(this.hosts));
       await this.pollRemotes();
     };
     hosts();

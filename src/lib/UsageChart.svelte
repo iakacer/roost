@@ -42,7 +42,7 @@
     const s = shown.at(-1);
     if (!s) return [];
     const out = GROUPS.map(([g, name]) => ({ g, name, v: get(s, g), at: y(get(s, g)) })).sort((a, b) => a.at - b.at);
-    for (let i = 1; i < out.length; i++) out[i].at = Math.max(out[i].at, out[i - 1].at + 13);
+    for (let i = 1; i < out.length; i++) out[i].at = Math.max(out[i].at, out[i - 1].at + 15);
     const over = out.at(-1)!.at - (H - 4);
     if (over > 0) for (const o of out) o.at -= over;
     return out;
@@ -81,7 +81,7 @@
     {/if}
   </svg>
   {#if picked}
-    <div class="tip" style:left="{x(picked.t) > w / 2 ? Math.max(0, x(picked.t) - 174) : x(picked.t) + 12}px">
+    <div class="tip float" style:left="{x(picked.t) > w / 2 ? Math.max(0, x(picked.t) - 174) : x(picked.t) + 12}px">
       <div class="tip-time">{new Date(picked.t).toLocaleTimeString()}</div>
       {#each GROUPS as [g, name]}
         <div class="tip-row"><i style:background={COLORS[g]}></i><b>{fmt(get(picked, g))}</b><span>{name}</span></div>
@@ -95,11 +95,10 @@
   .chart {
     position: relative;
     min-width: 0;
+    margin-top: 16px;
   }
   .c-head {
-    margin-bottom: 6px;
-    color: var(--fg-2);
-    font-size: 12px;
+    margin-bottom: 4px;
     font-weight: 600;
   }
   svg {
@@ -112,38 +111,33 @@
     stroke-linejoin: round;
     stroke-linecap: round;
   }
-  .grid {
-    stroke: var(--line);
-    stroke-dasharray: 2 3;
-  }
+  .grid,
   .base {
-    stroke: var(--line-2);
+    stroke: var(--line);
   }
   .cross {
     stroke: var(--fg-3);
   }
   circle {
-    stroke: var(--bg);
+    stroke: var(--panel);
     stroke-width: 2;
   }
   text {
     fill: var(--fg-3);
-    font-size: 11px;
+    font-size: var(--small);
   }
   .end {
     fill: var(--fg-2);
   }
   .tip {
     position: absolute;
-    top: 22px;
+    top: 24px;
     z-index: 2;
     min-width: 150px;
-    padding: 6px 10px;
-    border: 1px solid var(--line-2);
+    padding: 8px 12px;
     border-radius: var(--r-sm);
-    background: var(--panel);
-    box-shadow: 0 8px 20px #0008;
-    font-size: 12px;
+    font-size: var(--small);
+    font-variant-numeric: tabular-nums;
     pointer-events: none;
   }
   .tip-time {
@@ -156,13 +150,11 @@
     gap: 8px;
   }
   .tip-row i {
-    width: 10px;
+    width: 12px;
     height: 2px;
-    border-radius: 1px;
   }
   .tip-row b {
     min-width: 56px;
-    color: var(--fg);
     font-weight: 600;
   }
   .tip-row span {
@@ -174,6 +166,5 @@
     display: grid;
     place-items: center;
     color: var(--fg-3);
-    font-size: 12px;
   }
 </style>

@@ -8,6 +8,7 @@ export type Block =
   | { kind: "text"; text: string }
   | { kind: "thinking"; text: string }
   | { kind: "image"; src: string }
+  | { kind: "file"; name: string }
   | { kind: "tool"; id: string; name: string; input: any; result?: string; isError?: boolean };
 
 export type Msg = { role: "user" | "assistant" | "note"; blocks: Block[]; id?: string };
@@ -101,8 +102,10 @@ export class Chat {
         }
       }
       // Files sent along (attach.ts) show as their names.
-      const text = texts.filter((t) => !t.trimStart().startsWith("<")).join("\n").trim().replace(/^Attached file: (.+)$/gm, (_, p) => "📎 " + p.split(/[\\/]/).pop());
-      if (text || images.length) this.messages.push({ role: "user", blocks: [...images, ...(text ? [{ kind: "text" as const, text }] : [])] });
+      const files: Block[] = [];
+      const text = texts.filter((t) => !t.trimStart().startsWith("<")).join("\n")
+        .replace(/^Attached file: (.+)\n?/gm, (_, p) => (files.push({ kind: "file", name: p.split(/[\\/]/).pop() }), "")).trim();
+      if (text || files.length || images.length) this.messages.push({ role: "user", blocks: [...images, ...(text ? [{ kind: "text" as const, text }] : []), ...files] });
     } else if (e.type === "assistant") {
       const id = e.message?.id;
       let m = this.messages[this.messages.length - 1];
@@ -151,9 +154,8 @@ export class Chat {
     if ((!text && !att.length) || this.busy) return;
     this.error = "";
     const shown: Block[] = att.flatMap((a) => ("image" in a ? [{ kind: "image" as const, src: a.image }] : []));
-    const files = att.flatMap((a) => ("path" in a ? [a.name] : []));
-    const said = [text, ...files.map((f) => "📎 " + f)].filter(Boolean).join("\n");
-    this.messages.push({ role: "user", blocks: [...shown, ...(said ? [{ kind: "text" as const, text: said }] : [])] });
+    const files: Block[] = att.flatMap((a) => ("path" in a ? [{ kind: "file" as const, name: a.name }] : []));
+    this.messages.push({ role: "user", blocks: [...shown, ...(text ? [{ kind: "text" as const, text }] : []), ...files] });
     this.busy = true;
     this.lastActive = Date.now();
     try {

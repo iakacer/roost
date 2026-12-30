@@ -185,12 +185,20 @@ export class Files {
 const all: Record<string, Files> = {};
 export const filesFor = (cwd: string) => (all[folderKey(cwd)] ??= new Files(cwd));
 
-/** Whether the file panel is shown (for every conversation). */
 /** The right-hand panel shows one page at a time: "turn" (every computer's), "files" and "git"
- *  (the open conversation's folder), or a mod's panel (`mod:<key>`). */
-export const panel = $state({ open: localStorage.getItem("panel") !== "0", page: localStorage.getItem("panelPage") ?? "turn" });
-export function showPanel(open: boolean, page = panel.page) {
-  Object.assign(panel, { open, page });
-  localStorage.setItem("panel", open ? "1" : "0");
+ *  (the open conversation's folder), or a mod's panel (`mod:<key>`). In a window too narrow to
+ *  have it beside the conversation (+page.svelte says when) it is folded, and comes over the
+ *  conversation while it is asked for. */
+const shown = $state({ wide: localStorage.getItem("panel") !== "0", over: false, narrow: false, page: localStorage.getItem("panelPage") ?? "turn" });
+export const panel = {
+  get open() { return shown.narrow ? shown.over : shown.wide; },
+  get page() { return shown.page; },
+  get narrow() { return shown.narrow; },
+  set narrow(is) { if (is !== shown.narrow) Object.assign(shown, { narrow: is, over: false }); },
+};
+export function showPanel(open: boolean, page = shown.page) {
+  shown.page = page;
+  shown[shown.narrow ? "over" : "wide"] = open;
+  if (!shown.narrow) localStorage.setItem("panel", open ? "1" : "0");
   localStorage.setItem("panelPage", page);
 }

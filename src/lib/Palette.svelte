@@ -1,11 +1,13 @@
 <script module lang="ts">
-  /** One thing to find: a conversation, an action, a setting. `group` heads it (and is searched). */
-  export type PaletteItem = { group: string; label: string; hint?: string; dot?: string; run: () => void };
+  /** One thing to find: a conversation, an action, a setting. `group` heads it (and is searched);
+   *  `checked`: what is chosen now. */
+  export type PaletteItem = { group: string; label: string; hint?: string; dot?: string; checked?: boolean; run: () => void };
 </script>
 
 <script lang="ts">
   // Search everything (Ctrl+K): conversations, terminals, actions, settings, themes. Every word
   // typed must appear; a match at the start of the name ranks first. +page.svelte gives the items.
+  import Icon from "./Icon.svelte";
   import { t } from "./i18n.svelte";
 
   let { open = $bindable(), items }: { open: boolean; items: () => PaletteItem[] } = $props();
@@ -72,41 +74,34 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog class="palette" bind:this={dialog} onclose={() => (open = false)} onclick={(e) => e.target === dialog && (open = false)}>
-  <input class="q" bind:this={input} bind:value={query} onkeydown={onKey} spellcheck="false"
+<dialog class="palette float" bind:this={dialog} onclose={() => (open = false)} onclick={(e) => e.target === dialog && (open = false)}>
+  <input bind:this={input} bind:value={query} onkeydown={onKey} spellcheck="false"
     placeholder={t("Search conversations, actions and settings")} aria-label={t("Search conversations, actions and settings")} />
-  <div class="list" bind:this={list} role="listbox">
+  <div class="list scroll" bind:this={list} role="listbox">
     {#each shown as it, i}
       {#if head(i)}<div class="group">{it.group}</div>{/if}
       <button class="item" class:on={i === sel} data-i={i} role="option" aria-selected={i === sel} onmousemove={() => (sel = i)} onclick={() => run(it)}>
-        {#if it.dot}<span class="dot {it.dot}"></span>{:else}<span class="gap"></span>{/if}
-        <span class="label">{it.label}</span>
-        <span class="hint">{query.trim() ? [it.hint, it.group].filter(Boolean).join(" · ") : (it.hint ?? "")}</span>
+        <span class="name">{it.label}</span>
+        <span class="meta">{it.hint || (query.trim() ? it.group : "")}</span>
+        {#if it.checked}<Icon name="check" size={14} />{/if}
+        {#if it.dot}<span class="dot {it.dot}"></span>{/if}
       </button>
     {:else}
-      <div class="none">{t("Nothing found")}</div>
+      <div class="group">{t("Nothing found")}</div>
     {/each}
-  </div>
-  <div class="foot">
-    <span><kbd>↑</kbd><kbd>↓</kbd> {t("choose")}</span><span><kbd>Enter</kbd> {t("open")}</span><span><kbd>Esc</kbd> {t("close")}</span>
-    <span class="grow"></span><span>{t("In a terminal: Ctrl+Shift+K")}</span>
   </div>
 </dialog>
 
 <style>
   .palette {
     width: 600px;
-    max-width: calc(100vw - 48px);
-    max-height: min(520px, calc(100vh - 120px));
-    margin: 72px auto auto;
+    max-width: calc(100vw - 32px);
+    max-height: min(520px, calc(100vh - 96px));
+    margin: 48px auto auto;
     padding: 0;
-    display: none;
+    overflow: hidden;
+    outline: none;
     flex-direction: column;
-    background: var(--panel);
-    color: var(--fg);
-    border: 1px solid var(--line-2);
-    border-radius: 12px;
-    box-shadow: 0 24px 64px #000a;
   }
   .palette[open] {
     display: flex;
@@ -114,84 +109,40 @@
   .palette::backdrop {
     background: #0006;
   }
-  .q {
+  input {
     flex: none;
-    margin: 0;
-    padding: 14px 16px;
+    height: 48px;
+    padding: 0 16px;
     border: 0;
-    border-bottom: 1px solid var(--line);
     outline: none;
     background: none;
-    font-size: 15px;
+    font-size: var(--title);
   }
-  .q::placeholder {
+  input::placeholder {
     color: var(--fg-3);
   }
   .list {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
-    padding: 6px;
+    padding: 0 0 8px 8px;
   }
   .group {
-    padding: 8px 10px 4px;
+    padding: 5px 8px;
     color: var(--fg-3);
-    font-size: 11px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    padding: 7px 10px;
-    border: 0;
-    border-radius: var(--r-sm);
-    background: none;
-    text-align: left;
+  .item ~ .group {
+    margin-top: 8px;
   }
-  .item.on {
-    background: var(--sel);
-  }
-  .gap {
-    width: 8px;
-    flex: none;
-  }
-  .label {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .hint {
-    flex: none;
+  .meta {
     max-width: 45%;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--fg-3);
-    font-size: 12px;
   }
-  .none {
-    padding: 14px 10px;
-    color: var(--fg-3);
-  }
-  .foot {
-    flex: none;
-    display: flex;
-    gap: 14px;
-    padding: 8px 14px;
-    border-top: 1px solid var(--line);
-    color: var(--fg-3);
-    font-size: 11.5px;
-  }
-  .foot .grow {
-    flex: 1;
-  }
-  kbd {
-    margin-right: 2px;
+  /* Asleep is how most of them are: only what goes on has a light. */
+  .dot:is(.asleep, .idle) {
+    visibility: hidden;
   }
 </style>

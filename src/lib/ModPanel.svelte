@@ -102,27 +102,19 @@
   });
 </script>
 
-<div class="panel">
-  <div class="head">
-    <h2 title={mod.name}>{panel.title}</h2>
-  </div>
-  <iframe bind:this={frame} title={panel.title} src={mods.url(mod.id, panel.entry)} sandbox="allow-scripts" onload={hello}></iframe>
-</div>
+<div class="phead"><h2 title={mod.name}>{panel.title}</h2></div>
+<iframe bind:this={frame} title={panel.title} src={mods.url(mod.id, panel.entry)} sandbox="allow-scripts" onload={hello}></iframe>
 
 <style>
-  .panel {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    min-height: 0;
+  .phead {
+    padding: 0 8px;
   }
-  .head { display: flex; align-items: center; gap: 2px; height: 38px; flex: none; padding: 0 12px; border-bottom: 1px solid var(--line); }
-  h2 { margin: 0; font-size: 13px; font-weight: 600; }
   iframe {
     flex: 1;
     min-height: 0;
     width: 100%;
     border: 0;
+    border-radius: var(--radius);
     background: var(--panel);
   }
 </style>

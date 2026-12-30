@@ -108,7 +108,7 @@ export const deleteConversation = (id: string) => invoke<void>("delete_conversat
 export type Worktree = { path: string; branch: string | null; current: boolean };
 export type GitInfo = {
   root: string; branch: string | null; upstream: string | null; ahead: number; behind: number;
-  worktrees: Worktree[]; log: { hash: string; subject: string; when: string }[];
+  worktrees: Worktree[]; log: { hash: string; subject: string; /** Seconds. */ when: number }[];
 };
 /** Files under `dir` matching the words of `query` (absolute paths, best first). */
 export const fsFind = (dir: string, query: string) => invoke<string[]>("fs_find", { dir, query });
@@ -141,7 +141,8 @@ export type RemoteTerm = { block_id: string; window_id: string; title: string; l
   tab: string[] | null;
   /** The pane's own name ("shell": none given). */
   block_label: string };
-export type Remote = { online: boolean; sessions: { session_id: string; label: string; terms: RemoteTerm[]; splits: RexSplit[] }[]; error: string | null };
+/** past: as it was last, not asked yet. */
+export type Remote = { online: boolean; past?: boolean; sessions: { session_id: string; label: string; terms: RemoteTerm[]; splits: RexSplit[] }[]; error: string | null };
 /** A Rex tab split into panes, as Rex lays it out: `split` nodes (direction, ratio, before,
  *  after) down to `block_id`s. `focused`: the pane last active. */
 export type RexNode = { block_id?: string; rect?: number[]; split?: { direction: string; ratio: number; before: RexNode; after: RexNode } };

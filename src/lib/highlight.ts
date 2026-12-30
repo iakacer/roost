@@ -1,5 +1,5 @@
 // Syntax colours for code blocks in chat replies, using the same parsers as the editor.
-// Tokens get `tok-*` classes (coloured in ChatView); languages load on first use.
+// Tokens get `tok-*` classes (coloured in app.css); languages load on first use.
 import { classHighlighter, highlightCode } from "@lezer/highlight";
 import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";

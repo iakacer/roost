@@ -4,10 +4,10 @@
   import { EditorView, keymap } from "@codemirror/view";
   import { EditorState, Compartment } from "@codemirror/state";
   import { indentWithTab } from "@codemirror/commands";
-  import { LanguageDescription } from "@codemirror/language";
+  import { LanguageDescription, syntaxHighlighting } from "@codemirror/language";
   import { languages } from "@codemirror/language-data";
   import { unifiedMergeView, getChunks } from "@codemirror/merge";
-  import { oneDark } from "@codemirror/theme-one-dark";
+  import { classHighlighter } from "@lezer/highlight";
   import type { Files, Tab } from "./files.svelte";
   import { t as tr } from "./i18n.svelte";
 
@@ -19,18 +19,48 @@
   const lang = new Compartment();
   const diff = new Compartment();
 
+  // Roost's own colours; the code's are the tok-* classes of app.css, as in chat and diffs.
+  const button = { height: "24px", padding: "0 8px", border: "0", borderRadius: "var(--r-in)", background: "var(--line-2)", color: "var(--fg)", fontFamily: "var(--font)", fontSize: "12px", cursor: "pointer" };
   const theme = EditorView.theme(
     {
-      "&": { height: "100%", fontSize: "13px", backgroundColor: "var(--panel)", userSelect: "text" },
-      ".cm-scroller": { fontFamily: "'Cascadia Mono', Consolas, monospace", lineHeight: "1.45" },
-      ".cm-gutters": { backgroundColor: "var(--panel)", border: "none" },
-      ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "#ffffff0a" },
+      "&": { height: "100%", fontSize: "13px", backgroundColor: "var(--panel)", color: "var(--fg)", userSelect: "text" },
+      "&.cm-focused": { outline: "none" },
+      ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "20px" },
+      ".cm-content": { caretColor: "var(--fg)" },
+      ".cm-cursor": { borderLeftColor: "var(--fg)" },
+      "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": { backgroundColor: "#ffffff2e" },
+      ".cm-gutters": { backgroundColor: "var(--panel)", border: "none", color: "var(--fg-3)" },
+      ".cm-activeLine": { backgroundColor: "var(--hover)" },
+      ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--fg)" },
+      ".cm-foldPlaceholder": { padding: "0 4px", border: "0", background: "var(--raised)", color: "var(--fg-3)" },
+      "&.cm-focused .cm-matchingBracket, .cm-selectionMatch, .cm-searchMatch": { backgroundColor: "#ffffff24" },
+      ".cm-searchMatch-selected": { backgroundColor: "#ffffff4d" },
+      ".cm-panels": { backgroundColor: "var(--raised)", color: "var(--fg-2)", border: "0" },
+      ".cm-panels.cm-panels-bottom": { borderTop: "0" },
+      // Find and replace: a row each (one in a wide panel), then how to match.
+      ".cm-panel.cm-search": { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", padding: "8px 36px 8px 8px", fontFamily: "var(--font)" },
+      ".cm-panel.cm-search .cm-textfield": { flex: "1 1 200px", margin: "0" },
+      ".cm-panel.cm-search .cm-button": { margin: "0" },
+      ".cm-panel.cm-search label": { order: "1", display: "flex", alignItems: "center", gap: "6px", marginRight: "8px", fontSize: "12px" },
+      ".cm-panel.cm-search input[type=checkbox]": { margin: "0", accentColor: "var(--accent)" },
+      ".cm-panel.cm-search [name=close]": { top: "8px", right: "8px", width: "24px", height: "24px", color: "var(--fg-3)", fontSize: "16px", cursor: "pointer" },
+      ".cm-textfield": { height: "24px", boxSizing: "border-box", padding: "0 8px", border: "0", borderRadius: "var(--r-in)", background: "var(--bg)", color: "var(--fg)", fontSize: "12px" },
+      ".cm-button": { ...button, backgroundImage: "none" },
+      ".cm-tooltip": { border: "1px solid var(--line-2)", borderRadius: "var(--r-sm)", background: "var(--raised)", color: "var(--fg)" },
+      ".cm-tooltip-autocomplete ul li[aria-selected]": { background: "var(--sel)", color: "var(--fg)" },
+      // The diff. As exact as @codemirror/merge's own rules, or those win.
+      "&.cm-merge-b .cm-changedLine": { backgroundColor: "var(--add-bg)" },
+      "&.cm-merge-b .cm-deletedChunk": { backgroundColor: "var(--error-bg)" },
+      "&.cm-merge-b .cm-changedText": { background: "color-mix(in srgb, var(--working) 25%, transparent)" },
+      "&.cm-merge-b .cm-deletedChunk .cm-deletedText": { background: "color-mix(in srgb, var(--error) 30%, transparent)" },
+      "&.cm-merge-b .cm-deletedChunk button": { ...button, height: "20px", margin: "0 0 0 4px" },
+      ".cm-collapsedLines": { background: "var(--raised)", color: "var(--fg-3)" },
     },
     { dark: true },
   );
 
   const diffOf = (t: Tab) =>
-    t.diff && typeof t.head === "string" ? unifiedMergeView({ original: t.head, gutter: true, syntaxHighlightDeletions: true }) : [];
+    t.diff && typeof t.head === "string" ? unifiedMergeView({ original: t.head, gutter: false, syntaxHighlightDeletions: true }) : [];
 
   function create(t: Tab) {
     const st = EditorState.create({
@@ -38,9 +68,13 @@
       extensions: [
         basicSetup,
         keymap.of([{ key: "Mod-s", preventDefault: true, run: (v) => (files.save(t, v.state.doc.toString()), true) }, indentWithTab]),
-        oneDark,
+        syntaxHighlighting(classHighlighter),
         theme,
-        EditorState.phrases.of({ Accept: tr("Keep"), Reject: tr("Revert"), "Revert this chunk": tr("Revert this chunk"), "$ unchanged lines": tr("$ unchanged lines") }),
+        EditorState.phrases.of({
+          Accept: tr("Keep"), Reject: tr("Revert"), "Revert this chunk": tr("Revert this chunk"), "$ unchanged lines": tr("$ unchanged lines"),
+          Find: tr("Find"), next: tr("Next"), previous: tr("Previous"), all: tr("All"), "match case": tr("Match case"), regexp: tr("Regular expression"), "by word": tr("Whole word"),
+          Replace: tr("Replace with"), replace: tr("Replace"), "replace all": tr("Replace all"), close: tr("Close"),
+        }),
         lang.of([]),
         diff.of(diffOf(t)),
         EditorView.updateListener.of((u) => {
@@ -54,7 +88,7 @@
     LanguageDescription.matchFilename(languages, t.name)
       ?.load()
       .then((support) => {
-        const effects = lang.reconfigure(support);
+        const effects = [lang.reconfigure(support), diff.reconfigure(diffOf(t))]; // the diff again: its removed lines in colour too
         if (shown === t) view.dispatch({ effects });
         else {
           const s = files.states.get(t.path);

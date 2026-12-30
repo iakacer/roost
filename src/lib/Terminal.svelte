@@ -17,7 +17,7 @@
   import { t } from "./i18n.svelte";
 
   /** xterm draws on a canvas, so it takes colours as values, not CSS variables. */
-  const colors = () => ({ background: prefs.colors.panel, foreground: prefs.colors.fg, cursor: prefs.colors.fg, selectionBackground: prefs.p.accent + "55" });
+  const colors = () => ({ background: prefs.colors.panel, foreground: prefs.colors.fg, cursor: prefs.colors.fg, selectionBackground: prefs.p.accent ? prefs.p.accent + "55" : "#ffffff38" });
 
   /** target: the stage of the pane showing it (none: kept out of sight, still running).
    *  active: that pane has the focus, so the keyboard goes here. */
@@ -333,7 +333,7 @@
   {#if visible && pin}
     <button class="pinbar" title={pin.text} onclick={() => pin && term.scrollToLine(Math.max(0, pin.line - 1))}>{pin.text}</button>
   {/if}
-  {#if visible && copied}<div class="copied">{t("Copied")}</div>{/if}
+  {#if visible && copied}<div class="copied float">{t("Copied")}</div>{/if}
 </div>
 
 <style>
@@ -341,9 +341,10 @@
     position: absolute;
     inset: 0;
   }
+  /* Its text starts under the bar's. */
   .term {
     position: absolute;
-    inset: 8px 4px 4px 12px;
+    inset: 0 4px 8px 16px;
   }
   .tw.dropping::after {
     content: "";
@@ -356,14 +357,11 @@
   }
   .copied {
     position: absolute;
-    right: 18px;
-    bottom: 14px;
+    right: 16px;
+    bottom: 16px;
     z-index: 3;
     padding: 4px 12px;
     border-radius: var(--r-sm);
-    background: var(--accent);
-    color: var(--on-accent);
-    font-size: 12px;
     pointer-events: none;
   }
 </style>

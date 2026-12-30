@@ -173,7 +173,8 @@ pub struct Worktree {
 pub struct Commit {
     hash: String,
     subject: String,
-    when: String,
+    /// Seconds since 1970: the page writes it like every other time.
+    when: i64,
 }
 
 #[derive(Serialize)]
@@ -225,12 +226,12 @@ pub async fn git_info(cwd: String) -> Option<GitInfo> {
             }
         }
         let worktrees = parse_worktrees(&git_text(&dir, &["worktree", "list", "--porcelain"]).unwrap_or_default(), &root);
-        let log = git_text(&dir, &["log", "-15", "--format=%h%x1f%s%x1f%cr"])
+        let log = git_text(&dir, &["log", "-15", "--format=%h%x1f%s%x1f%ct"])
             .unwrap_or_default()
             .lines()
             .filter_map(|l| {
                 let mut f = l.split('\x1f');
-                Some(Commit { hash: f.next()?.into(), subject: f.next()?.into(), when: f.next()?.into() })
+                Some(Commit { hash: f.next()?.into(), subject: f.next()?.into(), when: f.next()?.parse().ok()? })
             })
             .collect();
         let branch = git_text(&dir, &["symbolic-ref", "--short", "-q", "HEAD"]);

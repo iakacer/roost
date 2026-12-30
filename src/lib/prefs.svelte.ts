@@ -5,20 +5,26 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
 import { mods } from "./mods.svelte";
 
-/** Colour sets (names in English: the page translates them), all dark (Claude's terminal colours are made for a dark background). */
+/** Colour sets (names in English: the page translates them), all dark (Claude's terminal colours are
+ *  made for a dark background): neutral greys with a cast of their own. fg3 is for small print: at
+ *  least 4.5 to 1 on bg, panel and raised, so keep that when you change one. */
 export const THEMES = {
-  graphite: { name: "Graphite", bg: "#111113", panel: "#18181b", raised: "#222226", line: "#27272c", line2: "#34343a", fg: "#e7e7ea", fg2: "#a3a3ad", fg3: "#6b6b75" },
-  ink: { name: "Ink", bg: "#0d1016", panel: "#141922", raised: "#1d2330", line: "#232a37", line2: "#303a4a", fg: "#e4e8f0", fg2: "#9ea7b8", fg3: "#667085" },
-  moss: { name: "Moss", bg: "#0f120f", panel: "#151a15", raised: "#1e241e", line: "#252c25", line2: "#313a31", fg: "#e3eae2", fg2: "#a1ab9f", fg3: "#6a7468" },
-  ember: { name: "Ember", bg: "#131110", panel: "#1a1715", raised: "#24201d", line: "#2c2724", line2: "#39332e", fg: "#ece6e0", fg2: "#aca39b", fg3: "#756c65" },
-  black: { name: "Black", bg: "#000000", panel: "#0a0a0b", raised: "#17171a", line: "#1d1d20", line2: "#2a2a2e", fg: "#ececee", fg2: "#a0a0a8", fg3: "#66666e" },
+  graphite: { name: "Graphite", bg: "#101011", panel: "#1a1a1b", raised: "#272729", line: "#2b2b2e", line2: "#3d3d41", fg: "#ededee", fg2: "#aeaeb2", fg3: "#8f8f94" },
+  ink: { name: "Ink", bg: "#0b0e14", panel: "#151a24", raised: "#212938", line: "#262e3d", line2: "#374257", fg: "#e6eaf2", fg2: "#a8b1c2", fg3: "#8893a8" },
+  moss: { name: "Moss", bg: "#0c0f0c", panel: "#161b16", raised: "#232a23", line: "#272f27", line2: "#394339", fg: "#e6ece5", fg2: "#a9b3a7", fg3: "#8a9587" },
+  ember: { name: "Ember", bg: "#100e0d", panel: "#1c1816", raised: "#2a2521", line: "#2f2925", line2: "#443b35", fg: "#eee8e2", fg2: "#b4aba3", fg3: "#978c82" },
+  black: { name: "Black", bg: "#000000", panel: "#0e0e0f", raised: "#1c1c1e", line: "#202023", line2: "#333337", fg: "#eeeeef", fg2: "#a9a9ae", fg3: "#85858b" },
 } as const;
 export type Theme = keyof typeof THEMES;
 
-export const ACCENTS = ["#8b95ff", "#5aa6ff", "#3fc1c9", "#4cc47a", "#e0a03c", "#f07b5a", "#e070b8"] as const;
+/** Colours to give a computer or a folder (tints), and the ones the accent can have besides "", the
+ *  theme's own text colour. */
+export const HUES = ["#8b95ff", "#5aa6ff", "#3fc1c9", "#4cc47a", "#e0a03c", "#f07b5a", "#e070b8"] as const;
 export const ZOOMS = [0.9, 1, 1.1, 1.25] as const;
-export const RADII = { 0: ["Square", 3, 2], 1: ["Small", 6, 4], 2: ["Medium", 10, 6], 3: ["Large", 14, 9] } as const;
-export const DENSITY = { 0: ["Compact", 3], 1: ["Standard", 5], 2: ["Roomy", 7] } as const;
+/** Corners of a pane, and of what lies 4 px inside one: the inner radius is the outer less the gap. */
+export const RADII = { 0: ["Square", 2, 2], 1: ["Small", 8, 4], 2: ["Medium", 10, 6], 3: ["Large", 14, 10] } as const;
+/** Height of a line in a list. */
+export const DENSITY = { 0: ["Compact", 24], 1: ["Standard", 28], 2: ["Roomy", 32] } as const;
 /** How a workspace shows in the sidebar: a folder, its first letter (outlined, tinted or in colour), or just its name. */
 export const WS_ICONS = [["folder", "Folder"], ["letter", "Letter"], ["tint", "Tinted"], ["color", "Colour"], ["none", "No icon"]] as const;
 export type WsIcon = (typeof WS_ICONS)[number][0];
@@ -29,7 +35,8 @@ const DEFAULTS = {
   lang: "en" as string,
   /** A built-in theme, or a mod's: `mod:<mod>:<theme>` (mods.svelte.ts). */
   theme: "graphite" as string,
-  accent: ACCENTS[0] as string,
+  /** "": the theme's own text colour, else one of HUES or any other. */
+  accent: "",
   zoom: 1,
   radius: 2 as keyof typeof RADII,
   density: 1 as keyof typeof DENSITY,
@@ -53,7 +60,7 @@ const DEFAULTS = {
   times: true,
   subs: true,
   /** The empty circle of a hibernated conversation in the sidebar. */
-  asleepDots: true,
+  asleepDots: false,
   statusBar: true,
   /** A sound when a conversation finishes and when Claude needs an answer (sound.ts). */
   sounds: "all" as "all" | "input" | "off",
@@ -73,11 +80,23 @@ const DEFAULTS = {
   turnSort: true,
   /** Ask GitHub once a day for a newer Roost (update.svelte.ts). */
   updates: true,
+  /** Which look these were saved with (see saved()). */
+  look: 2,
 };
 type Prefs = typeof DEFAULTS;
 
+/** The saved choices. Until 0.33 everything had a violet accent and every hibernated conversation an
+ *  empty circle; both were defaults, saved along with any other choice, so they move on once. */
+function saved(): Partial<Prefs> {
+  const p = JSON.parse(localStorage.getItem("prefs") ?? "{}");
+  if (p.look) return p;
+  if (p.accent === "#8b95ff") delete p.accent;
+  delete p.asleepDots;
+  return p;
+}
+
 class Store {
-  p = $state<Prefs>({ ...DEFAULTS, ...JSON.parse(localStorage.getItem("prefs") ?? "{}") });
+  p = $state<Prefs>({ ...DEFAULTS, ...saved() });
 
   set<K extends keyof Prefs>(k: K, v: Prefs[K]) {
     this.p[k] = v;
@@ -106,9 +125,9 @@ export function applyPrefs() {
       const c = prefs.colors;
       const vars: Record<string, string> = {
         "--bg": c.bg, "--panel": c.panel, "--raised": c.raised, "--line": c.line, "--line-2": c.line2,
-        "--fg": c.fg, "--fg-2": c.fg2, "--fg-3": c.fg3, "--accent": p.accent,
+        "--fg": c.fg, "--fg-2": c.fg2, "--fg-3": c.fg3, "--accent": p.accent || c.fg,
         "--radius": `${RADII[p.radius][1]}px`, "--r-sm": `${RADII[p.radius][2]}px`,
-        "--row-y": `${DENSITY[p.density][1]}px`, "--side-w": `${p.sidebar}px`,
+        "--row": `${DENSITY[p.density][1]}px`, "--side-w": `${p.sidebar}px`, "--mono": prefs.termFamily,
       };
       const s = document.documentElement.style;
       for (const [k, v] of Object.entries(vars)) s.setProperty(k, v);

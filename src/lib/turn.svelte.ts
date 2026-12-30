@@ -98,6 +98,8 @@ class Turn {
   });
   private now = $state(Date.now());
   private ticked = $state<Record<string, number>>({});
+  /** Looked once: an empty list is empty. */
+  ready = $state(false);
   /** Haiku is reading. */
   sorting = $state(false);
   /** Why it couldn't, the last time. */
@@ -276,12 +278,16 @@ class Turn {
     const old = Date.now() - 100 * DAY; // longer than Claude's reports are kept (90)
     for (const list of [this.kept.sorted, this.kept.marks]) for (const [k, v] of Object.entries(list)) if (v.t < old) delete list[k];
     this.checkPlugin("");
-    setInterval(() => {
+    const look = async () => {
       this.now = Date.now();
       this.readFar();
       // Claude's own reports first: what is in them needs no sorting.
-      turnReports().then((r) => (this.here = r), () => {}).then(() => this.sort());
-    }, 5000);
+      await turnReports().then((r) => (this.here = r), () => {});
+      this.sort();
+      this.ready = true;
+    };
+    look();
+    setInterval(look, 5000);
   }
 
   /** Is the plugin on that computer? An earlier one than this Roost's is brought up to date. */
@@ -293,10 +299,12 @@ class Turn {
       if (this.plugin[host] === "old") await this.setPlugin(host, true);
     } catch {} // asked again when the host comes back
   }
-  /** Have Claude report on that computer, from each conversation's next start, or no more. */
+  /** Have Claude report on that computer, from each conversation's next start, or no more (then it
+   *  isn't offered again either). */
   async setPlugin(host: string, on: boolean) {
     await pluginSet(store.hosts.find((h) => h.label === host)?.endpoint, on);
     this.plugin[host] = on ? "on" : "off";
+    if (!on) this.decline();
   }
 
   /** The computers it could be on and isn't: the offer to turn it on, until declined. */
