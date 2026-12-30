@@ -22,7 +22,7 @@ Roost lists every project and every conversation in one sidebar. A dot next to e
 what Claude is doing right now. Conversations you stop looking at go to sleep and free their
 memory, and they pick up where they left off when you click them.
 
-![Roost with a conversation in chat view, a note that another conversation needs you, and the Git panel with the branch's pull request and the diff of the file Claude changed](docs/screenshot.png)
+![Roost with a conversation in chat view and, on the right, Your turn: what waits for you on this computer and a Mac, each in one sentence, two with a deadline](docs/screenshot.png)
 
 ## What you get
 
