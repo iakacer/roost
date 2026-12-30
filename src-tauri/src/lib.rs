@@ -13,6 +13,7 @@ mod term;
 mod turn;
 mod update;
 mod usage;
+mod window;
 
 use tauri::Manager;
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -124,7 +125,9 @@ pub fn run() {
             if !test_instance {
                 let _ = app.deep_link().register_all();
             }
-            let _ = app;
+            if let Some(w) = app.get_webview_window("main") {
+                window::restore(&w);
+            }
             Ok(())
         })
         .manage(term::Terms::default())

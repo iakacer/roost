@@ -27,6 +27,7 @@
         "height": 900,
         "minWidth": 700,
         "minHeight": 400,
+        "visible": false,
         "backgroundColor": "#101011",
         "decorations": false
       }
