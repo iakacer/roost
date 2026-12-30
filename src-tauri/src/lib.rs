@@ -14,6 +14,7 @@ mod turn;
 mod update;
 mod usage;
 mod window;
+mod work;
 
 use tauri::Manager;
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -143,6 +144,8 @@ pub fn run() {
             plugin::plugin_state,
             plugin::plugin_set,
             plugin::turn_reports,
+            work::work_text,
+            work::work_remote,
             usage::usage,
             github::gh_read,
             files::git_show,

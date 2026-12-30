@@ -207,6 +207,18 @@ option {
   color: var(--fg-2);
   font-weight: 400;
 }
+optgroup {
+  padding: 8px 0 0;
+  color: var(--fg-3);
+  font-size: var(--small);
+  font-weight: 400;
+}
+optgroup:first-of-type {
+  padding-top: 4px;
+}
+optgroup > option {
+  font-size: var(--ui);
+}
 option:is(:hover, :focus-visible) {
   outline: none;
   background: color-mix(in srgb, var(--raised), var(--fg) 8%);

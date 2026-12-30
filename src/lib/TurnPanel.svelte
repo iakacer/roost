@@ -3,12 +3,14 @@
   // Claude works on, what is finished, what comes back later (turn.svelte.ts). A click opens the
   // conversation and leaves this list where it is.
   import { turn, daysTo, isoDay, type Entry, type Busy } from "./turn.svelte";
+  import { work, type Job } from "./work.svelte";
   import { store } from "./store.svelte";
   import { prefs } from "./prefs.svelte";
   import { panel, showPanel } from "./files.svelte";
   import { ago } from "./api";
   import { t, lang } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
+  import HandOut from "./HandOut.svelte";
   import Menu, { menuAt, type MenuAt } from "./Menu.svelte";
 
   const SHOWN = 6;
@@ -48,6 +50,11 @@
     if (panel.narrow) showPanel(false);
   }
 
+  function showJob(j: Job) {
+    work.show(j);
+    if (panel.narrow) showPanel(false);
+  }
+
   let turningOn = $state(false);
   async function turnOn() {
     turningOn = true;
@@ -74,7 +81,7 @@
   const hint = (e: Entry) => [e.title, e.gone ? t("Its tab is closed") : "", e.tail && e.tail !== e.say ? `\n${e.tail}` : ""].filter(Boolean).join("\n");
 </script>
 
-{#snippet from(e: Entry | Busy)}
+{#snippet from(e: Entry | Busy | Job)}
   <span class="project">{e.project}</span>
   {#if e.host}
     {@const last = turn.lastSeen(e.host)}
@@ -102,6 +109,24 @@
   </div>
 {/snippet}
 
+<!-- Handed out, and not in the lists by itself yet: it waits for its computer, or starts, or something
+     is in its way (`off`). -->
+{#snippet job(j: Job, off: boolean)}
+  {@const here = work.there(j.host)}
+  <div class="card it">
+    <button class="go" title={j.text} disabled={!work.terminal(j)} onclick={() => showJob(j)}><span class="say">{j.title}</span>{#if !off && here}<span class="dot starting"></span>{/if}</button>
+    {#if j.error}<div class="why">{j.error}</div>{/if}
+    <div class="from">
+      {@render from(j)}
+      <span class="acts" class:stay={off}>
+        {#if off}<button class="ib s" title={t("Try again")} aria-label={t("Try again")} onclick={() => work.retry(j)}><Icon name="refresh" size={14} /></button>{/if}
+        {#if off || !here}<button class="ib s" title={t("Remove")} aria-label={t("Remove")} onclick={() => work.drop(j)}><Icon name="close" size={14} /></button>{/if}
+      </span>
+      <span class="when" class:late={off}>{off ? t("Hasn't started") : here ? t("Starting") : t("Starts when it is back")}</span>
+    </div>
+  </div>
+{/snippet}
+
 <!-- What asks for nothing: cards without a ground of their own. -->
 {#snippet folded(k: string, name: string, list: Entry[])}
   {#if list.length}
@@ -116,10 +141,12 @@
 
 <div class="phead"><h2>{t("Your turn")}{#if turn.count}<span class="n">{turn.count}</span>{/if}</h2></div>
 <div class="turn scroll">
+  <HandOut />
+  {#each work.stopped as j (j.id)}{@render job(j, true)}{/each}
   {#each all ? turn.mine : turn.mine.slice(0, SHOWN) as e (e.id)}
     {@render row(e)}
   {:else}
-    {#if store.ready && turn.ready}<div class="none">{turn.sorting ? t("Reading what is new…") : t("Nothing waits for you")}</div>{/if}
+    {#if store.ready && turn.ready && !work.stopped.length}<div class="none">{turn.sorting ? t("Reading what is new…") : t("Nothing waits for you")}</div>{/if}
   {/each}
   {#if turn.mine.length > SHOWN}
     <button class="item more" onclick={() => (all = !all)}>{all ? t("Show less") : t("Show all {n}", { n: turn.mine.length })}</button>
@@ -137,8 +164,9 @@
     </div>
   {/if}
 
-  {#if turn.busy.length}
-    <h2 class="sec"><span>{t("Working")}</span><span class="n">{turn.busy.length}</span></h2>
+  {#if turn.busy.length || work.waiting.length}
+    <h2 class="sec"><span>{t("Working")}</span><span class="n">{turn.busy.length + work.waiting.length}</span></h2>
+    {#each work.waiting as j (j.id)}{@render job(j, false)}{/each}
     {#each turn.busy as b (b.key)}
       <div class="card it" class:on={store.open?.key === b.key}>
         <button class="go" onclick={() => show(b)}><span class="say">{b.title}</span><span class="dot working"></span></button>
@@ -267,8 +295,15 @@
   }
   .it:hover .acts,
   .it:focus-within .acts,
-  .ticked .acts {
+  .ticked .acts,
+  .acts.stay {
     display: flex;
+  }
+  .why {
+    margin-top: 4px;
+    color: var(--fg-3);
+    font-size: var(--small);
+    overflow-wrap: anywhere;
   }
   .ticked .say {
     color: var(--fg-3);

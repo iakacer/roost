@@ -428,5 +428,14 @@ const dict: Dict = {
   "Replace with": "置換後の文字列",
   "Replace": "置換",
   "Replace all": "すべて置換",
+  "Hand out work": "仕事を任せる",
+  "Claude starts on it in a new conversation (Enter to send, Shift+Enter for a new line)": "Claude が新しい会話で始めます（Enter で送信、Shift+Enter で改行）",
+  "Project": "プロジェクト",
+  "Permission checks bypassed: Claude acts without asking": "権限の確認をスキップ中：Claude は確認せずに実行します",
+  "Too long": "長すぎます",
+  "Try again": "再試行",
+  "Hasn't started": "まだ始まっていません",
+  "Starts when it is back": "復帰したら開始",
+  "{name} isn't open in Rex there": "向こうの Rex で {name} が開いていません",
 };
 export default dict;

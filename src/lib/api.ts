@@ -100,6 +100,11 @@ export const rexClose = (server: string | null, sessionId: string, blockId: stri
   invoke<void>("rex_close", { server, sessionId, blockId });
 export const rexShell = (cwd: string, title: string, workspace: string, argv: string[], apps: boolean) =>
   invoke<RexOpened>("rex_shell", { cwd, title, workspace, argv, apps });
+/** Keep what a conversation about to start in Rex starts with, or forget it (work.rs). */
+export const workText = (id: string, text: string | null) => invoke<void>("work_text", { id, text });
+/** A new tab on another Rex host where Claude starts on `text`, as conversation `id` (work.rs). */
+export const workRemote = (endpoint: string, sessionId: string, label: string, cwd: string, id: string, text: string, bypass: boolean) =>
+  invoke<RexOpened>("work_remote", { endpoint, sessionId, label, cwd, id, text, bypass });
 /** A new tab in a session of another Rex host: `argv` in `cwd` (empty: that host's shell). */
 export const rexRemoteWindow = (endpoint: string, sessionId: string, label: string, cwd: string, argv: string[]) =>
   invoke<RexOpened>("rex_remote_window", { endpoint, sessionId, label, cwd, argv });

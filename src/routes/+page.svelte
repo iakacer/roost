@@ -22,6 +22,7 @@
   import ModPanel from "$lib/ModPanel.svelte";
   import TurnPanel from "$lib/TurnPanel.svelte";
   import { turn } from "$lib/turn.svelte";
+  import { work } from "$lib/work.svelte";
   import { prefs, applyPrefs, THEMES, HUES } from "$lib/prefs.svelte";
   import Palette, { type PaletteItem } from "$lib/Palette.svelte";
   import { panel, showPanel, filesFor } from "$lib/files.svelte";
@@ -352,7 +353,7 @@
   });
 
   onMount(() => {
-    store.init().then(() => turn.start());
+    store.init().then(() => (work.start(), turn.start()));
     mods.load().catch(() => {});
     addEventListener("roostpalette", () => (palette = true));
     // "Update now" in Settings > About Roost: the same as the status bar's.

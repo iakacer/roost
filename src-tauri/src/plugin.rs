@@ -20,9 +20,9 @@ const FILES: [(&str, &str); 5] = [
 const NO_HOOKS: &str = "{ \"hooks\": {} }\n";
 
 /// An own folder for one copy from or to another host, gone afterwards.
-struct Temp(PathBuf);
+pub(crate) struct Temp(pub(crate) PathBuf);
 impl Temp {
-    fn new() -> Result<Temp, String> {
+    pub(crate) fn new() -> Result<Temp, String> {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("roost-copy-{}-{n}", std::process::id()));
@@ -38,7 +38,7 @@ impl Drop for Temp {
 }
 
 /// `rex cp` with a host. False: nothing there to copy.
-fn copy(endpoint: &str, from: &str, to: &str) -> Result<bool, String> {
+pub(crate) fn copy(endpoint: &str, from: &str, to: &str) -> Result<bool, String> {
     match crate::rex::rex_on(Some(endpoint), &["--timeout", "8s", "cp", "-r", from, to], None) {
         Ok(_) => Ok(true),
         Err(e) if e.contains("not found") => Ok(false),

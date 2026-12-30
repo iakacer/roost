@@ -22,7 +22,7 @@ Roost lists every project and every conversation in one sidebar. A dot next to e
 what Claude is doing right now. Conversations you stop looking at go to sleep and free their
 memory, and they pick up where they left off when you click them.
 
-![Roost with a conversation in chat view and, on the right, Your turn: what waits for you on this computer and a Mac, each in one sentence, two with a deadline](docs/screenshot.png)
+![Roost with a conversation in chat view and, on the right, Your turn: what waits for you on this computer and a Mac, each in one sentence, two with a deadline, under a box to hand out work](docs/screenshot.png)
 
 ## What you get
 
@@ -54,6 +54,16 @@ memory, and they pick up where they left off when you click them.
   comes back on that day). Looking at it changes nothing. A deadline in Claude's message shows on
   the entry, in red once it has passed.
 - Below it: what Claude is working on, what is finished and worth a look, and what comes later.
+- **Hand out work** in the box at the top: write what to do, pick the project (on this computer or
+  another Rex host) and press Enter. Claude starts on it in a new conversation of that project,
+  behind what you are looking at, and the work moves through the list like any other. If the
+  other computer sleeps, it starts when that computer is back (Roost has to be running then).
+  Claude asks for permission as usual; click the shield first and it doesn't, for that one piece
+  of work. With Rex it goes on when you close Roost; without Rex it runs as a chat, which ends
+  with Roost. Another host needs a Rex space open for the project and Claude Code installed;
+  for now only Macs and Linux computers can take work from here.
+- What didn't start stays at the top and says so, with the reason if there is one, to open, try
+  again or take back.
 - **Claude reports itself.** Turn this on in the panel (or Settings > General, per computer) and
   Roost adds a small plugin to Claude Code there, in `~/.claude/skills/roost`. From a
   conversation's next start, Claude puts each matter that needs you on the list in its own words,

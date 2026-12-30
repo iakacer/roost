@@ -6,6 +6,7 @@
 // to a day; looking at it changes nothing.
 import { turnRead, turnSort, turnReports, pluginState, pluginSet, type PluginState, type RemoteTerm, type TurnReport } from "./api";
 import { store, tabAsleep } from "./store.svelte";
+import { work } from "./work.svelte";
 import { prefs } from "./prefs.svelte";
 import { LANGS, lang } from "./i18n.svelte";
 
@@ -226,8 +227,8 @@ class Turn {
   });
   finished = $derived(this.entries.filter((e) => e.group === "O").sort((a, b) => (b.at ?? 0) - (a.at ?? 0)));
   later = $derived(this.entries.filter((e) => e.group === "D").sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9")));
-  /** Without the ones ticked a moment ago. */
-  count = $derived(this.mine.filter((e) => !e.ticked).length);
+  /** Without the ones ticked a moment ago; with handed out work that didn't start. */
+  count = $derived(this.mine.filter((e) => !e.ticked).length + work.stopped.length);
 
   busy = $derived.by(() => {
     const out: Busy[] = [];

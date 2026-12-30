@@ -691,30 +691,34 @@ pub async fn rex_remote(endpoint: String) -> Remote {
 #[tauri::command]
 pub async fn rex_remote_window(endpoint: String, session_id: String, label: String, cwd: String, argv: Vec<String>) -> Result<Opened, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut args = vec!["--timeout", "8s", "window", "new", "-s", &session_id];
-        if !label.is_empty() {
-            args.push(&label);
-        }
-        args.extend(["--focus=false", "--json"]);
-        if !cwd.is_empty() {
-            args.extend(["--cwd", &cwd]);
-        }
-        if !argv.is_empty() {
-            // Its shell's startup files too, as in a tab opened there by hand (PATH and the like).
-            args.extend(["--interactive", "--"]);
-            args.extend(argv.iter().map(String::as_str));
-        }
-        let out = rex_on(Some(&endpoint), &args, None)?;
-        let v: serde_json::Value = serde_json::from_str(out.trim()).map_err(|e| format!("rex: {e}"))?;
-        let window_id = v["window_id"].as_str().unwrap_or("").to_string();
-        let block_id = v["block_ids"][0].as_str().unwrap_or("").to_string();
-        if block_id.is_empty() {
-            return Err("rex: no new tab".into());
-        }
-        Ok(Opened { shown: 0, started: true, session_id, window_id, block_id })
+        remote_window(&endpoint, &session_id, &label, &cwd, &argv.iter().map(String::as_str).collect::<Vec<_>>())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+pub(crate) fn remote_window(endpoint: &str, session_id: &str, label: &str, cwd: &str, argv: &[&str]) -> Result<Opened, String> {
+    let mut args = vec!["--timeout", "8s", "window", "new", "-s", session_id];
+    if !label.is_empty() {
+        args.push(label);
+    }
+    args.extend(["--focus=false", "--json"]);
+    if !cwd.is_empty() {
+        args.extend(["--cwd", cwd]);
+    }
+    if !argv.is_empty() {
+        // Its shell's startup files too, as in a tab opened there by hand (PATH and the like).
+        args.extend(["--interactive", "--"]);
+        args.extend(argv);
+    }
+    let out = rex_on(Some(endpoint), &args, None)?;
+    let v: serde_json::Value = serde_json::from_str(out.trim()).map_err(|e| format!("rex: {e}"))?;
+    let window_id = v["window_id"].as_str().unwrap_or("").to_string();
+    let block_id = v["block_ids"][0].as_str().unwrap_or("").to_string();
+    if block_id.is_empty() {
+        return Err("rex: no new tab".into());
+    }
+    Ok(Opened { shown: 0, started: true, session_id: session_id.into(), window_id, block_id })
 }
 
 const ACTION_START: &str = "-- >>> roost";

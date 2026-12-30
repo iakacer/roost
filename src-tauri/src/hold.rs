@@ -19,10 +19,20 @@ fn lang_file() -> Option<std::path::PathBuf> {
     Some(dirs::data_local_dir()?.join("Roost").join("lang.txt"))
 }
 
-/// A conversation that runs with its permission checks bypassed: a marker file by its id.
-fn bypass_file(id: &str) -> Option<std::path::PathBuf> {
+/// A file about one conversation, by its id.
+fn file_of(kind: &str, id: &str) -> Option<std::path::PathBuf> {
     let plain = !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-    plain.then(|| Some(dirs::data_local_dir()?.join("Roost").join("bypass").join(id)))?
+    plain.then(|| Some(dirs::data_local_dir()?.join("Roost").join(kind).join(id)))?
+}
+
+/// A conversation that runs with its permission checks bypassed: a marker file.
+fn bypass_file(id: &str) -> Option<std::path::PathBuf> {
+    file_of("bypass", id)
+}
+
+/// What a new conversation starts with (work.rs).
+pub(crate) fn first_file(id: &str) -> Option<std::path::PathBuf> {
+    file_of("first", id)
 }
 
 /// Run this conversation's Claude with `--dangerously-skip-permissions` from its next start
@@ -146,14 +156,10 @@ fn run(argv: &[&str], input: &std::fs::File, output: &std::fs::File) {
         return;
     };
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let mut cmd = if ext == "cmd" || ext == "bat" {
-        let mut c = Command::new("cmd.exe");
-        c.arg("/c").arg(&path);
-        c
-    } else {
-        Command::new(&path)
-    };
-    cmd.args(&argv[1..]);
+    // Rust quotes for cmd.exe when it runs one of these, but refuses line breaks.
+    let batch = ext == "cmd" || ext == "bat";
+    let mut cmd = Command::new(&path);
+    cmd.args(argv[1..].iter().map(|a| if batch { a.replace(['\r', '\n'], " ") } else { a.to_string() }));
     let io = |f: &std::fs::File| f.try_clone().map(Stdio::from).unwrap_or(Stdio::inherit());
     cmd.stdin(io(input)).stdout(io(output)).stderr(io(output));
     if let Ok(mut child) = cmd.spawn() {
@@ -183,6 +189,11 @@ pub fn main(id: &str, mode: &str) -> ! {
             let mut argv = vec!["claude", if fresh { "--session-id" } else { "--resume" }, &id];
             if bypass_file(&id).is_some_and(|f| f.exists()) {
                 argv.push("--dangerously-skip-permissions");
+            }
+            // Work handed out: Claude starts on it (until the conversation is saved with it).
+            let first = if fresh { first_file(&id).and_then(|f| std::fs::read_to_string(f).ok()) } else { None };
+            if let Some(text) = &first {
+                argv.extend(["--", text]);
             }
             run(&argv, &input, &output);
             fresh = fresh && crate::sessions::title_of(&id).is_none();

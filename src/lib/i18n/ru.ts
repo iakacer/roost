@@ -428,5 +428,14 @@ const dict: Dict = {
   "Replace with": "Заменить на",
   "Replace": "Заменить",
   "Replace all": "Заменить все",
+  "Hand out work": "Поручить работу",
+  "Claude starts on it in a new conversation (Enter to send, Shift+Enter for a new line)": "Claude начнёт в новом разговоре (Enter — отправить, Shift+Enter — новая строка)",
+  "Project": "Проект",
+  "Permission checks bypassed: Claude acts without asking": "Без проверки разрешений: Claude действует, не спрашивая",
+  "Too long": "Слишком длинно",
+  "Try again": "Повторить",
+  "Hasn't started": "Не началось",
+  "Starts when it is back": "Начнётся, когда вернётся",
+  "{name} isn't open in Rex there": "{name} не открыт там в Rex",
 };
 export default dict;

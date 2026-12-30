@@ -428,5 +428,14 @@ const dict: Dict = {
   "Replace with": "取代為",
   "Replace": "取代",
   "Replace all": "全部取代",
+  "Hand out work": "派個工作",
+  "Claude starts on it in a new conversation (Enter to send, Shift+Enter for a new line)": "Claude 會在新對話裡開始做（Enter 傳送，Shift+Enter 換行）",
+  "Project": "專案",
+  "Permission checks bypassed: Claude acts without asking": "已略過權限確認：Claude 不問就執行",
+  "Too long": "太長了",
+  "Try again": "重試",
+  "Hasn't started": "還沒開始",
+  "Starts when it is back": "等它醒來",
+  "{name} isn't open in Rex there": "那邊的 Rex 裡沒有開啟 {name}",
 };
 export default dict;

@@ -428,5 +428,14 @@ const dict: Dict = {
   "Replace with": "바꿀 내용",
   "Replace": "바꾸기",
   "Replace all": "모두 바꾸기",
+  "Hand out work": "작업 맡기기",
+  "Claude starts on it in a new conversation (Enter to send, Shift+Enter for a new line)": "Claude가 새 대화에서 시작합니다(Enter로 보내기, Shift+Enter로 줄바꿈)",
+  "Project": "프로젝트",
+  "Permission checks bypassed: Claude acts without asking": "권한 확인 건너뜀: Claude가 묻지 않고 실행합니다",
+  "Too long": "너무 깁니다",
+  "Try again": "다시 시도",
+  "Hasn't started": "아직 시작 안 됨",
+  "Starts when it is back": "다시 연결되면 시작",
+  "{name} isn't open in Rex there": "그쪽 Rex에 {name}이(가) 열려 있지 않습니다",
 };
 export default dict;

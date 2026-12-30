@@ -3,10 +3,11 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import {
   listWorkspaces, newSessionId, resetRuns, termKill, termWrite, folderKey, claudeRunning, rexState, rexOpen, rexRehold, rexOnlyWaiting, rexKeys, rexLabel, rexWrite, chatStamp,
   rexHosts, rexRemote, listSubagents, rexShell, rexClose, deleteConversation, type SubAgent, type Workspace, type Running, type RexState, type RexConv, type RexHost, type Remote, type RemoteTerm, type RexNode,
-  worktreeOf, gitWorktreeRemove, rexResizePane, rexRemoteWindow, rexMoveBlock, rexOwnTab, setBypass, claudeAgents, claudeAgent, type BgAgent,
+  worktreeOf, gitWorktreeRemove, rexResizePane, rexRemoteWindow, rexMoveBlock, rexOwnTab, setBypass, claudeAgents, claudeAgent, workText, type BgAgent,
 } from "./api";
 import { Chat } from "./chat.svelte";
 import { t } from "./i18n.svelte";
+import { prefs } from "./prefs.svelte";
 
 /** Claude's own word (OSC 7501), or ours: starting = launched, not yet reported. */
 export type RunState = "starting" | "working" | "blocked" | "done" | "idle" | "error";
@@ -1331,6 +1332,24 @@ class Store {
     else this.startTerminal(key, cwd, title, this.claudeArgv(key, true));
   }
 
+  /** A new conversation that starts on `text` by itself, behind what is on screen: in Rex, where it
+   *  goes on when Roost closes, else as a chat. */
+  async handOut(key: string, cwd: string, title: string, text: string, bypass: boolean) {
+    if (bypass !== Boolean(this.bypass[key])) await this.keepBypass(key, bypass);
+    this.fresh[key] = { cwd, title };
+    this.views[key] = this.useRex ? "terminal" : "chat";
+    if (!this.useRex) {
+      const c = this.chat(key, cwd, true);
+      await c.send(text, () => this.shown(key), { model: prefs.p.chatModel, effort: prefs.p.chatEffort, bypass });
+      if (c.error) throw c.error;
+      return;
+    }
+    await workText(key, text);
+    const r = await rexOpen(key, cwd, title, this.workspaceName(cwd), true, false);
+    // Tried before, and its tab waits: Enter starts it.
+    if (!r.started && this.sleepingTab(key)) await rexKeys(null, r.session_id, r.block_id, "\r");
+  }
+
   /** Switch a conversation between chat and terminal. Only one runs it at a time. */
   setView(key: string, view: View) {
     if (this.viewOf(key) === view || !this.open) return;
@@ -1416,16 +1435,19 @@ class Store {
   /** Bypass a conversation's permission checks, or check again: Claude runs that way from its
    *  next start, so a running one starts again now (chat: with the next message). */
   async toggleBypass(key: string) {
-    const on = !this.bypass[key];
     try {
-      await setBypass(key, on); // for its Rex tab's holder
+      await this.keepBypass(key, !this.bypass[key]);
     } catch (e) {
       return void (this.error = String(e));
     }
+    if (this.runs[key] && !this.runs[key].server) this.restart(key);
+  }
+
+  private async keepBypass(key: string, on: boolean) {
+    await setBypass(key, on); // for its Rex tab's holder
     if (on) this.bypass[key] = true;
     else delete this.bypass[key];
     localStorage.setItem("bypass", JSON.stringify(this.bypass));
-    if (this.runs[key] && !this.runs[key].server) this.restart(key);
   }
 
   startTerminal(key: string, cwd: string, title: string, argv: string[], state: RunState = "starting") {
