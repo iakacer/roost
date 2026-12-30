@@ -198,7 +198,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 0 8px 8px 0;
+    margin: 8px 8px 8px 0;
     color: var(--fg-3);
   }
   .find input {

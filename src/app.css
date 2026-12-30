@@ -252,6 +252,7 @@ h3 {
   cursor: default;
 }
 
+/* Areas are divided by a line, what is in one by space. */
 /* The top of a pane or of a page of the right-hand panel: all on one line across the window. */
 .phead {
   flex: none;
@@ -260,6 +261,7 @@ h3 {
   gap: 8px;
   box-sizing: border-box;
   height: 40px;
+  border-bottom: 1px solid var(--line);
 }
 .phead > h2,
 .fill {
@@ -277,8 +279,10 @@ h3 {
     linear-gradient(var(--under) 0 0) 0 0 / 100% 3px no-repeat local,
     linear-gradient(var(--line) 0 0) 0 0 / calc(100% - 8px) 1px no-repeat;
 }
-.pane .scroll {
-  --under: var(--panel);
+/* Under a .phead there is a line already. */
+.pane .scroll,
+.phead + .scroll {
+  background: none;
 }
 .float .scroll {
   --under: var(--raised);
@@ -444,11 +448,13 @@ button.sec:hover,
   position: relative;
   overflow: hidden;
   border-radius: var(--radius);
+  outline: 1px solid var(--line);
   background: var(--panel);
 }
 /* What comes over the rest: menus, notes, lists on hover. */
 .float {
-  border: 1px solid var(--line-2);
+  --line: var(--line-2); /* a line has to show on what is lighter, too */
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--raised);
   color: var(--fg);

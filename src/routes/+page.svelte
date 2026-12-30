@@ -924,7 +924,7 @@
       <!-- Every computer's page, then the open conversation's folder, and mods. -->
       <nav class="rail">
         {@render railBtn("turn", t("Your turn"), "turn", turn.count)}
-        <span class="r-gap"></span>
+        <span class="r-sep"></span>
         {@render railBtn("files", t("Files"), "files", 0, !folder)}
         {@render railBtn("git", "Git", "branch", changes, !folder)}
         {#each mods.panels as p (p.key)}
@@ -1067,19 +1067,15 @@
     --pad: 8px; /* a heading's own room at both ends: less inside a coloured block */
     flex: 1;
     padding: 0 0 16px 8px;
-    /* .scroll's line at the top, and one above Settings while the list goes on under it. */
-    background:
-      linear-gradient(var(--under) 0 0) 0 0 / 100% 3px no-repeat local,
-      linear-gradient(var(--under) 0 0) 0 100% / 100% 3px no-repeat local,
-      linear-gradient(var(--line) 0 0) 0 0 / calc(100% - 8px) 1px no-repeat,
-      linear-gradient(var(--line) 0 0) 0 100% / calc(100% - 8px) 1px no-repeat;
   }
   .side-foot {
     flex: none;
     display: flex;
     align-items: center;
+    box-sizing: border-box;
     height: 32px;
     padding: 0 8px;
+    border-top: 1px solid var(--line);
   }
   .group + .group {
     margin-top: 4px;
@@ -1468,7 +1464,11 @@
     flex: none;
     display: flex;
     flex-direction: column;
+    box-sizing: border-box;
     min-width: 0;
+  }
+  .page:not(.over) {
+    border-right: 1px solid var(--line);
   }
   .page.over {
     position: absolute;
@@ -1497,8 +1497,10 @@
   .r:disabled {
     opacity: 0.4;
   }
-  .r-gap {
-    height: 8px;
+  .r-sep {
+    width: 16px;
+    margin: 4px 0;
+    border-top: 1px solid var(--line-2);
   }
   .letter {
     font-size: var(--read);

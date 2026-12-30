@@ -379,7 +379,7 @@
     box-sizing: border-box;
     max-width: 760px;
     margin: 0 auto;
-    padding: 8px 8px 24px;
+    padding: 16px 8px 24px;
     font-size: var(--read);
     line-height: 22px;
   }

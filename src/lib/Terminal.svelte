@@ -344,7 +344,7 @@
   /* Its text starts under the bar's. */
   .term {
     position: absolute;
-    inset: 0 4px 8px 16px;
+    inset: 4px 4px 8px 16px;
   }
   .tw.dropping::after {
     content: "";

@@ -170,6 +170,19 @@
     padding: 8px 8px 6px;
     border-radius: var(--r-sm);
   }
+  .it + .it::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 8px;
+    right: 8px;
+    border-top: 1px solid var(--line);
+    opacity: 0.6;
+  }
+  .it:is(.on, :hover)::before,
+  .it:is(.on, :hover) + .it::before {
+    display: none;
+  }
   .it.on {
     background: var(--sel);
   }

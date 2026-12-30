@@ -78,7 +78,7 @@ const DEFAULTS = {
   osNotes: true,
   /** "Your turn": Claude Haiku sorts what conversations ended with and sums it up (turn.svelte.ts). */
   turnSort: true,
-  /** Ask GitHub once a day for a newer Roost (update.svelte.ts). */
+  /** Ask GitHub every hour for a newer Roost (update.svelte.ts). */
   updates: true,
   /** Which look these were saved with (see saved()). */
   look: 2,
