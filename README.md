@@ -32,12 +32,13 @@ memory, and they pick up where they left off when you click them.
   VS Code's Project Manager and adds every folder that has Claude Code conversations. You can
   import any other folder.
 - A live status for each conversation, reported by Claude itself: working, waiting for you, done,
-  idle, asleep or hibernated. Conversations running somewhere else (VS Code, another terminal)
-  show up too.
+  idle, asleep or hibernated (no light; Settings > Appearance can give those an empty circle). A
+  folded project shows the lights of what goes on inside it. Conversations running somewhere else
+  (VS Code, another terminal) show up too.
 - The sort button at the top of the sidebar picks the order: Recent (the latest conversation
   first) or Custom. In Custom, drag a workspace up or down (or Alt+Up/Down). Roost keeps the
   custom order while Recent is on, so switching back brings it back.
-- Right-click a workspace to give it a background colour.
+- Right-click a workspace to give it a colour.
 - Search everything with Ctrl+K (Ctrl+Shift+K inside a terminal, where Ctrl+K belongs to the
   program), or the search bar at the top: conversations, actions, settings pages and themes.
 - Subagents listed under the conversation that started them, so you can read what they did.
@@ -130,9 +131,10 @@ memory, and they pick up where they left off when you click them.
   process exits. In Rex its tab stays, waiting, so every Rex app still shows it. After a day
   asleep (or an hour, eight hours, or never) it hibernates: the tab closes too, and nothing of it
   runs until you click it. Pin the ones that should keep running.
-- The shield in a conversation's bar runs its Claude with permission checks bypassed
-  (`--dangerously-skip-permissions`), in chat, in Roost's terminal and in its Rex tab; Claude
-  restarts to take it, and the shield stays lit while it is on. Click again to be asked again.
+- The shield in a conversation's bar (in its "..." menu while the pane is narrow) runs its Claude
+  with permission checks bypassed (`--dangerously-skip-permissions`), in chat, in Roost's terminal
+  and in its Rex tab; Claude restarts to take it, and the shield stays lit while it is on. Click
+  again to be asked again.
 - Claude Code's background sessions (`claude --bg`, or pressing ← while Claude is busy) are listed
   with their state. Opening one shows it with `claude attach`; Sleep stops it (`claude stop`) and
   opening it again starts it; Delete takes it off Claude's list too. When ← moves a conversation
@@ -148,8 +150,9 @@ memory, and they pick up where they left off when you click them.
 
 ### Make it yours
 
-- Five dark themes, accent colours, zoom, and the interface in 10 languages: English, 简体中文,
-  繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil) and Русский.
+- Five dark themes, an accent colour if you want one, zoom, and the interface in 10 languages:
+  English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil) and
+  Русский.
 - Mods: a folder with a `mod.json` adds themes, sounds, commands in the right-click menus, hooks
   (a command when a conversation finishes or needs you), or pages in the panel on the right (the
   mod's own page, sealed off from the network and from Roost). Settings > Mods turns each on or
@@ -192,8 +195,8 @@ its own:
 - A sleeping conversation keeps its tab in Rex, with its name and a short screen: press Enter to
   resume it, or q for a plain shell.
 - Other Rex servers your Rex knows about (a Mac on your Tailscale network, for example) appear in
-  the sidebar at the top, each in its own lightly tinted block with its name centred. Their Rex
-  spaces fold like your workspaces, and Roost can show and type into their terminals. The + on a
+  the sidebar at the top, each in its own block with its name centred. Their Rex spaces fold like
+  your workspaces, and Roost can show and type into their terminals. The + on a
   space opens a new tab there, with Claude Code (typed into its shell, so that machine's own
   setup applies) or a plain shell, without changing what that machine's screen shows.
 - On another host, a tab that waits for Enter before it resumes its conversation (a script whose
@@ -202,9 +205,10 @@ its own:
   closes and it stays listed under its space, to open again with a click). Idle ones sleep on
   their own like the ones here; they only hibernate when you ask, so that machine's Rex apps
   keep the tab. Any terminal of another host can be closed from its right-click menu.
-- Right-click a host's name or a Rex space to give it a background colour too. A space keeps its
-  colour inside its host's block, so you can see what belongs where. In Custom order, hosts and
-  Rex spaces drag like workspaces.
+- Right-click a host's name or a Rex space to give it a colour too. The host's name has that
+  colour wherever it shows up: on the entries of Your turn and in the bar of its terminals. A
+  space keeps its own inside its host's block, so you can see what belongs where. In Custom order,
+  hosts and Rex spaces drag like workspaces.
 - Rex's command palette gets an "Open in Roost" action for the terminal you're looking at.
 
 Without Rex, Roost uses its own terminals, which stop when Roost closes. Settings > Rex chooses

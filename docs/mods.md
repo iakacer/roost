@@ -48,7 +48,7 @@ Every field except `api` and `name` can be left out.
 | `name`, `version`, `description`, `author` | Shown in Settings > Mods. |
 | `roost` | The oldest Roost it works with, as `">=0.15.0"`. An older Roost says so instead of loading it. |
 | `themes` | Colour sets. They show under Settings > Appearance > Theme, after Roost's own. |
-| `sounds` | Files in the mod's folder for `done` (a conversation finished) and `input` (Claude needs an answer). wav or mp3, at most 10 MB each. Pick them in Settings > General > Sound set. |
+| `sounds` | Files in the mod's folder for `done` (a conversation finished) and `input` (Claude needs an answer). wav or mp3, at most 10 MB each. Pick them in Settings > Notifications > Sound set. |
 | `commands` | Items for the right-click menu of a conversation (`"conversation"`) or a workspace (`"workspace"`). With `"in": []` a command shows in no menu, and only the mod's panel can run it. |
 | `hooks` | Run one of the mod's commands when a conversation finishes (`"done"`) or needs an answer (`"input"`). See [Hooks](#hooks). |
 | `panels` | Pages in the mod's folder, shown in the panel on the right, each with an icon (its title's first letter) under Files and Git. See [Panels](#panels). |
@@ -61,13 +61,14 @@ terminal colours are made for a dark background, so keep `bg` dark.
 
 | Colour | Used for |
 | --- | --- |
-| `bg` | The window behind everything |
-| `panel` | The sidebar, the panes, menus |
-| `raised` | Buttons and fields |
-| `line`, `line2` | Borders, then stronger borders |
+| `bg` | The window, with the lists that lie on it: the sidebar and the panel on the right |
+| `panel` | What is read and worked in: a conversation, an open file, Settings |
+| `raised` | Buttons and fields, menus, your own messages |
+| `line`, `line2` | Thin lines, then stronger ones |
 | `fg`, `fg2`, `fg3` | Text, then quieter text, then the quietest (hints, times) |
 
-The accent colour stays the person's own choice.
+`fg` is also the colour of the main button and of switches, until the person picks an accent colour.
+Keep `fg3` readable: at least 4.5 to 1 on all three backgrounds.
 
 ### Commands
 
@@ -161,10 +162,11 @@ same `id`.
 <!doctype html>
 <meta charset="utf-8">
 <style>
-  body { margin: 0; padding: 14px; background: var(--panel); color: var(--fg); font: 13px var(--font); }
+  body { margin: 0; padding: 4px 16px 16px; background: var(--panel); color: var(--fg); font: 13px/18px var(--font); }
+  textarea { box-sizing: border-box; width: 100%; height: 50vh; padding: 8px; border: 0; border-radius: var(--r-sm); background: var(--raised); color: inherit; font: inherit; }
 </style>
 <p id="open">Nothing open</p>
-<textarea id="note" style="width: 100%; height: 50vh"></textarea>
+<textarea id="note"></textarea>
 <script>
   let n = 0;
   const waiting = {};
