@@ -28,9 +28,17 @@ pub struct Agent {
 }
 
 fn claude(args: &[&str]) -> Result<String, String> {
+    claude_in(None, args)
+}
+
+/// Run Claude Code's command line, in a folder, and take what it prints.
+pub(crate) fn claude_in(dir: Option<&std::path::Path>, args: &[&str]) -> Result<String, String> {
     let path = which::which("claude").map_err(|e| format!("claude: {e}"))?;
     let mut cmd = Command::new(path);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if let Some(dir) = dir {
+        cmd.current_dir(dir);
+    }
     for (k, _) in std::env::vars() {
         if k == "CLAUDECODE" || k.starts_with("CLAUDE_CODE_") {
             cmd.env_remove(k);

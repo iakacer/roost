@@ -328,6 +328,7 @@ pub async fn git_worktree_add(cwd: String, branch: String) -> Result<String, Str
         } else {
             git_run(&dir, &["worktree", "add", "-b", branch, &p])?;
         }
+        crate::setup::inherit(&dir, &path);
         Ok(p)
     })
     .await

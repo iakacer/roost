@@ -458,5 +458,15 @@ const dict: Dict = {
   "Comes with the plugin {name}": "Vem com o plugin {name}",
   "Agents": "Agentes",
   "Commands": "Comandos",
+  "Claude Code's own estimate. Nothing is sent to a model to get it.": "Estimativa do próprio Claude Code. Nada é enviado a um modelo para obtê-la.",
+  "A new conversation starts with about {n} tokens": "Uma conversa nova começa com cerca de {n} tokens",
+  "Counting tokens…": "Contando tokens…",
+  "New project: turn off what it doesn't need. A right-click on the project brings you back here.": "Projeto novo: desative o que ele não precisa. Clique com o botão direito no projeto para voltar aqui.",
+  "Start the conversation": "Começar a conversa",
+  "Last used: {when}": "Último uso: {when}",
+  "Never used": "Nunca usado",
+  "{n} tokens": "{n} tokens",
+  "Counts at once, also in conversations already open.": "Vale na hora, também nas conversas abertas.",
+  "All set": "Pronto",
 };
 export default dict;

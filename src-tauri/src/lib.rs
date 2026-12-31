@@ -147,6 +147,7 @@ pub fn run() {
             plugin::turn_reports,
             setup::setup_read,
             setup::setup_set,
+            setup::setup_measure,
             work::work_text,
             work::work_remote,
             usage::usage,

@@ -34,6 +34,8 @@ pub struct Item {
     default: bool,
     /// The file that turns it off and that Roost leaves alone.
     locked: Option<&'static str>,
+    /// When one of its skills was last used on this computer (ms); 0: never. None: it has no skills.
+    used: Option<u64>,
 }
 
 fn read(p: &Path) -> Value {
@@ -166,6 +168,12 @@ fn items(home: &Path, cwd: Option<&Path>) -> Vec<Item> {
         out.push(Item { kind: "plugin", ids: vec![id.clone()], about, holds, on, default: is(&[&shared, &user]), name, ..Default::default() });
     }
 
+    // By skill name; a plugin's are `plugin:skill`.
+    let used = |of: &dyn Fn(&str) -> bool| Some(state["skillUsage"].as_object().into_iter().flatten().filter(|(k, _)| of(k)).filter_map(|(_, v)| v["lastUsedAt"].as_u64()).max().unwrap_or(0));
+    for p in &mut out {
+        p.used = if p.holds.0 > 0 { used(&|k| k.split_once(':').is_some_and(|(n, _)| n == p.name)) } else { None };
+    }
+
     if let Some(cwd) = cwd {
         let mine: Vec<&Value> = state["projects"].as_object().into_iter().flatten().filter(|(p, _)| same(p, &cwd.to_string_lossy())).map(|(_, v)| v).collect();
         let off: BTreeSet<&str> = [&local, &shared, &user].into_iter().flat_map(denied).chain(mine.iter().flat_map(|p| strings(&p["disabledMcpServers"]))).collect();
@@ -208,7 +216,8 @@ fn items(home: &Path, cwd: Option<&Path>) -> Vec<Item> {
         let is = |files: &[&Value]| ids.iter().any(|id| first(files, "skillOverrides", id).is_none_or(|v| v != "off"));
         let (on, default) = (is(&[&local, &shared, &user]), is(&[&shared, &user]));
         let from = if from.is_empty() { vec![] } else { vec![from.to_string()] };
-        out.push(Item { kind: "skill", name, ids, about, from, on, default, ..Default::default() });
+        let used = used(&|k| ids.iter().any(|id| id == k));
+        out.push(Item { kind: "skill", name, ids, about, from, on, default, used, ..Default::default() });
     };
     let name = |p: &Path| p.file_name().unwrap().to_string_lossy().into_owned();
     // A folder with a plugin.json is a plugin of its own (Roost's: Settings, General).
@@ -294,6 +303,95 @@ fn set(home: &Path, cwd: Option<&Path>, kind: &str, ids: &[String], on: bool) ->
         crate::files::git_exclude(cwd.unwrap(), LOCAL);
     }
     Ok(())
+}
+
+/// A new worktree starts with the switches of the folder it was made from: their file isn't in git.
+pub fn inherit(from: &Path, to: &Path) {
+    let old = read(&from.join(LOCAL));
+    let keep: Vec<_> = ["enabledPlugins", "skillOverrides", "deniedMcpServers"].into_iter().filter(|k| !old[k].is_null()).collect();
+    if !keep.is_empty() && !to.join(LOCAL).exists() && edit(&to.join(LOCAL), |f| f.extend(keep.iter().map(|k| (k.to_string(), old[k].clone())))).is_ok() {
+        crate::files::git_exclude(to, LOCAL);
+    }
+}
+
+#[derive(Serialize, Default, Debug, PartialEq)]
+pub struct Measure {
+    /// Tokens a new conversation starts with.
+    total: u32,
+    /// Tokens of each item that is on, by its first id.
+    each: std::collections::HashMap<String, u32>,
+}
+
+/// `~260`, `< 20`, `1.1k`.
+fn tokens(s: &str) -> Option<u32> {
+    let s = s.trim();
+    if s.starts_with('<') {
+        return Some(10);
+    }
+    let s = s.trim_start_matches('~');
+    let (n, by) = match s.strip_suffix(['k', 'm']) {
+        Some(n) => (n, if s.ends_with('k') { 1e3 } else { 1e6 }),
+        None => (s, 1.0),
+    };
+    n.trim().parse::<f64>().ok().map(|n| (n * by).round() as u32)
+}
+
+/// Read what `/context all` prints: a table of skills, agents and MCP tools with their tokens.
+fn weigh(text: &str, items: &[Item]) -> Option<Measure> {
+    let total = text.lines().find_map(|l| l.strip_prefix("**Tokens:**")).and_then(|l| tokens(l.split('/').next()?))?;
+    let deferred = text.contains("| MCP tools (deferred) |");
+    // (table, name, where from, tokens)
+    let mut rows = Vec::new();
+    let mut table = "";
+    for l in text.lines() {
+        if let Some(h) = l.strip_prefix("### ") {
+            table = h.trim();
+        } else if let [_, name, from, n, _] = l.split('|').map(str::trim).collect::<Vec<_>>()[..] {
+            // Tools that are looked up on demand only cost their name, about two characters a token.
+            let n = if table == "MCP Tools" && deferred { Some((name.len() as f64 * 0.55).round() as u32) } else { tokens(n) };
+            rows.extend(n.map(|n| (table, name, from, n)));
+        }
+    }
+    let plain = |s: &str| s.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+    let each = items.iter().filter(|i| i.on).filter_map(|i| {
+        let of = |(table, name, from, _): &&(&str, &str, &str, u32)| match i.kind {
+            "plugin" => matches!(*table, "Skills" | "Custom Agents") && name.split_once(':').is_some_and(|(p, _)| p == i.name),
+            "mcp" => *table == "MCP Tools" && i.ids.iter().any(|id| plain(id) == plain(from)),
+            _ => *table == "Skills" && !from.starts_with("Plugin") && i.ids.iter().any(|id| id.trim_start_matches(SYNCED) == *name && id.starts_with(SYNCED) == (*from == "claude.ai sync")),
+        };
+        let n: u32 = rows.iter().filter(of).map(|r| r.3).sum();
+        (n > 0).then(|| (i.ids[0].clone(), n))
+    });
+    Some(Measure { total, each: each.collect() })
+}
+
+/// What a new conversation there would start with, as Claude Code counts it itself (`/context`):
+/// no model is asked, so it uses none of the person's plan.
+#[tauri::command]
+pub async fn setup_measure(cwd: Option<String>) -> Option<Measure> {
+    static ASKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::sync::atomic::Ordering::Relaxed;
+        if ASKS.load(Relaxed) {
+            return None;
+        }
+        let nowhere = std::env::temp_dir().join("roost-every-project");
+        let dir = cwd.map(PathBuf::from).unwrap_or(nowhere);
+        if !dir.is_dir() {
+            std::fs::create_dir_all(&dir).ok()?;
+        }
+        let out = crate::agents::claude_in(Some(&dir), &["-p", "/context all", "--output-format", "json", "--no-session-persistence"]).ok()?;
+        let out: Value = serde_json::from_str(out.trim()).ok()?;
+        let result = out.as_array().and_then(|a| a.last()).unwrap_or(&out);
+        // A Claude Code that doesn't know the command here hands it to the model: never again.
+        if result["duration_api_ms"].as_u64() != Some(0) {
+            ASKS.store(true, Relaxed);
+            return None;
+        }
+        weigh(result["result"].as_str()?, &items(&crate::sessions::home()?, Some(&dir)))
+    })
+    .await
+    .ok()?
 }
 
 #[tauri::command]
@@ -385,6 +483,16 @@ mod tests {
         assert_eq!(std::fs::read_to_string(cwd.join(LOCAL)).unwrap(), "{ broken");
     }
     #[test]
+    fn weighs() {
+        let item = |kind, name: &str, ids: &[&str]| Item { kind, name: name.into(), ids: ids.iter().map(|s| s.to_string()).collect(), on: true, ..Default::default() };
+        let all = [item("plugin", "maps", &["maps@x"]), item("mcp", "Maps", &["claude.ai Big Maps", "plugin:maps:maps"]), item("skill", "pdf", &["pdf"]), item("skill", "claude.ai", &["anthropic-skills:pdf"])];
+        let text = "## Context Usage\n\n**Tokens:** 53.8k / 1m (5%)\n\n| MCP tools (deferred) | 41k | 4% |\n### MCP Tools\n\n| Tool | Server | Tokens |\n|--|--|--|\n| mcp__claude_ai_Big_Maps__find_a_place | claude_ai_Big_Maps | 1.1k |\n### Custom Agents\n| maps:guide | Plugin | 93 |\n| maps | User | 50 |\n### Skills\n| maps:route | Plugin (maps) | ~260 |\n| maps:walk | Plugin (maps) | < 20 |\n| pdf | User | ~40 |\n| pdf | claude.ai sync | ~300 |\n";
+        let m = weigh(text, &all).unwrap();
+        assert_eq!((m.total, m.each["maps@x"], m.each["claude.ai Big Maps"], m.each["pdf"], m.each["anthropic-skills:pdf"]), (53800, 363, 20, 40, 300));
+        assert_eq!(weigh("Type /context", &all), None);
+    }
+
+    #[test]
     fn stays_out_of_git() {
         let temp = crate::plugin::Temp::new().unwrap();
         let (home, cwd) = (temp.0.join("home"), temp.0.join("shop"));
@@ -395,5 +503,9 @@ mod tests {
         set(&home, Some(&cwd), "skill", &["tidy".into()], false).unwrap();
         assert!(cwd.join(LOCAL).is_file());
         assert_eq!(git(&["status", "--porcelain", "-uall"]), "");
+        // A worktree made from it has the same switches, and nothing else of the file.
+        edit(&cwd.join(LOCAL), |f| drop(f.insert("model".into(), "opus".into()))).unwrap();
+        inherit(&cwd, &temp.0.join("shop-2"));
+        assert_eq!(read(&temp.0.join("shop-2").join(LOCAL)), json!({ "skillOverrides": { "tidy": "off" } }));
     }
 }

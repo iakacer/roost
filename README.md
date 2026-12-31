@@ -167,7 +167,9 @@ memory, and they pick up where they left off when you click them.
 - Project settings (a right-click on a project, or the plug above a conversation) turns Claude Code's own plugins, MCP
   servers and skills on or off, for one project or, plugins and skills, for all of them. Every
   conversation loads what is on, so a project that skips what it doesn't need starts with fewer
-  tokens. The choices are in Claude Code's own files (a project's `.claude/settings.local.json`,
+  tokens. The page shows how many, in all and for each, as Claude Code estimates them (no model is
+  asked), and when a plugin or skill was last used. A folder you add shows this page first. The
+  choices are in Claude Code's own files (a project's `.claude/settings.local.json`,
   kept out of git), so they also count without Roost.
 - Mods: a folder with a `mod.json` adds themes, sounds, commands in the right-click menus, hooks
   (a command when a conversation finishes or needs you), or pages in the panel on the right (the

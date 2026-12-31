@@ -8,7 +8,7 @@
   // there is: that comes with a click. More about a setting comes with the pointer.
   import { getVersion } from "@tauri-apps/api/app";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { rexActionInstalled, rexInstallAction, rexStart, rexUse, setupRead, setupSet, type SetupItem } from "./api";
+  import { rexActionInstalled, rexInstallAction, rexStart, rexUse, setupRead, setupSet, setupMeasure, type SetupItem } from "./api";
   import { store } from "./store.svelte";
   import { prefs, THEMES, HUES, ZOOMS, RADII, DENSITY, TERM_FONTS, TERM_SIZES, WS_ICONS, type Theme } from "./prefs.svelte";
   import Icon from "./Icon.svelte";
@@ -29,6 +29,7 @@
     open = $bindable(),
     tab = $bindable("general"),
     project = $bindable(""),
+    first = null,
     lists,
     itemsFor,
     onopen,
@@ -37,6 +38,8 @@
     tab: SettingsTab;
     /** The folder the plugins page is about; "": every project. */
     project: string;
+    /** The project was added just now: what its settings are for, and the button that goes on. */
+    first?: string | null;
     lists: (kind: "running" | "rex") => ConvGroup[];
     itemsFor: (c: Conv) => MenuItem[];
     onopen: (c: Conv) => void;
@@ -82,12 +85,27 @@
     if (of === project) setup = items;
   }
   $effect(() => {
-    if (open && tab === "plugins") void project, readSetup();
+    if (open && tab === "plugins") void project, readSetup(), measure(0);
   });
+  /** What a new conversation starts with, in tokens; asked again once the switches rest. */
+  let weight = $state<Awaited<ReturnType<typeof setupMeasure>>>(null);
+  let weighing = $state(false);
+  let asked = 0;
+  async function measure(wait: number) {
+    const mine = ++asked, of = project;
+    weighing = true;
+    if (!wait) weight = null;
+    await new Promise((r) => setTimeout(r, wait));
+    if (mine !== asked || !open || tab !== "plugins") return;
+    const w = await setupMeasure(of || undefined).catch(() => null);
+    if (mine === asked) (weight = w), (weighing = false);
+  }
+  const count = (n: number) => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 9950 ? 1 : 0)}k`);
   async function turnOn(i: SetupItem, on: boolean) {
     store.error = "";
     await setupSet(project || undefined, i.kind, i.ids, on).catch((e) => (store.error = String(e)));
     await readSetup();
+    measure(1200);
   }
   /** What a plugin brings, and how many of it. */
   const brings = ({ holds: [skills, agents, commands, hooks, mcp] }: SetupItem) =>
@@ -184,6 +202,9 @@
       {:else if tab === "usage"}{@render tip(t("What Roost, the Rex server and Claude Code use on this computer, with what they start (the web view, shells, MCP servers, commands). Measured every 5 seconds while this is on; the last two hours are kept."))}
       {:else if tab === "running" || tab === "inrex"}{@render tip(t("Click a conversation to open it; right-click it to sleep, hibernate or delete it."))}{/if}
       <span class="fill"></span>
+      {#if tab === "plugins" && (weight || weighing)}
+        <span class="hint total" class:busy={weighing} title={t("Claude Code's own estimate. Nothing is sent to a model to get it.")}>{weight ? t("A new conversation starts with about {n} tokens", { n: count(weight.total) }) : t("Counting tokens…")}</span>
+      {/if}
       <button class="ib" title={t("Close")} aria-label={t("Close")} onclick={() => (open = false)}><Icon name="close" /></button>
     </header>
 
@@ -365,6 +386,12 @@
       </section>
     {:else if tab === "plugins"}
       {@const list = setup.filter((i) => i.kind === kind)}
+      {#if first}
+        <div class="line">
+          <span class="what">{t("New project: turn off what it doesn't need. A right-click on the project brings you back here.")}</span>
+          <button class="btn primary" onclick={() => (open = false)}>{first}</button>
+        </div>
+      {/if}
       <div class="line kinds">
         <div class="seg" role="tablist">
           {#each KINDS as [k, name]}
@@ -379,12 +406,14 @@
       </div>
       {#if store.error}<p class="err">{store.error}</p>{/if}
       {#each list as i (i.ids[0])}
-        {@const more = i.locked ? t("Turned off in {file}", { file: i.locked }) : kind === "mcp" ? i.from.map(origin).join(" · ") : i.about}
+        {@const more = i.locked ? t("Turned off in {file}", { file: i.locked }) : kind === "mcp" ? i.from.map(origin).join(" · ") : [i.used === null ? "" : i.used ? t("Last used: {when}", { when: new Date(i.used).toLocaleDateString(lang()) }) : t("Never used"), i.about].filter(Boolean).join(" · ")}
+        {@const cost = i.on && weight?.each[i.ids[0]]}
         <label class="line setup" title={more || undefined}>
           <span class="who">
             <span class="is">
               <span class="name">{kind === "skill" && i.name === "claude.ai" ? t("From claude.ai: {n}", { n: i.ids.length }) : i.name}</span>
               {#if kind === "plugin"}{#each brings(i) as b}<span class="tag has">{b}</span>{/each}{/if}
+              {#if cost}<span class="tag has">{t("{n} tokens", { n: count(cost) })}</span>{/if}
               {#if project && i.on !== i.default && kind !== "mcp"}<span class="tag">{t(i.default ? "Default: on" : "Default: off")}</span>{/if}
             </span>
             {#if more}<span class="meta">{more}</span>{/if}
@@ -394,7 +423,7 @@
       {:else}
         <p class="hint">{kind === "mcp" && !project ? t("On in every project. Pick a project above to turn some off there.") : t("None")}</p>
       {/each}
-      {#if list.length}<p class="hint after">{t("Conversations already open follow once they restart.")}</p>{/if}
+      {#if list.length}<p class="hint after">{kind === "plugin" ? t("Conversations already open follow once they restart.") : t("Counts at once, also in conversations already open.")}</p>{/if}
     {:else if tab === "rex" && store.rex}
       <section>
         <div class="line" title={store.rex.found ? t("rex is at {path}", { path: store.rex.path }) : undefined}>
@@ -621,6 +650,14 @@
     right: -8px;
     z-index: 1;
   }
+  .total {
+    margin-right: 12px;
+    font-variant-numeric: tabular-nums;
+    transition: opacity 0.15s;
+  }
+  .busy {
+    opacity: 0.5;
+  }
   .kinds {
     justify-content: space-between;
     margin-bottom: 4px;
@@ -648,15 +685,18 @@
     flex: 1;
     min-width: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }
   .is {
     display: flex;
+    overflow: hidden;
     align-items: center;
     gap: 4px;
   }
   .is .name {
     flex: 0 1 auto;
+    min-width: 80px;
     margin-right: 4px;
   }
   .has {

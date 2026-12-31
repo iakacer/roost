@@ -458,5 +458,15 @@ const dict: Dict = {
   "Comes with the plugin {name}": "{name} 플러그인에 포함",
   "Agents": "에이전트",
   "Commands": "명령",
+  "Claude Code's own estimate. Nothing is sent to a model to get it.": "Claude Code가 직접 계산한 추정치입니다. 모델로는 아무것도 보내지 않습니다.",
+  "A new conversation starts with about {n} tokens": "새 대화는 약 {n} 토큰으로 시작합니다",
+  "Counting tokens…": "토큰 계산 중…",
+  "New project: turn off what it doesn't need. A right-click on the project brings you back here.": "새 프로젝트: 필요 없는 것을 끄세요. 프로젝트를 마우스 오른쪽 버튼으로 클릭하면 다시 올 수 있습니다.",
+  "Start the conversation": "대화 시작",
+  "Last used: {when}": "마지막 사용: {when}",
+  "Never used": "사용한 적 없음",
+  "{n} tokens": "{n} 토큰",
+  "Counts at once, also in conversations already open.": "바로 적용됩니다. 이미 열린 대화도 마찬가지입니다.",
+  "All set": "완료",
 };
 export default dict;

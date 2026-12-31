@@ -458,5 +458,15 @@ const dict: Dict = {
   "Comes with the plugin {name}": "プラグイン {name} に付属",
   "Agents": "エージェント",
   "Commands": "コマンド",
+  "Claude Code's own estimate. Nothing is sent to a model to get it.": "Claude Code 自身による見積もりです。モデルには何も送信しません。",
+  "A new conversation starts with about {n} tokens": "新しい会話は約 {n} トークンで始まります",
+  "Counting tokens…": "トークンを計算中…",
+  "New project: turn off what it doesn't need. A right-click on the project brings you back here.": "新しいプロジェクト: 使わないものをオフにしましょう。プロジェクトを右クリックすると、いつでもここに戻れます。",
+  "Start the conversation": "会話を始める",
+  "Last used: {when}": "最終使用: {when}",
+  "Never used": "未使用",
+  "{n} tokens": "{n} トークン",
+  "Counts at once, also in conversations already open.": "すぐに反映されます。開いている会話でも同じです。",
+  "All set": "これでよし",
 };
 export default dict;

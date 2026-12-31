@@ -458,5 +458,15 @@ const dict: Dict = {
   "Comes with the plugin {name}": "{name} 插件自带",
   "Agents": "Agents",
   "Commands": "命令",
+  "Claude Code's own estimate. Nothing is sent to a model to get it.": "Claude Code 自己的估算，不会发给模型。",
+  "A new conversation starts with about {n} tokens": "新对话开头约 {n} token",
+  "Counting tokens…": "正在算 token…",
+  "New project: turn off what it doesn't need. A right-click on the project brings you back here.": "新项目：用不到的先关掉。以后右键项目还能回来改。",
+  "Start the conversation": "开始对话",
+  "Last used: {when}": "上次用：{when}",
+  "Never used": "没用过",
+  "{n} tokens": "{n} token",
+  "Counts at once, also in conversations already open.": "马上生效，已经开着的对话也一样。",
+  "All set": "好了",
 };
 export default dict;

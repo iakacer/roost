@@ -458,5 +458,15 @@ const dict: Dict = {
   "Comes with the plugin {name}": "Входит в плагин {name}",
   "Agents": "Агенты",
   "Commands": "Команды",
+  "Claude Code's own estimate. Nothing is sent to a model to get it.": "Оценка самого Claude Code. Для неё ничего не отправляется модели.",
+  "A new conversation starts with about {n} tokens": "Новый разговор начинается примерно с {n} токенов",
+  "Counting tokens…": "Подсчёт токенов…",
+  "New project: turn off what it doesn't need. A right-click on the project brings you back here.": "Новый проект: отключите лишнее. Сюда можно вернуться правым щелчком по проекту.",
+  "Start the conversation": "Начать разговор",
+  "Last used: {when}": "Последнее использование: {when}",
+  "Never used": "Не использовался",
+  "{n} tokens": "{n} токенов",
+  "Counts at once, also in conversations already open.": "Действует сразу, в том числе в уже открытых разговорах.",
+  "All set": "Готово",
 };
 export default dict;

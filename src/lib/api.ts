@@ -199,7 +199,12 @@ export const fsWrite = (path: string, text: string, expected: number | null) =>
 export type SetupItem = {
   kind: "plugin" | "mcp" | "skill"; name: string; ids: string[]; about: string; from: string[];
   holds: [number, number, number, boolean, boolean]; on: boolean; default: boolean; locked: string | null;
+  /** When one of its skills was last used (ms), 0: never, null: it has none. */
+  used: number | null;
 };
+/** How many tokens a new conversation there starts with, and each item that is on (by its first id),
+ *  as Claude Code counts them. Takes a few seconds and asks no model. null: it can't tell. */
+export const setupMeasure = (cwd?: string) => invoke<{ total: number; each: Record<string, number> } | null>("setup_measure", { cwd });
 /** Without a folder: the switches for every project. */
 export const setupRead = (cwd?: string) => invoke<SetupItem[]>("setup_read", { cwd });
 export const setupSet = (cwd: string | undefined, kind: string, ids: string[], on: boolean) => invoke<void>("setup_set", { cwd, kind, ids, on });

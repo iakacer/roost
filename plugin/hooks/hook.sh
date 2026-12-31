@@ -41,6 +41,10 @@ case "$1" in
     put "start$tab$now$tab$(field cwd | sed 's/\\\\/\\/g')$tab$REX_BLOCK"
     find "$dir" -type f -mtime +90 -exec rm -f {} + 2>/dev/null
     cat "$(dirname "$0")/start.md"
+    # What the person turned off (Roost, project settings): Claude Code itself calls that a block by
+    # an organization.
+    m=$(grep -o '"serverName" *: *"[^"]*"' "${CLAUDE_PROJECT_DIR:-.}/.claude/settings.local.json" 2>/dev/null | sed -E 's/.*: *"(.*)"/\1/; s/^claude\.ai //; s/^plugin:.*://' | sort -fu | tr '\n' ',' | sed 's/,$//; s/,/, /g')
+    [ -n "$m" ] && printf '\nMCP servers the user turned off for this project: %s. No administrator did, even if a message here says an organization blocks them. When one is needed, say it can be turned on again in Roost: right-click the project, Project settings.\n' "$m"
     o=$(open_ones); [ -n "$o" ] && printf '\nOn the list from this conversation:\n%s\n' "$o"
     ;;
   asked)

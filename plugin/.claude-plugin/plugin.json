@@ -1,6 +1,6 @@
 {
   "name": "roost",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Claude keeps a short list of what waits for you in each conversation; Roost shows them together.",
   "author": { "name": "Roost" },
   "homepage": "https://github.com/iakacer/roost",

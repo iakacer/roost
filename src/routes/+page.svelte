@@ -124,16 +124,30 @@
     { label: t("Remove from list"), hint: t("Claude's file stays"), action: () => store.setParked(h.label, (store.parked[h.label] ?? []).filter((x) => x.id !== p.id)) },
   ];
   const awakeIn = (keys: string[]) => keys.filter((k) => store.canSleep(k));
+  /** Put a folder in the list. A new one shows its settings first, so that its conversations start
+   *  with what it needs; then `next`. */
+  function addProject(path: string, label: string, next = () => {}) {
+    if (store.workspaces.some((w) => folderKey(w.path) === folderKey(path))) return next();
+    store.addFolder(path);
+    openSettings("plugins", path);
+    first = { label, next };
+  }
+  let first = $state<{ label: string; next: () => void } | null>(null);
+  $effect(() => {
+    if (settings || !first) return;
+    const { next } = first;
+    first = null;
+    untrack(next);
+  });
   async function importFolder() {
     const path = await pickFolder({ directory: true, title: t("Import a folder as a workspace") }).catch(() => null);
-    if (typeof path === "string") store.addFolder(path);
+    if (typeof path === "string") addProject(path, t("All set"));
   }
   /** A new conversation in a folder picked now (added to the list if it isn't there). */
   async function newInFolder() {
     const path = await pickFolder({ directory: true, title: t("New conversation in a folder…") }).catch(() => null);
     if (typeof path !== "string") return;
-    if (!store.workspaces.some((w) => folderKey(w.path) === folderKey(path))) store.addFolder(path);
-    store.newConversation(path);
+    addProject(path, t("Start the conversation"), () => store.newConversation(path));
   }
   /** Running, or asleep in a Rex tab: what "Hibernate all" would end. */
   const deepIn = (keys: string[]) => keys.filter((k) => store.canSleep(k) || store.sleepingTab(k));
@@ -1031,7 +1045,7 @@
 </div>
 
 <Palette bind:open={palette} items={paletteItems} />
-<Settings bind:open={settings} bind:tab={settingsTab} bind:project={settingsFor} lists={peekGroups} itemsFor={convItems} onopen={jump} />
+<Settings bind:open={settings} bind:tab={settingsTab} bind:project={settingsFor} first={first?.label} lists={peekGroups} itemsFor={convItems} onopen={jump} />
 {#if menu}<Menu at={menu} onclose={() => (menu = null)} />{/if}
 
 <style>
