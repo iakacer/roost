@@ -71,6 +71,7 @@ export type RexState = {
   found: boolean; // rex is installed
   path: string; // where (empty when not found)
   running: boolean; // its server is up
+  coming: boolean; // not yet: its Windows service starts soon
   apps: number; // Rex apps connected that can show a session
   convs: RexConv[]; // conversations running in Rex
   sessions: { session_id: string; label: string; splits: RexSplit[] }[];

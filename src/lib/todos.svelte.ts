@@ -18,6 +18,8 @@ type Kept = {
 class Todos {
   private kept = $state<Kept>({ far: {}, gone: {}, ...JSON.parse(localStorage.getItem("todos") ?? "{}") });
   private here = $state.raw<Todo[]>([]);
+  /** The one that is open for changes in the list (its entry's id, turn.svelte.ts). */
+  editing = $state("");
   /** When something was last changed here: what was read before that is old. */
   private changed = 0;
 

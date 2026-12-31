@@ -486,5 +486,7 @@ const dict: Dict = {
   "The check found something: {name}": "確認で問題が見つかりました: {name}",
   "The check used {n} tokens": "この確認で {n} トークン使いました",
   "When it is finished, a second Claude compares it with what you asked for (from about 12,000 tokens). Not right: it goes back by itself, once.": "終わったら、別の Claude が依頼内容と照らし合わせます（約 12,000 トークンから）。正しくなければ自動で 1 回だけ差し戻します。",
+  "Rex starts with Windows. This goes on as soon as it is there.": "Rex は Windows と一緒に起動します。準備ができしだい続きます。",
+  "Waits for Rex": "Rex の起動待ち",
 };
 export default dict;

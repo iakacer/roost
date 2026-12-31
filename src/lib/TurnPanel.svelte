@@ -16,8 +16,6 @@
 
   const SHOWN = 6;
   let all = $state<Record<string, boolean>>({});
-  /** The kept one that is open for changes. */
-  let editing = $state("");
   /** Finished and later start folded: only their numbers. */
   let unfolded = $state<Record<string, boolean>>(JSON.parse(localStorage.getItem("turnUnfolded") ?? "{}"));
   const fold = (k: string) => localStorage.setItem("turnUnfolded", JSON.stringify((unfolded = { ...unfolded, [k]: !unfolded[k] })));
@@ -49,8 +47,8 @@
 
   /** A kept one: Claude starts on it as it stands. */
   function start(e: Entry) {
-    work.hand(e.say, todos.place(e.todo!), false, false);
-    todos.drop(e.todo!);
+    if (work.hand(e.say, todos.place(e.todo!), false, false)) todos.drop(e.todo!);
+    else todos.editing = e.id; // its box says what is wrong
   }
 
   /** Over the conversation (a narrow window) the list makes way for what it opens. */
@@ -114,8 +112,8 @@
 {/snippet}
 
 {#snippet row(e: Entry)}
-  {#if e.todo && editing === e.id}
-    <HandOut item={e.todo} onclose={() => editing === e.id && (editing = "")} />
+  {#if e.todo && todos.editing === e.id}
+    <HandOut item={e.todo} onclose={() => todos.editing === e.id && (todos.editing = "")} />
   {:else}{@render entry(e)}{/if}
 {/snippet}
 
@@ -123,7 +121,7 @@
   {@const w = when(e)}
   {@const k = known(e)}
   <div class="card it" class:on={store.open?.key === e.key} class:ticked={e.ticked}>
-    <button class="go" title={e.todo ? e.say : [hint(e), k?.more].filter(Boolean).join("\n\n")} disabled={!e.todo && Boolean(e.host) && !store.remoteOf(e.key)} onclick={() => (e.todo ? (editing = e.id) : show(e))}>
+    <button class="go" title={e.todo ? e.say : [hint(e), k?.more].filter(Boolean).join("\n\n")} disabled={!e.todo && Boolean(e.host) && !store.remoteOf(e.key)} onclick={() => (e.todo ? (todos.editing = e.id) : show(e))}>
       <span class="say">{(k?.ok && k.g.say) || say(e)}</span>{#if e.blocked}<span class="dot blocked"></span>{/if}
     </button>
     {#if k}<div class="why" class:ok={k.ok}>{k.text}</div>{/if}
@@ -156,7 +154,7 @@
         {#if off}<button class="ib s" title={t("Try again")} aria-label={t("Try again")} onclick={() => work.retry(j)}><Icon name="refresh" size={14} /></button>{/if}
         {#if off || !here}<button class="ib s" title={t("Remove")} aria-label={t("Remove")} onclick={() => work.drop(j)}><Icon name="close" size={14} /></button>{/if}
       </span>
-      <span class="when" class:late={off}>{off ? t("Hasn't started") : here ? t("Starting") : t("Starts when it is back")}</span>
+      <span class="when" class:late={off}>{off ? t("Hasn't started") : here ? t("Starting") : j.host ? t("Starts when it is back") : t("Waits for Rex")}</span>
     </div>
   </div>
 {/snippet}
@@ -186,8 +184,8 @@
     <button class="sec" aria-expanded={Boolean(unfolded[k])} onclick={() => fold(k)}>
       <span>{name}</span><span class="n fill">{list.length}</span><span class="chev" class:open={unfolded[k]}><Icon name="chevron" size={14} /></span>
     </button>
-    {#if unfolded[k]}
-      {#each all[k] ? list : list.slice(0, SHOWN) as e (e.id)}{@render row(e)}{/each}
+    {#if unfolded[k] || list.some((e) => e.id === todos.editing)}
+      {#each list.filter((e, i) => all[k] || i < SHOWN || e.id === todos.editing) as e (e.id)}{@render row(e)}{/each}
       {@render more(k, list.length)}
     {/if}
   {/if}
@@ -198,7 +196,7 @@
   <HandOut />
   {#each work.stopped as j (j.id)}{@render job(j, true)}{/each}
   {#each work.returned as g (g.id)}{@render wrong(g)}{/each}
-  {#each all.mine ? turn.mine : turn.mine.slice(0, SHOWN) as e (e.id)}
+  {#each turn.mine.filter((e, i) => all.mine || i < SHOWN || e.id === todos.editing) as e (e.id)}
     {@render row(e)}
   {:else}
     {#if store.ready && turn.ready && !work.stopped.length && !work.returned.length}<div class="none">{turn.sorting ? t("Reading what is new…") : t("Nothing waits for you")}</div>{/if}

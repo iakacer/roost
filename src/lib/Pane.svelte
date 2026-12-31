@@ -135,7 +135,7 @@
         {/if}
       </div>
     {:else if o && view === "terminal" && store.launching[o.key]}
-      <div class="center"><span class="slow">{t("Starting in Rex…")}</span></div>
+      <div class="center"><span class="slow">{store.rex?.coming ? t("Rex starts with Windows. This goes on as soon as it is there.") : t("Starting in Rex…")}</span></div>
     {:else if o?.host && !run && !store.remoteOf(o.key)}
       <div class="center"><span>{store.remotes[o.host]?.online ? t("Its tab is closed") : t("Can't reach it (asleep or offline)")}</span></div>
     {:else if o && view === "terminal" && !run}

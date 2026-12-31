@@ -97,20 +97,23 @@ class Work {
     this.kept.place = key;
     this.save();
   }
-  /** Is that computer there now? */
-  there = (host?: string) => !host || Boolean(store.remotes[host]?.online);
+  /** Is that computer there now? This one too: after a boot, Rex takes a moment. */
+  there = (host?: string) => (host ? Boolean(store.remotes[host]?.online) : !store.rex?.coming);
 
   /** Didn't start, or not yet: something may ask there first (is this folder trusted, say). */
   private stuck = (j: Job) => Boolean(j.error) || (Boolean(j.started) && this.there(j.host) && this.now - j.started! > SOON);
   stopped = $derived(this.kept.jobs.filter(this.stuck));
   waiting = $derived(this.kept.jobs.filter((j) => !this.stuck(j)));
 
+  /** False: too long to hand out. */
   hand(text: string, p: Place, bypass: boolean, check: boolean) {
     text = text.trim();
+    if (text.length > LONGEST) return false;
     const title = text.split("\n")[0].replace(/^[-\s]+/, "").slice(0, 60).trim() || "Claude";
     this.kept.jobs.push({ id: crypto.randomUUID(), ...p, title, text, bypass, check: check && !p.host });
     this.save();
     this.look();
+    return true;
   }
   retry(j: Job) {
     delete j.error;
@@ -298,7 +301,7 @@ class Work {
       this.kept.jobs = this.kept.jobs.filter((j) => !done.includes(j));
       this.save();
     }
-    for (const j of this.kept.jobs) if (!j.started && !j.error && this.there(j.host) && (j.host || store.rex)) this.begin(j);
+    for (const j of this.kept.jobs) if (!j.started && !j.error && this.there(j.host) && (j.host || (store.rex && !store.rex.coming))) this.begin(j);
     if (this.ticks++ % 2 && this.kept.jobs.some((j) => j.started && !j.host && !j.error)) store.refresh();
   }
   start() {

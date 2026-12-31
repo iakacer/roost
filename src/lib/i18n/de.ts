@@ -486,5 +486,7 @@ const dict: Dict = {
   "The check found something: {name}": "Die Prüfung hat etwas gefunden: {name}",
   "The check used {n} tokens": "Die Prüfung hat {n} Tokens verbraucht",
   "When it is finished, a second Claude compares it with what you asked for (from about 12,000 tokens). Not right: it goes back by itself, once.": "Wenn es fertig ist, vergleicht ein zweiter Claude es mit deinem Auftrag (ab etwa 12.000 Tokens). Stimmt etwas nicht, geht es von selbst zurück, einmal.",
+  "Rex starts with Windows. This goes on as soon as it is there.": "Rex startet mit Windows. Es geht weiter, sobald es bereit ist.",
+  "Waits for Rex": "Wartet auf Rex",
 };
 export default dict;

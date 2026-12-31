@@ -428,9 +428,9 @@
       <section>
         <div class="line" title={store.rex.found ? t("rex is at {path}", { path: store.rex.path }) : undefined}>
           <span class="what">
-            {#if !store.rex.found}{t("rex not found")}{:else if !store.rex.running}{t("The server isn't running")}{:else if store.rex.apps}{t("The server is running and a Rex app is connected")}{:else}{t("The server is running; no Rex app is open")}{/if}
+            {#if !store.rex.found}{t("rex not found")}{:else if store.rex.coming}{t("Rex starts with Windows. This goes on as soon as it is there.")}{:else if !store.rex.running}{t("The server isn't running")}{:else if store.rex.apps}{t("The server is running and a Rex app is connected")}{:else}{t("The server is running; no Rex app is open")}{/if}
           </span>
-          {#if store.rex.found && !store.rex.running}
+          {#if store.rex.found && !store.rex.running && !store.rex.coming}
             <button class="btn" disabled={busy} onclick={() => act(rexStart)}>{t("Start the server")}</button>
           {/if}
         </div>

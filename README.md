@@ -40,7 +40,9 @@ memory, and they pick up where they left off when you click them.
   custom order while Recent is on, so switching back brings it back.
 - Right-click a workspace to give it a colour.
 - Search everything with Ctrl+K (Ctrl+Shift+K inside a terminal, where Ctrl+K belongs to the
-  program), or the search bar at the top: conversations, actions, settings pages and themes.
+  program), or the search bar at the top: conversations, work kept for later, actions, settings
+  pages and themes.
+- Roost opens on the conversation you last had on screen, without starting Claude for it.
 - Subagents listed under the conversation that started them, so you can read what they did.
 - Plain shells too (PowerShell, Command Prompt, Git Bash, zsh and so on) next to the conversations.
 
@@ -221,6 +223,8 @@ server. With Rex installed, Roost runs each conversation's terminal in the Rex s
 its own:
 
 - Terminals keep running when you close Roost, and Roost picks them up again when it opens.
+- If Rex runs as a Windows service, that starts a minute or two after Windows. Roost waits for it
+  instead of starting a server of its own in its place.
 - The same terminals show up in the Rex apps on your Mac, iPhone or iPad.
 - A sleeping conversation keeps its tab in Rex, with its name and a short screen: press Enter to
   resume it, or q for a plain shell.

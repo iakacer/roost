@@ -208,7 +208,9 @@ class Turn {
       const s = this.kept.sorted[e.key]?.stamp === e.stamp ? this.kept.sorted[e.key] : undefined;
       if (!s && !e.blocked && this.kept.marks[e.key]?.stamp !== e.stamp) continue;
       const group = s?.g === "O" || s?.g === "F" ? "O" : s?.g === "D" ? "D" : "N";
-      all.push({ ...e, id: e.key, group, say: s?.say || s?.tail || "", tail: s?.tail ?? "", date: s?.d ?? null });
+      // Nothing left to do there: its name says more than a sentence that says just that.
+      const say = (s?.g === "F" && e.title) || s?.say || s?.tail || "";
+      all.push({ ...e, id: e.key, group, say, tail: s?.tail ?? "", date: s?.d ?? null });
     }
     for (const e of all) {
       const m = this.kept.marks[e.id]?.stamp === e.stamp ? this.kept.marks[e.id] : undefined;

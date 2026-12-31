@@ -486,5 +486,7 @@ const dict: Dict = {
   "The check found something: {name}": "檢查發現問題：{name}",
   "The check used {n} tokens": "這次檢查用了 {n} token",
   "When it is finished, a second Claude compares it with what you asked for (from about 12,000 tokens). Not right: it goes back by itself, once.": "做完後，另一個 Claude 會對照你的要求檢查一遍（約 12,000 token 起）。不對就自動退回，只退一次。",
+  "Rex starts with Windows. This goes on as soon as it is there.": "Rex 會跟 Windows 一起啟動，等它好了就繼續。",
+  "Waits for Rex": "等 Rex 啟動",
 };
 export default dict;

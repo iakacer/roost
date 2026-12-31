@@ -66,9 +66,67 @@ fn locate() -> Option<PathBuf> {
     places.into_iter().find(|p| p.is_file())
 }
 
-/// Run `rex` with `args` (and `input` on stdin); its output, or what it said went wrong.
+/// Run `rex` with `args` (and `input` on stdin); its output, or what it said went wrong. It never
+/// starts a server by the way: that is `start_server`'s.
 pub(crate) fn rex(args: &[&str], input: Option<&str>) -> Result<String, String> {
     rex_on(None, args, input)
+}
+
+/// Rex's own Windows service (`rex server install`) starts by itself, but some two minutes after
+/// the boot. A server started before that takes its place: the service then fails, and with it what
+/// it was set up with (Tailscale, so the phone).
+#[cfg(windows)]
+mod service {
+    use std::process::Command;
+    use std::sync::OnceLock;
+
+    fn ask(program: &str, args: &[&str]) -> Option<String> {
+        use std::os::windows::process::CommandExt;
+        let path = std::path::PathBuf::from(std::env::var_os("SystemRoot")?).join("System32").join(program);
+        let out = Command::new(path).args(args).creation_flags(0x0800_0000).output().ok()?; // CREATE_NO_WINDOW
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+
+    /// The service of whoever runs Roost, if it starts by itself.
+    pub fn name() -> Option<&'static str> {
+        static NAME: OnceLock<Option<String>> = OnceLock::new();
+        NAME.get_or_init(|| {
+            let user = ask("whoami.exe", &["/user", "/fo", "csv", "/nh"])?;
+            let name = format!("RexServer-{}", user.trim().rsplit(',').next()?.trim_matches('"'));
+            (number(&ask("sc.exe", &["qc", &name])?, "START_TYPE") == Some(2)).then_some(name)
+        })
+        .as_deref()
+    }
+
+    /// `        STATE              : 1  STOPPED`
+    pub fn number(text: &str, key: &str) -> Option<u32> {
+        let line = text.lines().find(|l| l.trim_start().starts_with(key))?;
+        line.split_once(':')?.1.split_whitespace().next()?.parse().ok()
+    }
+
+    /// It hasn't had its turn since the boot (1077), or is just starting.
+    pub fn coming() -> bool {
+        let Some(said) = name().and_then(|n| ask("sc.exe", &["query", n])) else { return false };
+        number(&said, "WIN32_EXIT_CODE") == Some(1077) || matches!(number(&said, "STATE"), Some(2 | 4))
+    }
+}
+#[cfg(not(windows))]
+mod service {
+    pub fn coming() -> bool {
+        false
+    }
+}
+
+/// Start Rex's server here, unless one runs; the Windows service that is about to do that is waited for.
+fn start_server() -> Result<(), String> {
+    let start = std::time::Instant::now();
+    while start.elapsed().as_secs() < 240 && service::coming() {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        if inner_snapshot().running {
+            return Ok(());
+        }
+    }
+    rex(&["server", "start"], None).map(|_| ())
 }
 
 /// The same, against another Rex host (`-S <address>`).
@@ -77,6 +135,9 @@ pub(crate) fn rex_on(server: Option<&str>, args: &[&str], input: Option<&str>) -
     let mut cmd = Command::new(path);
     if let Some(s) = server {
         cmd.args(["-S", s]);
+    }
+    if args.first() != Some(&"--autostart=false") {
+        cmd.arg("--autostart=false");
     }
     cmd.args(args).stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     // A server Rex starts from here inherits this environment: started from a Claude
@@ -187,6 +248,8 @@ pub struct RexState {
     path: String,
     /// Its server is running.
     running: bool,
+    /// Not yet: its Windows service starts soon.
+    coming: bool,
     /// Rex apps connected that can show a session (Rex for Mac, for Windows, for iPhone).
     apps: usize,
     /// Conversations running in Rex.
@@ -255,7 +318,7 @@ fn inner_snapshot() -> RexState {
         Ok(raw) => raw,
         Err(e) => {
             let running = !(e.contains("not running") || e.contains("no Rex server") || e.contains("cannot find") || e.contains("connecting"));
-            return RexState { found: true, running, error: running.then_some(e), ..Default::default() };
+            return RexState { found: true, running, coming: !running && service::coming(), error: running.then_some(e), ..Default::default() };
         }
     };
     let snap: Snap = match serde_json::from_str(raw.trim()) {
@@ -366,7 +429,7 @@ pub async fn rex_use(path: String) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn rex_start() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(|| rex(&["server", "start"], None).map(|_| ())).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(start_server).await.map_err(|e| e.to_string())?
 }
 
 #[derive(Serialize)]
@@ -445,7 +508,7 @@ fn open(id: &str, cwd: &str, title: &str, workspace: &str, fresh: bool, apps: bo
         return Err("Rex not found".into());
     }
     if !state.running {
-        rex(&["server", "start"], None)?;
+        start_server()?;
         state = snapshot();
     }
     let title = if title.trim().is_empty() { "Claude" } else { title };
@@ -507,7 +570,7 @@ pub async fn rex_shell(cwd: String, title: String, workspace: String, argv: Vec<
             return Err("Rex not found".into());
         }
         if !state.running {
-            rex(&["server", "start"], None)?;
+            start_server()?;
             state = snapshot();
         }
         let cmd: Vec<&str> = argv.iter().map(String::as_str).collect();
@@ -789,6 +852,21 @@ pub async fn rex_install_action() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(windows)]
+    fn reads_a_service() {
+        let said = "\r\nSERVICE_NAME: RexServer-S-1 \r\n        TYPE               : 10  WIN32_OWN_PROCESS  \r\n        STATE              : 1  STOPPED \r\n        WIN32_EXIT_CODE    : 1077  (0x435)\r\n        SERVICE_EXIT_CODE  : 0  (0x0)\r\n";
+        assert_eq!((service::number(said, "STATE"), service::number(said, "WIN32_EXIT_CODE"), service::number(said, "PID")), (Some(1), Some(1077), None));
+    }
+
+    /// This computer's own service: `cargo test --lib this_service -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    #[cfg(windows)]
+    fn this_service() {
+        println!("{:?} coming: {}", service::name(), service::coming());
+    }
 
     #[test]
     fn empty_lists_from_lua() {

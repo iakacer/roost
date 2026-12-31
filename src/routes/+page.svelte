@@ -23,6 +23,7 @@
   import TurnPanel from "$lib/TurnPanel.svelte";
   import { turn } from "$lib/turn.svelte";
   import { work } from "$lib/work.svelte";
+  import { todos } from "$lib/todos.svelte";
   import { prefs, applyPrefs, THEMES, HUES } from "$lib/prefs.svelte";
   import Palette, { type PaletteItem } from "$lib/Palette.svelte";
   import { panel, showPanel, filesFor } from "$lib/files.svelte";
@@ -370,8 +371,13 @@
     return () => clearTimeout(timer);
   });
 
+  // For the next start (store.again).
+  $effect(() => {
+    if (store.open) localStorage.setItem("open", JSON.stringify(store.open));
+  });
+
   onMount(() => {
-    store.init().then(() => (work.start(), turn.start()));
+    store.init().then(() => (store.again(), work.start(), turn.start()));
     mods.load().catch(() => {});
     addEventListener("roostpalette", () => (palette = true));
     // "Update now" in Settings > About Roost: the same as the status bar's.
@@ -590,6 +596,7 @@
     const C = t("Conversations"), A = t("Actions"), S = t("Settings");
     for (const { r, w } of convs) out.push({ group: C, label: r.title, hint: w.name, dot: stateOf(r.id), run: () => store.show(r.id, w.path, r.title) });
     for (const sh of Object.values(store.shells)) out.push({ group: C, label: sh.title, hint: t("Terminal"), run: () => store.showShell(sh.key) });
+    for (const x of todos.list) out.push({ group: t("Later"), label: x.text.split("\n")[0], hint: todos.place(x).project, run: () => (showPanel(true, "turn"), setTimeout(() => (todos.editing = `todo:${x.id}`))) }); // after this dialog has given the focus back
     // What the conversation on screen can do (not the ones that ask twice: delete).
     const o = store.open;
     if (o && !o.shell && !o.host && !o.sub)
@@ -961,7 +968,8 @@
         <!-- Words only when something is wrong; the list on hover says the rest. -->
         <button class="st" onclick={() => ((peek = null), openSettings(store.rex?.running ? "inrex" : "rex"))} onpointerenter={(e) => store.rex?.running && peekOpen("rex", e)} onpointerleave={peekClose}>
           Rex
-          {#if !store.rex.running}<span class="bad">{t("The server isn't running")}</span>
+          {#if store.rex.coming}<span>{t("Starting")}</span>
+          {:else if !store.rex.running}<span class="bad">{t("The server isn't running")}</span>
           {:else if store.rex.convs.length}<span>{t("{n} conversations", { n: store.rex.convs.length })}</span>{/if}
         </button>
       {/if}

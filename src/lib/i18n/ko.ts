@@ -486,5 +486,7 @@ const dict: Dict = {
   "The check found something: {name}": "확인에서 문제가 발견됨: {name}",
   "The check used {n} tokens": "이 확인에 {n} 토큰을 썼습니다",
   "When it is finished, a second Claude compares it with what you asked for (from about 12,000 tokens). Not right: it goes back by itself, once.": "끝나면 다른 Claude가 요청한 내용과 비교합니다(약 12,000 토큰부터). 맞지 않으면 자동으로 한 번만 돌려보냅니다.",
+  "Rex starts with Windows. This goes on as soon as it is there.": "Rex는 Windows와 함께 시작됩니다. 준비되면 바로 이어집니다.",
+  "Waits for Rex": "Rex 대기 중",
 };
 export default dict;

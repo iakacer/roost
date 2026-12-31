@@ -197,6 +197,17 @@ class Store {
   get open(): Open | null {
     return this.panes[this.focus] ?? null;
   }
+  /** What was on screen when Roost was last used. */
+  private last: Open | null = JSON.parse(localStorage.getItem("open") ?? "null");
+  /** Show that conversation again, also its terminal if it still runs in Rex. Nothing is started for it. */
+  again() {
+    const o = this.last, s = o && this.workspaces.flatMap((w) => w.sessions).find((x) => x.id === o.key);
+    if (!s || this.filled().length) return;
+    this.panes[this.focus] = { ...o, title: s.title }; // alone, also when it is in a split: the others would start
+    const a = this.away(o.key);
+    if (this.viewOf(o.key) === "chat") this.chat(o.key, o.cwd);
+    else if (a?.where === "rex" && a.rex) this.adopt(o.key, o.cwd, s.title, a.rex, a.state);
+  }
   /** Show something: in the pane that already shows it; with its split tab, when it is in one;
    *  in the focused pane when that is empty or the only one; else alone (the split on screen
    *  stays as its group, to come back to). */
@@ -1602,6 +1613,7 @@ class Store {
     window.addEventListener("focus", () => {
       this.focused = true;
       this.seen();
+      if (this.ready) this.pollBg();
     });
     window.addEventListener("blur", () => (this.focused = false));
     // A splitter moved since: the group on screen keeps its new sizes.
@@ -1644,7 +1656,10 @@ class Store {
     await this.pollBg();
     await this.pollAway();
     setInterval(() => this.pollAway(), 3000);
-    setInterval(() => this.pollBg(), 5000);
+    // Each look starts Claude Code for a moment: with none of its background sessions running, now and
+    // then is enough, and when the person comes back to the window.
+    let looks = 0;
+    setInterval(() => (Object.values(this.bg).some((b) => b.pid) || ++looks % 6 === 0) && this.pollBg(), 5000);
     setInterval(() => this.pollSubs(), 4000);
     const hosts = async () => {
       this.hosts = await rexHosts().catch(() => []);
