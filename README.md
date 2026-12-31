@@ -163,6 +163,11 @@ memory, and they pick up where they left off when you click them.
 - Five dark themes, an accent colour if you want one, zoom, and the interface in 10 languages:
   English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil) and
   Русский.
+- Settings > Plugins and MCP (or a right-click on a project) turns Claude Code's own plugins, MCP
+  servers and skills on or off, for one project or, plugins and skills, for all of them. Every
+  conversation loads what is on, so a project that skips what it doesn't need starts with fewer
+  tokens. The choices are in Claude Code's own files (a project's `.claude/settings.local.json`,
+  kept out of git), so they also count without Roost.
 - Mods: a folder with a `mod.json` adds themes, sounds, commands in the right-click menus, hooks
   (a command when a conversation finishes or needs you), or pages in the panel on the right (the
   mod's own page, sealed off from the network and from Roost). Settings > Mods turns each on or

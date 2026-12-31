@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export type SettingsTab = "general" | "notify" | "look" | "side" | "rex" | "mods" | "about" | "running" | "inrex" | "usage";
+  export type SettingsTab = "general" | "notify" | "look" | "side" | "plugins" | "rex" | "mods" | "about" | "running" | "inrex" | "usage";
 </script>
 
 <script lang="ts">
@@ -8,7 +8,7 @@
   // there is: that comes with a click. More about a setting comes with the pointer.
   import { getVersion } from "@tauri-apps/api/app";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { rexActionInstalled, rexInstallAction, rexStart, rexUse } from "./api";
+  import { rexActionInstalled, rexInstallAction, rexStart, rexUse, setupRead, setupSet, type SetupItem } from "./api";
   import { store } from "./store.svelte";
   import { prefs, THEMES, HUES, ZOOMS, RADII, DENSITY, TERM_FONTS, TERM_SIZES, WS_ICONS, type Theme } from "./prefs.svelte";
   import Icon from "./Icon.svelte";
@@ -28,12 +28,15 @@
   let {
     open = $bindable(),
     tab = $bindable("general"),
+    project = $bindable(""),
     lists,
     itemsFor,
     onopen,
   }: {
     open: boolean;
     tab: SettingsTab;
+    /** The folder the plugins page is about; "": every project. */
+    project: string;
     lists: (kind: "running" | "rex") => ConvGroup[];
     itemsFor: (c: Conv) => MenuItem[];
     onopen: (c: Conv) => void;
@@ -47,7 +50,7 @@
     else if (!open && dialog.open) dialog.close();
   });
 
-  const TABS: [SettingsTab, string][] = [["general", "General"], ["notify", "Notifications"], ["look", "Appearance"], ["side", "Sidebar"], ["rex", "Rex"], ["mods", "Mods"], ["about", "About Roost"]];
+  const TABS: [SettingsTab, string][] = [["general", "General"], ["notify", "Notifications"], ["look", "Appearance"], ["side", "Sidebar"], ["plugins", "Plugins and MCP"], ["rex", "Rex"], ["mods", "Mods"], ["about", "About Roost"]];
   const MODS_DOC = "https://github.com/iakacer/roost/blob/main/docs/mods.md";
   /** What a mod adds, in a few words. */
   const adds = (m: (typeof mods.list)[number]) =>
@@ -63,6 +66,24 @@
   let naming = $state(false);
   /** The chart's time range, in ms. */
   let range = $state(30 * 60000);
+
+  /** What a new conversation starts with, in `project`. */
+  let setup = $state<SetupItem[]>([]);
+  async function readSetup() {
+    const of = project;
+    const items = await setupRead(of || undefined);
+    if (of === project) setup = items;
+  }
+  $effect(() => {
+    if (open && tab === "plugins") void project, readSetup();
+  });
+  async function turnOn(i: SetupItem, on: boolean) {
+    store.error = "";
+    await setupSet(project || undefined, i.kind, i.ids, on).catch((e) => (store.error = String(e)));
+    await readSetup();
+  }
+  const brings = ({ holds: [skills, agents, commands, hooks, mcp] }: SetupItem) =>
+    [skills && t("Skills: {n}", { n: skills }), agents && t("Agents: {n}", { n: agents }), commands && t("Commands: {n}", { n: commands }), hooks && t("Hooks"), mcp && "MCP"].filter(Boolean).join(" · ");
 
   let version = $state("");
   getVersion().then((v) => (version = v));
@@ -151,6 +172,7 @@
     <header>
       <h2>{t([...TABS, ...LISTS].find(([id]) => id === tab)![1])}</h2>
       {#if tab === "mods"}{@render tip(t("A mod adds themes, sounds, menu commands or panels. Each is a folder with a mod.json in the mods folder."))}
+      {:else if tab === "plugins"}{@render tip(t("What a new conversation starts with. Turn off what a project doesn't need: that saves tokens and memory. Conversations already open follow once they restart."))}
       {:else if tab === "usage"}{@render tip(t("What Roost, the Rex server and Claude Code use on this computer, with what they start (the web view, shells, MCP servers, commands). Measured every 5 seconds while this is on; the last two hours are kept."))}
       {:else if tab === "running" || tab === "inrex"}{@render tip(t("Click a conversation to open it; right-click it to sleep, hibernate or delete it."))}{/if}
       <span class="fill"></span>
@@ -333,6 +355,32 @@
           </label>
         {/each}
       </section>
+    {:else if tab === "plugins"}
+      <section>
+        <label class="line">
+          {@render what(t("Applies to"), t("A project's choices are kept in its .claude/settings.local.json, which stays out of git."))}
+          {@render pick([["", t("All projects")], ...store.workspaces.map((w) => [w.path, w.name] as const)], project, (v) => (project = v))}
+        </label>
+      </section>
+      {#if store.error}<p class="err">{store.error}</p>{/if}
+      {#each [["plugin", "Plugins"], ["mcp", "MCP servers"], ["skill", "Skills"]] as const as [kind, title]}
+        {@const list = setup.filter((i) => i.kind === kind)}
+        {#if list.length || (kind === "mcp" && !project)}
+          <section>
+            <h3>{t(title)}</h3>
+            {#each list as i (i.ids[0])}
+              <label class="line setup" title={i.locked ? t("Turned off in {file}", { file: i.locked }) : i.about || undefined}>
+                <span class="name">{kind === "skill" && i.name === "claude.ai" ? t("From claude.ai: {n}", { n: i.ids.length }) : i.name}</span>
+                <span class="meta">{kind === "plugin" ? brings(i) : i.from.map((f) => (f === "project" ? t("in the project") : f)).join(" · ")}</span>
+                {#if project && i.on !== i.default && kind !== "mcp"}<span class="tag">{t(i.default ? "Default: on" : "Default: off")}</span>{/if}
+                <input type="checkbox" class="switch" disabled={Boolean(i.locked)} checked={i.on} onchange={(e) => turnOn(i, e.currentTarget.checked)} />
+              </label>
+            {:else}
+              <p class="hint">{t("On in every project. Pick a project above to turn some off there.")}</p>
+            {/each}
+          </section>
+        {/if}
+      {/each}
     {:else if tab === "rex" && store.rex}
       <section>
         <div class="line" title={store.rex.found ? t("rex is at {path}", { path: store.rex.path }) : undefined}>
@@ -558,6 +606,16 @@
     top: -5px;
     right: -8px;
     z-index: 1;
+  }
+  .setup .name {
+    flex: 1 1 auto;
+  }
+  .setup .meta {
+    flex: 0 10 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .links {
     display: flex;

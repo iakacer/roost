@@ -38,7 +38,9 @@
   let showAll = $state<Record<string, boolean>>({});
   let settings = $state(false);
   let settingsTab = $state<SettingsTab>("general");
-  const openSettings = (tab: SettingsTab = "general") => ((settingsTab = tab), (settings = true));
+  /** The project the settings' plugins page is about. */
+  let settingsFor = $state("");
+  const openSettings = (tab: SettingsTab = "general", project = "") => ((settingsTab = tab), (settingsFor = project), (settings = true));
   /** Windows: Roost draws its own title bar (the window has no frame; see tauri.windows.conf.json). */
   const ownFrame = navigator.userAgent.includes("Windows");
   const win = getCurrentWindow();
@@ -333,6 +335,7 @@
       { label: t("Sleep all conversations here"), hint: awake.length ? String(awake.length) : "", action: () => store.sleepAll(awake) },
       { label: t("Hibernate all conversations here"), hint: t("closes Rex tabs"), action: () => store.hibernateAll(deep) },
       { label: t("Show in file manager"), action: () => revealItemInDir(w.path) },
+      { label: t("Plugins and MCP"), action: () => openSettings("plugins", w.path) },
       ...modItems("workspace", { cwd: w.path, name: w.name }),
       ...(imported ? [{ label: t("Remove from list"), action: () => store.removeFolder(w.path) } as MenuItem] : []),
       "-",
@@ -584,7 +587,7 @@
     if (panel.open) out.push({ group: A, label: t("Hide the right panel"), run: () => showPanel(false) });
     out.push({ group: A, label: prefs.p.sideHidden ? t("Show sidebar") : t("Hide sidebar"), run: () => prefs.set("sideHidden", !prefs.p.sideHidden) });
     for (const it of sortItems()) if (it !== "-" && "action" in it) out.push({ group: S, label: `${t("Sidebar order")}: ${it.label}`, hint: it.hint, checked: it.checked, run: it.action });
-    for (const [tab, name] of [["general", "General"], ["notify", "Notifications"], ["look", "Appearance"], ["side", "Sidebar"], ["rex", "Rex"], ["mods", "Mods"], ["about", "About Roost"], ["running", "Running"]] as const)
+    for (const [tab, name] of [["general", "General"], ["notify", "Notifications"], ["look", "Appearance"], ["side", "Sidebar"], ["plugins", "Plugins and MCP"], ["rex", "Rex"], ["mods", "Mods"], ["about", "About Roost"], ["running", "Running"]] as const)
       if (tab !== "rex" || store.rex) out.push({ group: S, label: `${S} › ${t(name)}`, run: () => openSettings(tab) });
     for (const [id, th] of Object.entries(THEMES)) out.push({ group: S, label: `${t("Theme")}: ${t(th.name)}`, checked: prefs.p.theme === id, run: () => prefs.set("theme", id) });
     for (const [id, th] of mods.themes) out.push({ group: S, label: `${t("Theme")}: ${th.name}`, checked: prefs.p.theme === id, run: () => prefs.set("theme", id) });
@@ -1027,7 +1030,7 @@
 </div>
 
 <Palette bind:open={palette} items={paletteItems} />
-<Settings bind:open={settings} bind:tab={settingsTab} lists={peekGroups} itemsFor={convItems} onopen={jump} />
+<Settings bind:open={settings} bind:tab={settingsTab} bind:project={settingsFor} lists={peekGroups} itemsFor={convItems} onopen={jump} />
 {#if menu}<Menu at={menu} onclose={() => (menu = null)} />{/if}
 
 <style>

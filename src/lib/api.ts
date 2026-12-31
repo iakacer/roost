@@ -194,6 +194,15 @@ export const openFile = (path: string, reveal: boolean) => invoke<void>("open_fi
 /** Rejects with "changed" when the file changed on disk since `expected`. */
 export const fsWrite = (path: string, text: string, expected: number | null) =>
   invoke<number>("fs_write", { path, text, expected });
+/** A plugin, MCP server or skill of Claude Code and its switch (setup.rs). `holds`: a plugin's
+ *  skills, agents and commands, and whether it has hooks and MCP servers. */
+export type SetupItem = {
+  kind: "plugin" | "mcp" | "skill"; name: string; ids: string[]; about: string; from: string[];
+  holds: [number, number, number, boolean, boolean]; on: boolean; default: boolean; locked: string | null;
+};
+/** Without a folder: the switches for every project. */
+export const setupRead = (cwd?: string) => invoke<SetupItem[]>("setup_read", { cwd });
+export const setupSet = (cwd: string | undefined, kind: string, ids: string[], on: boolean) => invoke<void>("setup_set", { cwd, kind, ids, on });
 /** null: the folder is not in a git repo. */
 /** One fixed read from GitHub through the GitHub CLI (github.rs). */
 export const ghRead = <T>(cwd: string, what: string, n?: number) => invoke<T>("gh_read", { cwd, what, n });

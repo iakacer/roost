@@ -9,6 +9,7 @@ mod rex;
 mod rexlink;
 mod running;
 mod sessions;
+mod setup;
 mod term;
 mod turn;
 mod update;
@@ -144,6 +145,8 @@ pub fn run() {
             plugin::plugin_state,
             plugin::plugin_set,
             plugin::turn_reports,
+            setup::setup_read,
+            setup::setup_set,
             work::work_text,
             work::work_remote,
             usage::usage,

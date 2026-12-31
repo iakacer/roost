@@ -160,6 +160,19 @@ fn git_text(dir: &Path, args: &[&str]) -> Option<String> {
     git(dir, args).map(|o| String::from_utf8_lossy(&o).trim().to_string()).filter(|s| !s.is_empty())
 }
 
+/// Keep a file Roost makes in someone's repository out of its commits, without touching a file of
+/// theirs: `.git/info/exclude` is this clone's own.
+pub fn git_exclude(dir: &Path, file: &str) {
+    if git_text(dir, &["rev-parse", "--is-inside-work-tree"]).as_deref() != Some("true") || git_run(dir, &["check-ignore", "-q", file]).is_ok() {
+        return;
+    }
+    let Some(list) = git_text(dir, &["rev-parse", "--git-path", "info/exclude"]).map(|p| dir.join(p)) else { return };
+    let old = std::fs::read_to_string(&list).unwrap_or_default();
+    let gap = if old.is_empty() || old.ends_with('\n') { "" } else { "\n" };
+    let _ = std::fs::create_dir_all(list.parent().unwrap());
+    let _ = std::fs::write(&list, format!("{old}{gap}**/{file}\n"));
+}
+
 #[derive(Serialize)]
 pub struct Worktree {
     path: String,
