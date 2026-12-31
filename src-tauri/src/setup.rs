@@ -25,7 +25,7 @@ pub struct Item {
     /// comes as a connector and with a plugin, the skills of a claude.ai account).
     ids: Vec<String>,
     about: String,
-    /// Where it comes from: claude.ai, project, or a plugin's name.
+    /// Where it comes from: claude.ai, project, own (the person added it), or a plugin's name.
     from: Vec<String>,
     /// What a plugin brings: how many skills, agents and commands, and whether hooks and MCP servers.
     holds: (usize, usize, usize, bool, bool),
@@ -173,7 +173,7 @@ fn items(home: &Path, cwd: Option<&Path>) -> Vec<Item> {
         let mut servers: Vec<(String, String, bool)> = Vec::new();
         let keys = |v: &Value| v.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
         servers.extend(strings(&state["claudeAiMcpEverConnected"]).map(|s| (s.to_string(), "claude.ai".into(), true)));
-        servers.extend(keys(&state["mcpServers"]).into_iter().chain(mine.iter().flat_map(|p| keys(&p["mcpServers"]))).map(|s| (s, String::new(), true)));
+        servers.extend(keys(&state["mcpServers"]).into_iter().chain(mine.iter().flat_map(|p| keys(&p["mcpServers"]))).map(|s| (s, "own".into(), true)));
         servers.extend(keys(&read(&cwd.join(".mcp.json"))["mcpServers"]).into_iter().map(|s| (s, "project".into(), true)));
         if state["claudeInChromeDefaultEnabled"] == true {
             servers.push((CHROME.into(), String::new(), true));

@@ -69,6 +69,13 @@
 
   /** What a new conversation starts with, in `project`. */
   let setup = $state<SetupItem[]>([]);
+  const KINDS = [["plugin", "Plugins"], ["mcp", "MCP servers"], ["skill", "Skills"]] as const;
+  let kind = $state<SetupItem["kind"]>("plugin");
+  let projects = $derived.by(() => {
+    const all = [["", t("All projects")], ...store.workspaces.map((w) => [w.path, w.name])] as [string, string][];
+    return all.some(([p]) => p === project) ? all : [...all, [project, store.workspaceName(project)] as [string, string]];
+  });
+  const origin = (f: string) => (f === "claude.ai" ? t("Connector from claude.ai") : f === "own" ? t("Added by you") : f === "project" ? t("From the project's .mcp.json") : t("Comes with the plugin {name}", { name: f }));
   async function readSetup() {
     const of = project;
     const items = await setupRead(of || undefined);
@@ -172,7 +179,7 @@
     <header>
       <h2>{t([...TABS, ...LISTS].find(([id]) => id === tab)![1])}</h2>
       {#if tab === "mods"}{@render tip(t("A mod adds themes, sounds, menu commands or panels. Each is a folder with a mod.json in the mods folder."))}
-      {:else if tab === "plugins"}{@render tip(t("What a new conversation starts with. Turn off what a project doesn't need: that saves tokens and memory. Conversations already open follow once they restart."))}
+      {:else if tab === "plugins"}{@render tip(t("What a new conversation starts with. Turn off what a project doesn't need: that saves tokens and memory."))}
       {:else if tab === "usage"}{@render tip(t("What Roost, the Rex server and Claude Code use on this computer, with what they start (the web view, shells, MCP servers, commands). Measured every 5 seconds while this is on; the last two hours are kept."))}
       {:else if tab === "running" || tab === "inrex"}{@render tip(t("Click a conversation to open it; right-click it to sleep, hibernate or delete it."))}{/if}
       <span class="fill"></span>
@@ -356,31 +363,35 @@
         {/each}
       </section>
     {:else if tab === "plugins"}
-      <section>
-        <label class="line">
-          {@render what(t("Applies to"), t("A project's choices are kept in its .claude/settings.local.json, which stays out of git."))}
-          {@render pick([["", t("All projects")], ...store.workspaces.map((w) => [w.path, w.name] as const)], project, (v) => (project = v))}
+      {@const list = setup.filter((i) => i.kind === kind)}
+      <div class="line kinds">
+        <div class="seg" role="tablist">
+          {#each KINDS as [k, name]}
+            {@const of = setup.filter((i) => i.kind === k)}
+            <button role="tab" aria-selected={kind === k} class:on={kind === k} onclick={() => (kind = k)}>{t(name)}{#if of.length} <span class="n">{of.filter((i) => i.on).length}/{of.length}</span>{/if}</button>
+          {/each}
+        </div>
+        <label class="for" title={t("A project's choices are kept in its .claude/settings.local.json, which stays out of git.")}>
+          <span class="hint">{t("Applies to")}</span>
+          {@render pick(projects, project, (v) => (project = v))}
         </label>
-      </section>
+      </div>
       {#if store.error}<p class="err">{store.error}</p>{/if}
-      {#each [["plugin", "Plugins"], ["mcp", "MCP servers"], ["skill", "Skills"]] as const as [kind, title]}
-        {@const list = setup.filter((i) => i.kind === kind)}
-        {#if list.length || (kind === "mcp" && !project)}
-          <section>
-            <h3>{t(title)}</h3>
-            {#each list as i (i.ids[0])}
-              <label class="line setup" title={i.locked ? t("Turned off in {file}", { file: i.locked }) : i.about || undefined}>
-                <span class="name">{kind === "skill" && i.name === "claude.ai" ? t("From claude.ai: {n}", { n: i.ids.length }) : i.name}</span>
-                <span class="meta">{kind === "plugin" ? brings(i) : i.from.map((f) => (f === "project" ? t("in the project") : f)).join(" · ")}</span>
-                {#if project && i.on !== i.default && kind !== "mcp"}<span class="tag">{t(i.default ? "Default: on" : "Default: off")}</span>{/if}
-                <input type="checkbox" class="switch" disabled={Boolean(i.locked)} checked={i.on} onchange={(e) => turnOn(i, e.currentTarget.checked)} />
-              </label>
-            {:else}
-              <p class="hint">{t("On in every project. Pick a project above to turn some off there.")}</p>
-            {/each}
-          </section>
-        {/if}
+      {#each list as i (i.ids[0])}
+        {@const more = i.locked ? t("Turned off in {file}", { file: i.locked }) : kind === "mcp" ? i.from.map(origin).join(" · ") : i.about}
+        <label class="line setup" title={more || undefined}>
+          <span class="who">
+            <span>{kind === "skill" && i.name === "claude.ai" ? t("From claude.ai: {n}", { n: i.ids.length }) : i.name}</span>
+            {#if more}<span class="meta">{more}</span>{/if}
+          </span>
+          {#if kind === "plugin"}<span class="meta">{brings(i)}</span>{/if}
+          {#if project && i.on !== i.default && kind !== "mcp"}<span class="tag">{t(i.default ? "Default: on" : "Default: off")}</span>{/if}
+          <input type="checkbox" class="switch" disabled={Boolean(i.locked)} checked={i.on} onchange={(e) => turnOn(i, e.currentTarget.checked)} />
+        </label>
+      {:else}
+        <p class="hint">{kind === "mcp" && !project ? t("On in every project. Pick a project above to turn some off there.") : t("None")}</p>
       {/each}
+      {#if list.length}<p class="hint after">{t("Conversations already open follow once they restart.")}</p>{/if}
     {:else if tab === "rex" && store.rex}
       <section>
         <div class="line" title={store.rex.found ? t("rex is at {path}", { path: store.rex.path }) : undefined}>
@@ -607,15 +618,38 @@
     right: -8px;
     z-index: 1;
   }
-  .setup .name {
-    flex: 1 1 auto;
+  .kinds {
+    justify-content: space-between;
+    margin-bottom: 4px;
   }
-  .setup .meta {
-    flex: 0 10 auto;
+  .kinds .n {
+    margin-left: 6px;
+    color: var(--fg-3);
+    font-size: var(--small);
+    font-variant-numeric: tabular-nums;
+  }
+  .for {
+    display: flex;
+    align-items: center;
     min-width: 0;
+    margin-right: -8px;
+    white-space: nowrap;
+  }
+  .setup {
+    min-height: 52px;
+  }
+  .who {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+  }
+  .who > span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .after {
+    margin-top: 12px;
   }
   .links {
     display: flex;

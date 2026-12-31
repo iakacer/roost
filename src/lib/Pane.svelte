@@ -10,7 +10,8 @@
   import Menu, { menuAt, type MenuAt, type MenuItem } from "./Menu.svelte";
   import { t } from "./i18n.svelte";
 
-  let { id }: { id: string } = $props();
+  /** onproject: open the settings of the conversation's project. */
+  let { id, onproject }: { id: string; onproject: (cwd: string) => void } = $props();
   let o = $derived(store.panes[id]);
   let run = $derived(o ? store.runs[o.key] : undefined);
   let view = $derived(o ? store.viewOf(o.key) : "chat");
@@ -28,7 +29,7 @@
   // The bar gives its room to the name: as the pane narrows, the folder goes, then the buttons
   // move into the … menu, the last ones first to come back. Close is always there.
   let width = $state(0);
-  type Tool = { icon: "cast" | "shield" | "unshield" | "pin" | "refresh" | "moon" | "trash" | "cols" | "rows" | "expand" | "shrink"; name: string; tip: string; on?: boolean; warn?: boolean; action: () => void };
+  type Tool = { icon: "cast" | "shield" | "unshield" | "plug" | "pin" | "refresh" | "moon" | "trash" | "cols" | "rows" | "expand" | "shrink"; name: string; tip: string; on?: boolean; warn?: boolean; action: () => void };
   let tools = $derived.by((): Tool[] => {
     if (!o || o.host || o.sub) return [];
     const key = o.key, bypass = store.bypass[key], keep = store.keep[key];
@@ -43,6 +44,7 @@
         tip: bypass ? t("Permission checks bypassed: Claude acts without asking (click to ask again; Claude restarts)") : t("Bypass permission checks: Claude acts without asking (Claude restarts)"),
         action: () => store.toggleBypass(key),
       });
+    out.push({ icon: "plug", name: t("Project settings"), tip: t("Project settings: plugins, MCP, skills"), action: () => onproject(o!.cwd) });
     out.push({ icon: "pin", on: keep, name: keep ? t("Stop keeping running") : t("Keep running"), tip: keep ? t("Kept running: won't sleep on its own (click to undo)") : t("Keep running: don't sleep on its own"), action: () => store.toggleKeep(key) });
     if (run || chat?.running) {
       // Claude Code on Windows can't restart itself for an update: this does (store.restart). On
@@ -62,7 +64,7 @@
     return { icon: on ? "shrink" : "expand", name, tip: name, action: () => store.toggleZoom(id) };
   });
   let two = $derived(Boolean(o && !o.host && !o.sub && !o.shell)); // both views, and most of the buttons
-  let wide = $derived({ path: width >= (two ? 720 : 480), tools: width >= (two ? 600 : 360), view: width >= 420, splits: width >= 320, zoom: width >= 240 });
+  let wide = $derived({ path: width >= (two ? 752 : 480), tools: width >= (two ? 632 : 360), view: width >= 420, splits: width >= 320, zoom: width >= 240 });
   /** The buttons in the bar. The lit shield always is one: that nobody is asked has to stay in sight. */
   let inBar = $derived(wide.tools ? tools : tools.filter((x) => x.warn));
   let menu = $state<MenuAt | null>(null);

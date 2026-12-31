@@ -41,6 +41,7 @@
   /** The project the settings' plugins page is about. */
   let settingsFor = $state("");
   const openSettings = (tab: SettingsTab = "general", project = "") => ((settingsTab = tab), (settingsFor = project), (settings = true));
+  const projectSettings = (cwd: string) => openSettings("plugins", store.workspaces.find((w) => folderKey(w.path) === folderKey(cwd))?.path ?? cwd);
   /** Windows: Roost draws its own title bar (the window has no frame; see tauri.windows.conf.json). */
   const ownFrame = navigator.userAgent.includes("Windows");
   const win = getCurrentWindow();
@@ -332,10 +333,10 @@
     return [
       ...addItems(w.path),
       "-",
+      { label: t("Project settings"), hint: t("Plugins, MCP, skills"), action: () => projectSettings(w.path) },
       { label: t("Sleep all conversations here"), hint: awake.length ? String(awake.length) : "", action: () => store.sleepAll(awake) },
       { label: t("Hibernate all conversations here"), hint: t("closes Rex tabs"), action: () => store.hibernateAll(deep) },
       { label: t("Show in file manager"), action: () => revealItemInDir(w.path) },
-      { label: t("Plugins and MCP"), action: () => openSettings("plugins", w.path) },
       ...modItems("workspace", { cwd: w.path, name: w.name }),
       ...(imported ? [{ label: t("Remove from list"), action: () => store.removeFolder(w.path) } as MenuItem] : []),
       "-",
@@ -615,7 +616,7 @@
 {#snippet tree(n: Layout)}
   {#if "pane" in n}
     <!-- One Pane per id: another layout reusing it under a new id would lose its stage. -->
-    {#key n.pane}<Pane id={n.pane} />{/key}
+    {#key n.pane}<Pane id={n.pane} onproject={projectSettings} />{/key}
   {:else}
     <div class="split dir-{n.dir}">
       <div class="part" style:flex="{n.ratio} 1 0">{@render tree(n.a)}</div>
@@ -905,7 +906,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="area" onpointerdowncapture={() => panel.narrow && panel.open && showPanel(false)}>
         {#if store.zoomed && store.panes[store.zoomed] !== undefined}
-          <Pane id={store.zoomed} />
+          <Pane id={store.zoomed} onproject={projectSettings} />
         {:else}
           {@render tree(store.layout)}
         {/if}
