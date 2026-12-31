@@ -210,9 +210,6 @@ const dict: Dict = {
   "Hibernating also closes the tab: nothing of the conversation runs. Click it in Roost to open it again.": "休眠會連分頁一起關掉，這個對話什麼都不再執行。在 Roost 裡點它就能重新開啟。",
   "8 hours": "8 小時",
   "1 day": "1 天",
-  "Kept running: won't sleep on its own (click to undo)": "保持執行中：不會自動睡眠（點一下取消）",
-  "Keep running: don't sleep on its own": "保持執行：不自動睡眠",
-  "Sleep: quit Claude and free its memory (its Rex tab stays); click to pick up again": "睡眠：結束 Claude 並釋放記憶體（Rex 分頁留著）；點一下就繼續",
   "This conversation is still running. Put it to sleep first, then delete it.": "這個對話還在執行，先讓它睡眠再刪除。",
   "Hibernate": "休眠",
   "Stop keeping running": "取消保持執行",
@@ -444,8 +441,6 @@ const dict: Dict = {
   "Plugins": "外掛",
   "MCP servers": "MCP 伺服器",
   "Skills": "Skills",
-  "Skills: {n}": "skills：{n} 個",
-  "Agents: {n}": "agents：{n} 個",
   "Hooks": "鉤子",
   "Default: on": "預設：開",
   "Default: off": "預設：關",
@@ -461,5 +456,7 @@ const dict: Dict = {
   "Added by you": "你自己加的",
   "From the project's .mcp.json": "來自專案的 .mcp.json",
   "Comes with the plugin {name}": "{name} 外掛自帶",
+  "Agents": "Agents",
+  "Commands": "命令",
 };
 export default dict;

@@ -89,8 +89,9 @@
     await setupSet(project || undefined, i.kind, i.ids, on).catch((e) => (store.error = String(e)));
     await readSetup();
   }
+  /** What a plugin brings, and how many of it. */
   const brings = ({ holds: [skills, agents, commands, hooks, mcp] }: SetupItem) =>
-    [skills && t("Skills: {n}", { n: skills }), agents && t("Agents: {n}", { n: agents }), commands && t("Commands: {n}", { n: commands }), hooks && t("Hooks"), mcp && "MCP"].filter(Boolean).join(" · ");
+    ([[t("Skills"), skills], [t("Agents"), agents], [t("Commands"), commands], [t("Hooks"), hooks], ["MCP", mcp]] as const).filter(([, n]) => n).map(([name, n]) => (n === true ? name : `${name} ${n}`));
 
   let version = $state("");
   getVersion().then((v) => (version = v));
@@ -381,11 +382,13 @@
         {@const more = i.locked ? t("Turned off in {file}", { file: i.locked }) : kind === "mcp" ? i.from.map(origin).join(" · ") : i.about}
         <label class="line setup" title={more || undefined}>
           <span class="who">
-            <span>{kind === "skill" && i.name === "claude.ai" ? t("From claude.ai: {n}", { n: i.ids.length }) : i.name}</span>
+            <span class="is">
+              <span class="name">{kind === "skill" && i.name === "claude.ai" ? t("From claude.ai: {n}", { n: i.ids.length }) : i.name}</span>
+              {#if kind === "plugin"}{#each brings(i) as b}<span class="tag has">{b}</span>{/each}{/if}
+              {#if project && i.on !== i.default && kind !== "mcp"}<span class="tag">{t(i.default ? "Default: on" : "Default: off")}</span>{/if}
+            </span>
             {#if more}<span class="meta">{more}</span>{/if}
           </span>
-          {#if kind === "plugin"}<span class="meta">{brings(i)}</span>{/if}
-          {#if project && i.on !== i.default && kind !== "mcp"}<span class="tag">{t(i.default ? "Default: on" : "Default: off")}</span>{/if}
           <input type="checkbox" class="switch" disabled={Boolean(i.locked)} checked={i.on} onchange={(e) => turnOn(i, e.currentTarget.checked)} />
         </label>
       {:else}
@@ -638,12 +641,30 @@
   .setup {
     min-height: 52px;
   }
+  .setup .switch {
+    margin-left: 24px;
+  }
   .who {
     flex: 1;
     min-width: 0;
     display: grid;
+    gap: 2px;
   }
-  .who > span {
+  .is {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .is .name {
+    flex: 0 1 auto;
+    margin-right: 4px;
+  }
+  .has {
+    background: var(--raised);
+    color: var(--fg-3);
+  }
+  .is .name,
+  .who .meta {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

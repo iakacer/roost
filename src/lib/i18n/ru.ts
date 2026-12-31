@@ -210,9 +210,6 @@ const dict: Dict = {
   "Hibernating also closes the tab: nothing of the conversation runs. Click it in Roost to open it again.": "Гибернация закрывает и вкладку: от разговора ничего не работает. Нажмите на него в Roost, чтобы открыть снова.",
   "8 hours": "8 часов",
   "1 day": "1 день",
-  "Kept running: won't sleep on its own (click to undo)": "Держится запущенным: не уснёт сам (нажмите, чтобы отменить)",
-  "Keep running: don't sleep on its own": "Держать запущенным: не засыпать самому",
-  "Sleep: quit Claude and free its memory (its Rex tab stays); click to pick up again": "Сон: завершить Claude и освободить память (вкладка Rex остаётся); нажмите, чтобы продолжить",
   "This conversation is still running. Put it to sleep first, then delete it.": "Этот разговор ещё работает. Сначала переведите его в сон, затем удаляйте.",
   "Hibernate": "Гибернация",
   "Stop keeping running": "Больше не держать запущенным",
@@ -444,8 +441,6 @@ const dict: Dict = {
   "Plugins": "Плагины",
   "MCP servers": "Серверы MCP",
   "Skills": "Навыки",
-  "Skills: {n}": "Навыки: {n}",
-  "Agents: {n}": "Агенты: {n}",
   "Hooks": "Хуки",
   "Default: on": "По умолчанию: вкл.",
   "Default: off": "По умолчанию: выкл.",
@@ -461,5 +456,7 @@ const dict: Dict = {
   "Added by you": "Добавлен вами",
   "From the project's .mcp.json": "Из .mcp.json проекта",
   "Comes with the plugin {name}": "Входит в плагин {name}",
+  "Agents": "Агенты",
+  "Commands": "Команды",
 };
 export default dict;

@@ -210,9 +210,6 @@ const dict: Dict = {
   "Hibernating also closes the tab: nothing of the conversation runs. Click it in Roost to open it again.": "La veille prolongée ferme aussi l'onglet : plus rien de la conversation ne tourne. Cliquez dessus dans Roost pour la rouvrir.",
   "8 hours": "8 heures",
   "1 day": "1 jour",
-  "Kept running: won't sleep on its own (click to undo)": "Gardée en marche : ne se met pas en veille seule (cliquez pour annuler)",
-  "Keep running: don't sleep on its own": "Garder en marche : pas de mise en veille automatique",
-  "Sleep: quit Claude and free its memory (its Rex tab stays); click to pick up again": "Veille : ferme Claude et libère sa mémoire (son onglet Rex reste) ; cliquez pour reprendre",
   "This conversation is still running. Put it to sleep first, then delete it.": "Cette conversation tourne encore. Mettez-la d'abord en veille, puis supprimez-la.",
   "Hibernate": "Veille prolongée",
   "Stop keeping running": "Ne plus garder actif",
@@ -444,8 +441,6 @@ const dict: Dict = {
   "Plugins": "Plugins",
   "MCP servers": "Serveurs MCP",
   "Skills": "Skills",
-  "Skills: {n}": "Skills : {n}",
-  "Agents: {n}": "Agents : {n}",
   "Hooks": "Hooks",
   "Default: on": "Par défaut : activé",
   "Default: off": "Par défaut : désactivé",
@@ -461,5 +456,7 @@ const dict: Dict = {
   "Added by you": "Ajouté par vous",
   "From the project's .mcp.json": "Du .mcp.json du projet",
   "Comes with the plugin {name}": "Fourni par le plugin {name}",
+  "Agents": "Agents",
+  "Commands": "Commandes",
 };
 export default dict;

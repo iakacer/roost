@@ -7,8 +7,6 @@
     chevron: "M9 6l6 6l-6 6",
     computer: "M4 5h16v11H4z M9 20h6 M12 16v4",
     files: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5",
-    moon: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z",
-    pin: "M12 17v5 M9 3h6l-1 6l3 4H7l3-4z",
     shield: "M12 3l7 3v5c0 4.5-3 8.5-7 10c-4-1.5-7-5.5-7-10V6z",
     unshield: "M12 3l7 3v5c0 4.5-3 8.5-7 10c-4-1.5-7-5.5-7-10V6z M4 4l16 16",
     cast: "M4 6h16v12H4z M10 10l4 2l-4 2z",

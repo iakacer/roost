@@ -29,10 +29,10 @@
   // The bar gives its room to the name: as the pane narrows, the folder goes, then the buttons
   // move into the … menu, the last ones first to come back. Close is always there.
   let width = $state(0);
-  type Tool = { icon: "cast" | "shield" | "unshield" | "plug" | "pin" | "refresh" | "moon" | "trash" | "cols" | "rows" | "expand" | "shrink"; name: string; tip: string; on?: boolean; warn?: boolean; action: () => void };
+  type Tool = { icon: "cast" | "shield" | "unshield" | "plug" | "refresh" | "trash" | "cols" | "rows" | "expand" | "shrink"; name: string; tip: string; on?: boolean; warn?: boolean; action: () => void };
   let tools = $derived.by((): Tool[] => {
     if (!o || o.host || o.sub) return [];
-    const key = o.key, bypass = store.bypass[key], keep = store.keep[key];
+    const key = o.key, bypass = store.bypass[key];
     if (o.shell) return [{ icon: "trash", name: t("Close terminal"), tip: t("Close this terminal (its Rex tab too)"), action: () => store.closeShell(key) }];
     const out: Tool[] = [];
     if (run?.rex && store.rex?.apps) out.push({ icon: "cast", name: t("Show in Rex"), tip: t("Show in Rex: switch the Rex apps to this terminal too"), action: () => store.showInRexApps(key) });
@@ -45,14 +45,10 @@
         action: () => store.toggleBypass(key),
       });
     out.push({ icon: "plug", name: t("Project settings"), tip: t("Project settings: plugins, MCP, skills"), action: () => onproject(o!.cwd) });
-    out.push({ icon: "pin", on: keep, name: keep ? t("Stop keeping running") : t("Keep running"), tip: keep ? t("Kept running: won't sleep on its own (click to undo)") : t("Keep running: don't sleep on its own"), action: () => store.toggleKeep(key) });
-    if (run || chat?.running) {
-      // Claude Code on Windows can't restart itself for an update: this does (store.restart). On
-      // once Claude says an update is installed.
-      if (!store.bg[key])
-        out.push({ icon: "refresh", on: Boolean(run?.update), name: t("Restart Claude Code"), tip: run?.update ? t("Claude Code was updated: restart to use the new version") : t("Restart Claude Code") + " (/restart)", action: () => store.restart(key) });
-      out.push({ icon: "moon", name: t("Sleep"), tip: t("Sleep: quit Claude and free its memory (its Rex tab stays); click to pick up again"), action: () => store.sleep(key) });
-    }
+    // Claude Code on Windows can't restart itself for an update: this does (store.restart). On once
+    // Claude says an update is installed.
+    if ((run || chat?.running) && !store.bg[key])
+      out.push({ icon: "refresh", on: Boolean(run?.update), name: t("Restart Claude Code"), tip: run?.update ? t("Claude Code was updated: restart to use the new version") : t("Restart Claude Code") + " (/restart)", action: () => store.restart(key) });
     return out;
   });
   let splits = $derived<Tool[]>([
@@ -64,7 +60,7 @@
     return { icon: on ? "shrink" : "expand", name, tip: name, action: () => store.toggleZoom(id) };
   });
   let two = $derived(Boolean(o && !o.host && !o.sub && !o.shell)); // both views, and most of the buttons
-  let wide = $derived({ path: width >= (two ? 752 : 480), tools: width >= (two ? 632 : 360), view: width >= 420, splits: width >= 320, zoom: width >= 240 });
+  let wide = $derived({ path: width >= (two ? 692 : 480), tools: width >= (two ? 572 : 360), view: width >= 420, splits: width >= 320, zoom: width >= 240 });
   /** The buttons in the bar. The lit shield always is one: that nobody is asked has to stay in sight. */
   let inBar = $derived(wide.tools ? tools : tools.filter((x) => x.warn));
   let menu = $state<MenuAt | null>(null);

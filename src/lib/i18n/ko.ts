@@ -210,9 +210,6 @@ const dict: Dict = {
   "Hibernating also closes the tab: nothing of the conversation runs. Click it in Roost to open it again.": "최대 절전은 탭도 닫아서 이 대화는 아무것도 실행하지 않습니다. Roost에서 클릭하면 다시 열립니다.",
   "8 hours": "8시간",
   "1 day": "1일",
-  "Kept running: won't sleep on its own (click to undo)": "계속 실행 중: 저절로 절전하지 않음 (클릭하면 취소)",
-  "Keep running: don't sleep on its own": "계속 실행: 저절로 절전하지 않음",
-  "Sleep: quit Claude and free its memory (its Rex tab stays); click to pick up again": "절전: Claude를 종료하고 메모리 해제 (Rex 탭은 남음). 클릭하면 이어서",
   "This conversation is still running. Put it to sleep first, then delete it.": "이 대화는 아직 실행 중입니다. 먼저 절전한 다음 삭제하세요.",
   "Hibernate": "최대 절전",
   "Stop keeping running": "계속 실행 해제",
@@ -444,8 +441,6 @@ const dict: Dict = {
   "Plugins": "플러그인",
   "MCP servers": "MCP 서버",
   "Skills": "스킬",
-  "Skills: {n}": "스킬: {n}",
-  "Agents: {n}": "에이전트: {n}",
   "Hooks": "훅",
   "Default: on": "기본값: 켬",
   "Default: off": "기본값: 끔",
@@ -461,5 +456,7 @@ const dict: Dict = {
   "Added by you": "직접 추가함",
   "From the project's .mcp.json": "프로젝트의 .mcp.json에서",
   "Comes with the plugin {name}": "{name} 플러그인에 포함",
+  "Agents": "에이전트",
+  "Commands": "명령",
 };
 export default dict;

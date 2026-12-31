@@ -210,9 +210,6 @@ const dict: Dict = {
   "Hibernating also closes the tab: nothing of the conversation runs. Click it in Roost to open it again.": "休止するとタブも閉じ、この会話は何も実行しなくなります。Roost でクリックすると開き直せます。",
   "8 hours": "8 時間",
   "1 day": "1 日",
-  "Kept running: won't sleep on its own (click to undo)": "実行を維持中：自動ではスリープしません（クリックで解除）",
-  "Keep running: don't sleep on its own": "実行を維持：自動でスリープしない",
-  "Sleep: quit Claude and free its memory (its Rex tab stays); click to pick up again": "スリープ：Claude を終了してメモリを解放（Rex のタブは残ります）。クリックで再開",
   "This conversation is still running. Put it to sleep first, then delete it.": "この会話はまだ実行中です。先にスリープしてから削除してください。",
   "Hibernate": "休止",
   "Stop keeping running": "実行の維持をやめる",
@@ -444,8 +441,6 @@ const dict: Dict = {
   "Plugins": "プラグイン",
   "MCP servers": "MCP サーバー",
   "Skills": "スキル",
-  "Skills: {n}": "スキル: {n}",
-  "Agents: {n}": "エージェント: {n}",
   "Hooks": "フック",
   "Default: on": "既定: オン",
   "Default: off": "既定: オフ",
@@ -461,5 +456,7 @@ const dict: Dict = {
   "Added by you": "自分で追加したもの",
   "From the project's .mcp.json": "プロジェクトの .mcp.json から",
   "Comes with the plugin {name}": "プラグイン {name} に付属",
+  "Agents": "エージェント",
+  "Commands": "コマンド",
 };
 export default dict;
