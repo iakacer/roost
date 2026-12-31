@@ -3,7 +3,8 @@
   // Claude works on, what is finished, what comes back later (turn.svelte.ts). A click opens the
   // conversation and leaves this list where it is.
   import { turn, daysTo, isoDay, type Entry, type Busy } from "./turn.svelte";
-  import { work, type Job } from "./work.svelte";
+  import { work, type Given, type Job } from "./work.svelte";
+  import { todos } from "./todos.svelte";
   import { store } from "./store.svelte";
   import { prefs } from "./prefs.svelte";
   import { panel, showPanel } from "./files.svelte";
@@ -14,7 +15,9 @@
   import Menu, { menuAt, type MenuAt } from "./Menu.svelte";
 
   const SHOWN = 6;
-  let all = $state(false);
+  let all = $state<Record<string, boolean>>({});
+  /** The kept one that is open for changes. */
+  let editing = $state("");
   /** Finished and later start folded: only their numbers. */
   let unfolded = $state<Record<string, boolean>>(JSON.parse(localStorage.getItem("turnUnfolded") ?? "{}"));
   const fold = (k: string) => localStorage.setItem("turnUnfolded", JSON.stringify((unfolded = { ...unfolded, [k]: !unfolded[k] })));
@@ -44,6 +47,12 @@
     menu = at;
   }
 
+  /** A kept one: Claude starts on it as it stands. */
+  function start(e: Entry) {
+    work.hand(e.say, todos.place(e.todo!), false, false);
+    todos.drop(e.todo!);
+  }
+
   /** Over the conversation (a narrow window) the list makes way for what it opens. */
   function show(e: Entry | Busy) {
     turn.show(e);
@@ -53,6 +62,20 @@
   function showJob(j: Job) {
     work.show(j);
     if (panel.narrow) showPanel(false);
+  }
+  function showGiven(g: Given) {
+    store.show(g.id, g.cwd, g.title);
+    if (panel.narrow) showPanel(false);
+  }
+  /** What is known about finished work that was handed out here: its check, and what it left. */
+  function known(e: Entry) {
+    const g = e.group === "O" ? work.given(e.key) : undefined;
+    if (!g) return null;
+    const said = g.stage === "ok" ? t("Checked") : g.stage === "back" ? t("Sent back once") : g.stage === "failed" ? t("Couldn't check it") : "";
+    const files = g.files?.length && t("Not committed: {n}", { n: g.files.length }), commits = g.commits?.length && t("Not pushed: {n}", { n: g.commits.length });
+    const text = [said, files, commits].filter(Boolean).join(" · ");
+    const more = [g.say, g.tokens && t("The check used {n} tokens", { n: g.tokens.toLocaleString(lang()) }), files && `${files}\n${g.files!.slice(0, 12).join("\n")}`, commits];
+    return text ? { g, text, more: more.filter(Boolean).join("\n\n"), ok: g.stage === "ok" } : null;
   }
 
   let turningOn = $state(false);
@@ -81,7 +104,7 @@
   const hint = (e: Entry) => [e.title, e.gone ? t("Its tab is closed") : "", e.tail && e.tail !== e.say ? `\n${e.tail}` : ""].filter(Boolean).join("\n");
 </script>
 
-{#snippet from(e: Entry | Busy | Job)}
+{#snippet from(e: Pick<Entry, "project" | "host">)}
   <span class="project">{e.project}</span>
   {#if e.host}
     {@const last = turn.lastSeen(e.host)}
@@ -91,20 +114,31 @@
 {/snippet}
 
 {#snippet row(e: Entry)}
+  {#if e.todo && editing === e.id}
+    <HandOut item={e.todo} onclose={() => editing === e.id && (editing = "")} />
+  {:else}{@render entry(e)}{/if}
+{/snippet}
+
+{#snippet entry(e: Entry)}
   {@const w = when(e)}
+  {@const k = known(e)}
   <div class="card it" class:on={store.open?.key === e.key} class:ticked={e.ticked}>
-    <button class="go" title={hint(e)} disabled={Boolean(e.host) && !store.remoteOf(e.key)} onclick={() => show(e)}>
-      <span class="say">{say(e)}</span>{#if e.blocked}<span class="dot blocked"></span>{/if}
+    <button class="go" title={e.todo ? e.say : [hint(e), k?.more].filter(Boolean).join("\n\n")} disabled={!e.todo && Boolean(e.host) && !store.remoteOf(e.key)} onclick={() => (e.todo ? (editing = e.id) : show(e))}>
+      <span class="say">{(k?.ok && k.g.say) || say(e)}</span>{#if e.blocked}<span class="dot blocked"></span>{/if}
     </button>
+    {#if k}<div class="why" class:ok={k.ok}>{k.text}</div>{/if}
     <div class="from">
       {@render from(e)}
       <span class="acts">
+        {#if k?.g.stage === "failed"}<button class="ib s" title={t("Try again")} aria-label={t("Try again")} onclick={() => work.checkAgain(k.g)}><Icon name="refresh" size={14} /></button>{/if}
         {#if !e.ticked && !e.blocked}
           <button class="ib s" title={t("Another day")} aria-label={t("Another day")} onclick={(ev) => putOff(ev, e)}><Icon name="clock" size={14} /></button>
         {/if}
         <button class="ib s" class:on={e.ticked} title={e.ticked ? t("Undo") : t("Done with it")} aria-label={e.ticked ? t("Undo") : t("Done with it")} onclick={() => turn.tick(e)}><Icon name="check" size={14} /></button>
       </span>
+      {#if e.todo?.from}<span class="by" title={t("Claude noted it down in: {name}", { name: store.titleOf(e.todo.from) ?? "?" })}>Claude</span>{/if}
       <span class="when {w.tone}">{w.text}</span>
+      {#if e.todo && !e.ticked}<button class="ib s send" title={t("Start it now")} aria-label={t("Start it now")} onclick={() => start(e)}><Icon name="send" size={14} /></button>{/if}
     </div>
   </div>
 {/snippet}
@@ -127,6 +161,25 @@
   </div>
 {/snippet}
 
+<!-- Checked and not right, and its conversation couldn't be told by itself. -->
+{#snippet wrong(g: Given)}
+  <div class="card it" class:on={store.open?.key === g.id}>
+    <button class="go" title={g.tell} onclick={() => showGiven(g)}><span class="say">{g.say}</span></button>
+    <div class="why">{t("The check found something: {name}", { name: g.title })}</div>
+    <div class="from">
+      {@render from(g)}
+      <span class="acts stay">
+        <button class="ib s" title={t("Send it back")} aria-label={t("Send it back")} onclick={() => work.sendBackNow(g)}><Icon name="send" size={14} /></button>
+        <button class="ib s" title={t("Fine as it is")} aria-label={t("Fine as it is")} onclick={() => work.accept(g)}><Icon name="check" size={14} /></button>
+      </span>
+    </div>
+  </div>
+{/snippet}
+
+{#snippet more(k: string, n: number)}
+  {#if n > SHOWN}<button class="item more" onclick={() => (all[k] = !all[k])}>{all[k] ? t("Show less") : t("Show all {n}", { n })}</button>{/if}
+{/snippet}
+
 <!-- What asks for nothing: cards without a ground of their own. -->
 {#snippet folded(k: string, name: string, list: Entry[])}
   {#if list.length}
@@ -134,7 +187,8 @@
       <span>{name}</span><span class="n fill">{list.length}</span><span class="chev" class:open={unfolded[k]}><Icon name="chevron" size={14} /></span>
     </button>
     {#if unfolded[k]}
-      {#each list as e (e.id)}{@render row(e)}{/each}
+      {#each all[k] ? list : list.slice(0, SHOWN) as e (e.id)}{@render row(e)}{/each}
+      {@render more(k, list.length)}
     {/if}
   {/if}
 {/snippet}
@@ -143,14 +197,13 @@
 <div class="turn scroll">
   <HandOut />
   {#each work.stopped as j (j.id)}{@render job(j, true)}{/each}
-  {#each all ? turn.mine : turn.mine.slice(0, SHOWN) as e (e.id)}
+  {#each work.returned as g (g.id)}{@render wrong(g)}{/each}
+  {#each all.mine ? turn.mine : turn.mine.slice(0, SHOWN) as e (e.id)}
     {@render row(e)}
   {:else}
-    {#if store.ready && turn.ready && !work.stopped.length}<div class="none">{turn.sorting ? t("Reading what is new…") : t("Nothing waits for you")}</div>{/if}
+    {#if store.ready && turn.ready && !work.stopped.length && !work.returned.length}<div class="none">{turn.sorting ? t("Reading what is new…") : t("Nothing waits for you")}</div>{/if}
   {/each}
-  {#if turn.mine.length > SHOWN}
-    <button class="item more" onclick={() => (all = !all)}>{all ? t("Show less") : t("Show all {n}", { n: turn.mine.length })}</button>
-  {/if}
+  {@render more("mine", turn.mine.length)}
   {#if turn.error}
     <div class="none" title={turn.error}>{t("Claude can't sort these now; they show their own last words")}</div>
   {/if}
@@ -164,8 +217,14 @@
     </div>
   {/if}
 
-  {#if turn.busy.length || work.waiting.length}
-    <h2 class="sec"><span>{t("Working")}</span><span class="n">{turn.busy.length + work.waiting.length}</span></h2>
+  {#if turn.busy.length || work.waiting.length || work.checking.length}
+    <h2 class="sec"><span>{t("Working")}</span><span class="n">{turn.busy.length + work.waiting.length + work.checking.length}</span></h2>
+    {#each work.checking as g (g.id)}
+      <div class="card it" class:on={store.open?.key === g.id}>
+        <button class="go" onclick={() => showGiven(g)}><span class="say">{g.title}</span><span class="dot working"></span></button>
+        <div class="from">{@render from(g)}<span class="when">{t("Being checked")}</span></div>
+      </div>
+    {/each}
     {#each work.waiting as j (j.id)}{@render job(j, false)}{/each}
     {#each turn.busy as b (b.key)}
       <div class="card it" class:on={store.open?.key === b.key}>
@@ -281,9 +340,12 @@
   .when.late {
     color: var(--error);
   }
+  .by,
   .tag.off {
     position: relative; /* over the button, for its tooltip */
     z-index: 1;
+  }
+  .tag.off {
     background: var(--raised);
     color: var(--fg-3);
   }
@@ -304,6 +366,14 @@
     color: var(--fg-3);
     font-size: var(--small);
     overflow-wrap: anywhere;
+  }
+  .why.ok {
+    color: var(--done);
+  }
+  .send {
+    position: relative;
+    z-index: 1;
+    margin-right: -4px;
   }
   .ticked .say {
     color: var(--fg-3);

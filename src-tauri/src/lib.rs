@@ -11,6 +11,7 @@ mod running;
 mod sessions;
 mod setup;
 mod term;
+mod todo;
 mod turn;
 mod update;
 mod usage;
@@ -150,6 +151,10 @@ pub fn run() {
             setup::setup_measure,
             work::work_text,
             work::work_remote,
+            work::work_git,
+            work::work_check,
+            todo::todo_save,
+            todo::todo_drop,
             usage::usage,
             github::gh_read,
             files::git_show,

@@ -1,11 +1,23 @@
 #!/bin/sh
 # The list of what waits for the user in this conversation, which Roost shows with all the others.
-usage() { echo 'usage: roost need <name> "<sentence>" [--by YYYY-MM-DD] | roost later <name> "<sentence>" --by YYYY-MM-DD | roost done <name> | roost list' >&2; exit 2; }
+usage() { echo 'usage: roost need <name> "<sentence>" [--by YYYY-MM-DD] | roost later <name> "<sentence>" --by YYYY-MM-DD | roost done <name> | roost list | roost todo "<text>" [--by YYYY-MM-DD]' >&2; exit 2; }
 id="$CLAUDE_CODE_SESSION_ID"
 case "$id" in ""|*[!A-Za-z0-9-]*) echo "roost: not in a Claude Code conversation" >&2; exit 2 ;; esac
 dir="${ROOST_TURNS:-$HOME/.claude/roost/turns}"; f="$dir/$id"; tab=$(printf '\t')
 mkdir -p "$dir" && touch "$f" || exit 1
 kind="$1"; name="$2"
+day() { case "$1" in ""|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "roost: --by takes a day as YYYY-MM-DD" >&2; exit 2 ;; esac; }
+if [ "$kind" = todo ]; then
+  # Work for another conversation, some day: a file of its own (src-tauri/src/todo.rs has the format).
+  [ -n "$2" ] || usage
+  by=""; if [ -n "$3" ]; then [ "$3" = --by ] && by="$4" || usage; fi
+  day "$by"
+  cwd=$(sed -n "s/^start$tab[^$tab]*$tab\([^$tab]*\).*/\1/p" "$f" | head -1)
+  all="$dir/../todo"; new="$(date +%s)-$$"
+  mkdir -p "$all" || exit 1
+  printf '%s\t%s\t%s\t%s\t\t\n%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${cwd:-$(pwd -W 2>/dev/null || pwd)}" "$by" "$id" "$2" > "$all/$new.new" && mv "$all/$new.new" "$all/$new" && echo "ok, kept for later"
+  exit
+fi
 case "$kind" in
   list) grep -E "^(need|later)$tab" "$f"; exit 0 ;;
   need|later|done) ;;
@@ -17,7 +29,7 @@ if [ "$kind" != done ]; then
   say=$(printf '%s' "$3" | tr '\t\n\r' '   '); by=""
   [ -n "$say" ] || usage
   if [ -n "$4" ]; then [ "$4" = --by ] && by="$5" || usage; fi
-  case "$by" in ""|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "roost: --by takes a day as YYYY-MM-DD" >&2; exit 2 ;; esac
+  day "$by"
   [ "$kind$by" = later ] && usage
   line="$kind$tab$name$tab$by$tab$(date -u +%Y-%m-%dT%H:%M:%SZ)$tab$say"
 fi

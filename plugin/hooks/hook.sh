@@ -5,6 +5,7 @@
 #   asked  <time>                       the user's last message
 #   said   <time> <1: work goes on in the background> <the last paragraph Claude wrote, as a JSON string>
 #   need|later <name> <day> <time> <sentence>    (bin/roost writes these)
+# What `roost todo` keeps is in the folder next to theirs (src-tauri/src/todo.rs).
 # A program's own `claude -p` is nobody's conversation (Roost's chat, one too, sets ROOST).
 case "$CLAUDE_CODE_ENTRYPOINT" in sdk*) [ -n "$ROOST" ] || exit 0 ;; esac
 in=$(tr -d '\n\r')
@@ -12,14 +13,14 @@ field() { printf '%s' "$in" | sed -nE 's/.*"'"$1"'" *: *"((\\.|[^"\\])*)".*/\1/p
 tab=$(printf '\t')
 
 if [ "$1" = allow ]; then
-  # A command of nothing but `roost need|later|done|list` needs no permission: it only writes the
-  # file above. Quoted words go first (in double quotes the shell still reads $, ` and \), then
+  # A command of nothing but `roost need|later|done|list|todo` needs no permission: it only writes the
+  # files above. Quoted words go first (in double quotes the shell still reads $, ` and \), then
   # each part between ; or && has to be one, with nothing left that means something to a shell.
   c=$(field command | sed 's/\\n/\
 /g; s/\\"/"/g; s/\\\\/\\/g' | sed -E "s/\"[^\"\$\`\\\\]*\"|'[^']*'/Q/g" | sed 's/&&/;/g; s/;/\
 /g' | grep -vE '^[[:space:]]*$')
   [ -n "$c" ] || exit 0
-  printf '%s\n' "$c" | grep -qvE '^ *roost (need|later|done|list)( [A-Za-z0-9 ._-]*)?$' && exit 0
+  printf '%s\n' "$c" | grep -qvE '^ *roost (need|later|done|list|todo)( [A-Za-z0-9 ._-]*)?$' && exit 0
   echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"Only writes the list Roost shows"}}'
   exit 0
 fi
@@ -40,6 +41,7 @@ case "$1" in
     chmod +x "${CLAUDE_PLUGIN_ROOT:-$(dirname "$0")/..}/bin/roost" 2>/dev/null
     put "start$tab$now$tab$(field cwd | sed 's/\\\\/\\/g')$tab$REX_BLOCK"
     find "$dir" -type f -mtime +90 -exec rm -f {} + 2>/dev/null
+    find "$dir/../todo" -type f -size 0 -mmin +60 -exec rm -f {} + 2>/dev/null # done with, emptied from another computer
     cat "$(dirname "$0")/start.md"
     # What the person turned off (Roost, project settings): Claude Code itself calls that a block by
     # an organization.

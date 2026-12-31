@@ -1350,6 +1350,27 @@ class Store {
     if (!r.started && this.sleepingTab(key)) await rexKeys(null, r.session_id, r.block_id, "\r");
   }
 
+  /** Send a message into a conversation behind what is on screen, as if it had been typed there.
+   *  False: not now (Claude is at work or asks something, something unsent is typed there, or the
+   *  conversation isn't open). */
+  async tell(key: string, cwd: string, text: string): Promise<boolean> {
+    const r = this.runs[key], away = this.away(key);
+    if (["working", "starting", "blocked", "asleep"].includes(this.statusOf(key)) || r?.draft || r?.server || this.bg[key]) return false;
+    const tab = r?.rex ?? (away?.where === "rex" ? away.rex : undefined);
+    if (tab || r) {
+      const keys = (d: string) => (tab ? rexKeys(null, tab.session_id, tab.block_id, d) : Promise.resolve(termWrite(key, d)));
+      await keys(`\x1b[200~${text}\x1b[201~`); // pasted: its line ends don't send it
+      await new Promise((done) => setTimeout(done, 500));
+      await keys("\r");
+      return true;
+    }
+    if (away || this.useRex && this.viewOf(key) !== "chat") return false;
+    const c = this.chat(key, cwd);
+    await c.load();
+    await c.send(text, () => this.shown(key), { model: prefs.p.chatModel, effort: prefs.p.chatEffort, bypass: Boolean(this.bypass[key]) });
+    return !c.error;
+  }
+
   /** Switch a conversation between chat and terminal. Only one runs it at a time. */
   setView(key: string, view: View) {
     if (this.viewOf(key) === view || !this.open) return;

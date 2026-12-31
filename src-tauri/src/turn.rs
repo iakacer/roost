@@ -197,13 +197,20 @@ pub(crate) fn last_paragraph(text: &str) -> String {
     p.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(160).collect()
 }
 
-/// One answer from Claude Haiku: no tools, no settings, no saved conversation.
+/// One answer from Claude Haiku: no tools.
 fn haiku(prompt: &str) -> Result<String, String> {
+    let args = ["--model", "haiku", "--tools", "", "--system-prompt", "You label text. Output only JSON lines."];
+    ask_claude(&args, &std::env::temp_dir(), prompt, Duration::from_secs(120)) // no project's instructions
+}
+
+/// What a Claude of Roost's own answers in `dir`: without settings, plugins or MCP servers (each
+/// costs tokens), and without a saved conversation.
+pub(crate) fn ask_claude(args: &[&str], dir: &std::path::Path, prompt: &str, limit: Duration) -> Result<String, String> {
     let path = which::which("claude").map_err(|e| format!("claude: {e}"))?;
     let mut cmd = Command::new(path);
-    cmd.args(["-p", "--model", "haiku", "--no-session-persistence", "--tools", "", "--setting-sources", "", "--strict-mcp-config"])
-        .args(["--system-prompt", "You label text. Output only JSON lines."])
-        .current_dir(std::env::temp_dir()) // no project's instructions
+    cmd.args(["-p", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config"])
+        .args(args)
+        .current_dir(dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -218,31 +225,33 @@ fn haiku(prompt: &str) -> Result<String, String> {
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     let mut child = cmd.spawn().map_err(|e| format!("claude: {e}"))?;
+    // Read while it runs: a long answer doesn't fit a pipe.
+    fn reader(r: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<String> {
+        std::thread::spawn(move || {
+            let mut b = Vec::new();
+            r.map(|mut r| r.read_to_end(&mut b));
+            String::from_utf8_lossy(&b).into_owned()
+        })
+    }
+    let (out, err) = (reader(child.stdout.take()), reader(child.stderr.take()));
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(prompt.as_bytes());
     }
-    // A few lines come back, far less than a pipe holds: wait first, then read.
     let start = Instant::now();
     let ok = loop {
         match child.try_wait().map_err(|e| e.to_string())? {
             Some(s) => break s.success(),
-            None if start.elapsed() > Duration::from_secs(120) => {
+            None if start.elapsed() > limit => {
                 crate::chat::end(&mut child);
                 return Err("claude: no answer".into());
             }
             None => std::thread::sleep(Duration::from_millis(100)),
         }
     };
-    let read = |r: Option<&mut dyn Read>| {
-        let mut b = Vec::new();
-        r.map(|r| r.read_to_end(&mut b));
-        String::from_utf8_lossy(&b).into_owned()
-    };
-    let out = read(child.stdout.as_mut().map(|r| r as &mut dyn Read));
+    let (out, err) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
     if ok {
         return Ok(out);
     }
-    let err = read(child.stderr.as_mut().map(|r| r as &mut dyn Read));
     Err(if err.trim().is_empty() { out } else { err }.trim().chars().take(200).collect())
 }
 

@@ -7,6 +7,7 @@
 import { turnRead, turnSort, turnReports, pluginState, pluginSet, type PluginState, type RemoteTerm, type TurnReport } from "./api";
 import { store, tabAsleep } from "./store.svelte";
 import { work } from "./work.svelte";
+import { todos, type Item } from "./todos.svelte";
 import { prefs } from "./prefs.svelte";
 import { LANGS, lang } from "./i18n.svelte";
 
@@ -39,6 +40,8 @@ export type Entry = {
   date: string | null;
   /** Ticked a moment ago: still there, to take it back. */
   ticked: boolean;
+  /** Not a conversation: something to be done some day. */
+  todo?: Item;
 };
 export type Busy = { key: string; project: string; title: string; cwd: string; host?: string; since: number | null };
 
@@ -197,6 +200,10 @@ class Turn {
     const today = isoDay(this.now);
     const out: Entry[] = [];
     const all: Omit<Entry, "ticked">[] = [...this.told];
+    for (const x of todos.list) {
+      const { host, project, cwd } = todos.place(x), id = `todo:${x.id}`;
+      all.push({ id, key: id, project, title: "", cwd, host, stamp: x.at, at: Date.parse(x.at), blocked: false, recap: false, gone: false, group: "D", say: x.text, tail: "", date: x.by, todo: x });
+    }
     for (const e of this.open) {
       const s = this.kept.sorted[e.key]?.stamp === e.stamp ? this.kept.sorted[e.key] : undefined;
       if (!s && !e.blocked && this.kept.marks[e.key]?.stamp !== e.stamp) continue;
@@ -225,10 +232,12 @@ class Turn {
     const due = (e: Entry) => (e.date && daysTo(e.date, this.now) <= 7 ? daysTo(e.date, this.now) : 1000);
     return this.entries.filter((e) => e.group === "N").sort((a, b) => due(a) - due(b) || Number(b.blocked) - Number(a.blocked) || (b.at ?? this.now) - (a.at ?? this.now));
   });
-  finished = $derived(this.entries.filter((e) => e.group === "O").sort((a, b) => (b.at ?? 0) - (a.at ?? 0)));
-  later = $derived(this.entries.filter((e) => e.group === "D").sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9")));
-  /** Without the ones ticked a moment ago; with handed out work that didn't start. */
-  count = $derived(this.mine.filter((e) => !e.ticked).length + work.stopped.length);
+  private done = $derived(this.entries.filter((e) => e.group === "O").sort((a, b) => (b.at ?? 0) - (a.at ?? 0)));
+  /** Without what is being checked, or was found wrong: that has a card of its own. */
+  finished = $derived(this.done.filter((e) => ![...work.checking, ...work.returned].some((g) => g.id === e.key)));
+  later = $derived(this.entries.filter((e) => e.group === "D").sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9") || (b.at ?? 0) - (a.at ?? 0)));
+  /** Without the ones ticked a moment ago; with handed out work that didn't start or isn't right. */
+  count = $derived(this.mine.filter((e) => !e.ticked).length + work.stopped.length + work.returned.length);
 
   busy = $derived.by(() => {
     const out: Busy[] = [];
@@ -258,12 +267,17 @@ class Turn {
       delete this.kept.marks[e.id];
       return this.save();
     }
-    this.kept.marks[e.id] = { stamp: e.stamp, done: true, t: Date.now() };
+    if (!e.todo) this.kept.marks[e.id] = { stamp: e.stamp, done: true, t: Date.now() };
     const t = (this.ticked[e.id] = Date.now());
-    setTimeout(() => this.ticked[e.id] === t && delete this.ticked[e.id], 4000);
+    setTimeout(() => {
+      if (this.ticked[e.id] !== t) return;
+      if (e.todo) todos.drop(e.todo);
+      delete this.ticked[e.id];
+    }, 4000);
     this.save();
   }
   putOff(e: Entry, until: string) {
+    if (e.todo) return todos.change(e.todo, { by: until });
     this.kept.marks[e.id] = { stamp: e.stamp, until, t: Date.now() };
     this.save();
   }
@@ -283,7 +297,9 @@ class Turn {
       this.now = Date.now();
       this.readFar();
       // Claude's own reports first: what is in them needs no sorting.
-      await turnReports().then((r) => (this.here = r), () => {});
+      const asked = Date.now();
+      await turnReports().then((r) => ((this.here = r.turns), todos.read("", r.todos, asked)), () => {});
+      work.finished(this.done.filter((e) => !e.host && !e.ticked).map((e) => ({ key: e.key, stamp: e.stamp, at: e.at ?? 0 })));
       this.sort();
       this.ready = true;
     };
@@ -334,7 +350,8 @@ class Turn {
       const moved = terms.some((x) => farState(x) && this.read[`rex:${h.label}:${x.block_id}`]?.sig !== sigOf(x));
       if (moved || Date.now() - (this.readAt[h.label] ?? 0) > 60_000) {
         try {
-          const now = await turnReports(h.endpoint);
+          const asked = Date.now(), { turns: now, todos: some } = await turnReports(h.endpoint);
+          todos.read(h.label, some, asked);
           if (JSON.stringify(now) !== JSON.stringify(this.kept.reports[h.label] ?? [])) (this.kept.reports[h.label] = now), (changed = true);
           // Once more in a moment after a change: Claude's hook may still have been writing.
           this.readAt[h.label] = Date.now() - (moved ? 57_000 : 0);

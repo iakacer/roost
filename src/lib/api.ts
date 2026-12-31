@@ -105,6 +105,17 @@ export const workText = (id: string, text: string | null) => invoke<void>("work_
 /** A new tab on another Rex host where Claude starts on `text`, as conversation `id` (work.rs). */
 export const workRemote = (endpoint: string, sessionId: string, label: string, cwd: string, id: string, text: string, bypass: boolean) =>
   invoke<RexOpened>("work_remote", { endpoint, sessionId, label, cwd, id, text, bypass });
+/** Where a project's repository stands: not committed; committed since `since` and not pushed. null: no repository. */
+export type WorkGit = { head: string; dirty: string[]; unpushed: string[] };
+export const workGit = (cwd: string, since?: string) => invoke<WorkGit | null>("work_git", { cwd, since });
+/** Another Claude compares finished work with what was asked for (work.rs). `tell`: what to put right. */
+export type Verdict = { ok: boolean; say: string; tell: string; tokens: number };
+export const workCheck = (id: string, cwd: string, request: string, since: string | undefined, files: string[], language: string) =>
+  invoke<Verdict>("work_check", { id, cwd, request, since, files, language });
+/** To be done some day, without a conversation yet (todo.rs). */
+export type Todo = { id: string; at: string; cwd: string; by: string | null; from: string | null; host: string | null; project: string | null; text: string };
+export const todoSave = (todo: Todo) => invoke<void>("todo_save", { todo });
+export const todoDrop = (endpoint: string | undefined, id: string) => invoke<void>("todo_drop", { endpoint, id });
 /** A new tab in a session of another Rex host: `argv` in `cwd` (empty: that host's shell). */
 export const rexRemoteWindow = (endpoint: string, sessionId: string, label: string, cwd: string, argv: string[]) =>
   invoke<RexOpened>("rex_remote_window", { endpoint, sessionId, label, cwd, argv });
@@ -163,7 +174,7 @@ export type TurnReport = {
   items: { name: string; later: boolean; by: string | null; at: string; say: string }[];
 };
 /** `endpoint`: another Rex host; else this computer. */
-export const turnReports = (endpoint?: string) => invoke<TurnReport[]>("turn_reports", { endpoint });
+export const turnReports = (endpoint?: string) => invoke<{ turns: TurnReport[]; todos: Todo[] }>("turn_reports", { endpoint });
 /** Roost's plugin there: none, on, old (this Roost has a newer one), off, other (a folder of that name that isn't it). */
 export type PluginState = "none" | "on" | "old" | "off" | "other";
 export const pluginState = (endpoint?: string) => invoke<PluginState>("plugin_state", { endpoint });

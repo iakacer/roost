@@ -156,7 +156,7 @@ fn git_run(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     }
 }
 
-fn git_text(dir: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn git_text(dir: &Path, args: &[&str]) -> Option<String> {
     git(dir, args).map(|o| String::from_utf8_lossy(&o).trim().to_string()).filter(|s| !s.is_empty())
 }
 

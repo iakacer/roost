@@ -191,18 +191,30 @@ fn read_all(dir: &Path) -> Vec<Report> {
         .collect()
 }
 
+/// Where the conversations' files are on this computer.
+pub(crate) fn turns_dir() -> Option<PathBuf> {
+    let dir = std::env::var_os("ROOST_TURNS").map(PathBuf::from);
+    dir.or_else(|| Some(crate::sessions::home()?.join(".claude").join("roost").join("turns")))
+}
+
+#[derive(Serialize)]
+pub struct Told {
+    turns: Vec<Report>,
+    /// What is to be done some day (todo.rs).
+    todos: Vec<crate::todo::Todo>,
+}
+
 /// What Claude reported on this computer, or on another Rex host (only reads).
 #[tauri::command]
-pub async fn turn_reports(endpoint: Option<String>) -> Result<Vec<Report>, String> {
+pub async fn turn_reports(endpoint: Option<String>) -> Result<Told, String> {
+    let read = |turns: &Path| Told { turns: read_all(turns), todos: crate::todo::read_all(&turns.with_file_name("todo")) };
     tauri::async_runtime::spawn_blocking(move || {
         let Some(endpoint) = endpoint else {
-            let dir = std::env::var_os("ROOST_TURNS").map(PathBuf::from);
-            let dir = dir.or_else(|| Some(crate::sessions::home()?.join(".claude").join("roost").join("turns")));
-            return Ok(dir.map(|d| read_all(&d)).unwrap_or_default());
+            return Ok(read(&turns_dir().ok_or("no home folder")?));
         };
         let temp = Temp::new()?;
-        copy(&endpoint, ":~/.claude/roost/turns/*", &temp.0.to_string_lossy())?;
-        Ok(read_all(&temp.0))
+        copy(&endpoint, ":~/.claude/roost", &temp.0.to_string_lossy())?;
+        Ok(read(&temp.0.join("roost").join("turns")))
     })
     .await
     .map_err(|e| e.to_string())?

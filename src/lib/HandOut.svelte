@@ -1,36 +1,87 @@
 <script lang="ts">
   // The box on top of "Your turn": what to do, in which project; Claude starts on it by itself
-  // (work.svelte.ts). The shield is for this one piece of work: off again after it.
-  import { work, placeKey, LONGEST } from "./work.svelte";
+  // (work.svelte.ts), or it is kept for later (todos.svelte.ts). The shield and the check are for
+  // this one piece of work: off again after it. With an `item` it is one of those kept: changed
+  // here, handed out from here.
+  import { onDestroy } from "svelte";
+  import { work, placeKey, LONGEST, type Place } from "./work.svelte";
+  import { todos, type Item } from "./todos.svelte";
   import { store } from "./store.svelte";
   import { prefs } from "./prefs.svelte";
   import { t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
 
+  let { item, onclose }: { item?: Item; onclose?: () => void } = $props();
+  // svelte-ignore state_referenced_locally: it is made anew for each one
+  let own = $state(item && { text: item.text, place: todos.place(item) });
+  const text = $derived(own ? own.text : work.draft);
+  const place = $derived(own ? own.place : work.place);
+
   let bypass = $state(false);
+  let check = $state(false);
   /** Every choice leads back to the box, so Enter hands it out. */
   let box = $state<HTMLTextAreaElement>();
-  const long = $derived(work.draft.trim().length > LONGEST);
-  function hand() {
-    if (!work.draft.trim() || long) return;
-    work.hand(bypass);
-    bypass = false;
+  let card = $state<HTMLElement>();
+  const long = $derived(text.trim().length > LONGEST);
+  const ready = $derived(Boolean(text.trim()) && !long);
+  /** A place that isn't in the lists now (Claude noted it down in another folder) stands first. */
+  const known = $derived(work.places.flatMap((g) => g.list).some((p) => placeKey(p) === placeKey(place!)));
+
+  function setPlace(key: string) {
+    if (!own) work.setPlace(key);
+    else own.place = work.places.flatMap((g) => g.list).find((p) => placeKey(p) === key) ?? own.place;
+    box?.focus();
   }
+  function hand() {
+    if (!ready || !place) return;
+    work.hand(text, place, bypass, check);
+    bypass = check = false;
+    if (!item) return void (work.draft = "");
+    own = undefined;
+    todos.drop(item);
+    onclose?.();
+  }
+  function later() {
+    if (!ready || !place) return;
+    todos.add(text, place);
+    work.draft = "";
+    box?.focus();
+  }
+  /** What was changed in a kept one. */
+  function keep() {
+    if (!item || !own || !own.text.trim()) return;
+    const p: Place = own.place, was = todos.place(item);
+    if (own.text.trim() !== item.text || placeKey(p) !== placeKey(was)) todos.change(item, { text: own.text.trim(), cwd: p.cwd, host: p.host ?? null, project: p.project });
+  }
+  onDestroy(keep);
+  $effect(() => {
+    if (!item || !box) return;
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+    card?.scrollIntoView({ block: "nearest" });
+  });
   function onKey(e: KeyboardEvent) {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       hand();
+    } else if (e.key === "Escape" && item && !e.isComposing) {
+      e.stopPropagation();
+      onclose?.();
     }
   }
 </script>
 
-{#if work.place}
-  <div class="card hand">
-    <textarea bind:this={box} bind:value={work.draft} rows="1" placeholder={t("Hand out work")} aria-label={t("Hand out work")}
+<!-- A click elsewhere is done with it; the one that opened it was on something that is gone now. -->
+<svelte:window onclick={(e) => item && (e.target as Node).isConnected && !card?.contains(e.target as Node) && onclose?.()} onbeforeunload={keep} />
+
+{#if place}
+  <div class="card hand" class:kept={item} bind:this={card}>
+    <textarea bind:this={box} bind:value={() => text, (v) => (own ? (own.text = v) : (work.draft = v))} rows="1" placeholder={t("Hand out work")} aria-label={t("Hand out work")}
       title={t("Claude starts on it in a new conversation (Enter to send, Shift+Enter for a new line)")} onkeydown={onKey}></textarea>
     <div class="bar">
-      <span class="pick"><select title={work.place.cwd} aria-label={t("Project")} value={placeKey(work.place)} onchange={(e) => (work.setPlace(e.currentTarget.value), box?.focus())}>
+      <span class="pick"><select title={place.cwd} aria-label={t("Project")} value={placeKey(place)} onchange={(e) => setPlace(e.currentTarget.value)}>
         <button><selectedcontent></selectedcontent></button>
+        {#if !known}<option value={placeKey(place)}>{place.project}</option>{/if}
         {#each work.places as g (g.host)}
           {#if store.hosts.length}
             <optgroup label={g.host || t("This computer")}>
@@ -41,11 +92,18 @@
           {/if}
         {/each}
       </select><Icon name="chevron" size={14} /></span>
-      {#if work.place.host}<span class="tag" class:off={!work.there(work.place.host)} style:--tint={work.there(work.place.host) ? prefs.p.tints["host:" + work.place.host] : undefined}>{work.place.host}</span>{/if}
+      {#if place.host}<span class="tag" class:off={!work.there(place.host)} style:--tint={work.there(place.host) ? prefs.p.tints["host:" + place.host] : undefined}>{place.host}</span>{/if}
       <span class="fill"></span>
+      {#if !place.host}
+        <button class="ib" class:on={check} aria-pressed={check} aria-label={t("Check it when it is finished")}
+          title={t("When it is finished, a second Claude compares it with what you asked for (from about 12,000 tokens). Not right: it goes back by itself, once.")} onclick={() => ((check = !check), box?.focus())}><Icon name="verify" /></button>
+      {/if}
       <button class="ib" class:warn={bypass} aria-pressed={bypass} aria-label={t("Bypass permission checks")}
         title={bypass ? t("Permission checks bypassed: Claude acts without asking") : t("Bypass permission checks")} onclick={() => ((bypass = !bypass), box?.focus())}><Icon name={bypass ? "unshield" : "shield"} /></button>
-      <button class="btn primary" disabled={!work.draft.trim() || long} title={long ? t("Too long") : undefined} onclick={hand}>{t("Send")}</button>
+      {#if !item}
+        <button class="ib" disabled={!ready} aria-label={t("Keep it for later")} title={t("Keep it for later")} onclick={later}><Icon name="clock" /></button>
+      {/if}
+      <button class="btn primary" disabled={!ready} title={long ? t("Too long") : undefined} onclick={hand}>{t("Send")}</button>
     </div>
   </div>
 {/if}
@@ -53,6 +111,13 @@
 <style>
   .hand {
     margin-bottom: 16px;
+  }
+  .hand.kept {
+    margin-bottom: 0;
+  }
+  :global(.it) + .hand.kept,
+  .hand.kept + :global(.it) {
+    margin-top: 8px;
   }
   .hand:focus-within {
     box-shadow: inset 0 0 0 1px var(--line-2);

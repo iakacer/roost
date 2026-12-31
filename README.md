@@ -62,6 +62,18 @@ memory, and they pick up where they left off when you click them.
   of work. With Rex it goes on when you close Roost; without Rex it runs as a chat, which ends
   with Roost. Another host needs a Rex space open for the project and Claude Code installed;
   for now only Macs and Linux computers can take work from here.
+- **Keep it for later** with the clock next to Send: it waits under Later, in the same list, until
+  you start it with one click, change it, or give it a day on which it comes back up by itself. A
+  Claude that has the plugin (below) can leave work there too that came up in its conversation and
+  belongs in another one. Each is a small file in `~/.claude/roost/todo`; no conversation reads
+  them, so they cost no tokens.
+- **Have it checked**: click the check next to the shield before you send. When Claude has
+  finished, a second Claude, which can only read, compares the work with what you asked for. If
+  something is missing or wrong, that goes back into the conversation by itself, once; if it can't
+  be sent, it waits for you at the top. It is off unless you ask for it, and starts at about
+  12,000 tokens per check. For now only for work on this computer.
+- Without any tokens, the card of finished work that you handed out on this computer says what is
+  not committed or not pushed yet.
 - What didn't start stays at the top and says so, with the reason if there is one, to open, try
   again or take back.
 - **Claude reports itself.** Turn this on in the panel (or Settings > General, per computer) and
