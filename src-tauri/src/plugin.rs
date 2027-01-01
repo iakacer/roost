@@ -132,6 +132,8 @@ pub struct Matter {
     by: Option<String>,
     at: String,
     say: String,
+    /// Answers Claude offers, the one it recommends first.
+    pick: Vec<String>,
 }
 
 /// What one conversation's file says. The times are that computer's.
@@ -149,6 +151,9 @@ pub struct Report {
     tail: String,
     /// It waits for work that goes on in the background.
     busy: bool,
+    /// What its last piece of work came to, and when it said so.
+    ok: String,
+    ok_at: String,
     items: Vec<Matter>,
 }
 
@@ -165,12 +170,14 @@ fn parse(id: &str, text: &str) -> Report {
                 let raw = own(3);
                 r.tail = crate::turn::last_paragraph(&serde_json::from_str::<String>(&format!("\"{raw}\"")).unwrap_or(raw));
             }
+            "ok" => (r.ok_at, r.ok) = (own(1), own(2).chars().take(300).collect()),
             kind @ ("need" | "later") if f.len() >= 5 => r.items.push(Matter {
                 name: own(1),
                 later: kind == "later",
                 by: Some(own(2)).filter(|d| !d.is_empty()),
                 at: own(3),
-                say: f[4..].join(" ").chars().take(300).collect(),
+                say: f[4].chars().take(300).collect(),
+                pick: own(5).split('|').map(|a| a.trim().chars().take(120).collect::<String>()).filter(|a| !a.is_empty()).take(4).collect(),
             }),
             _ => {}
         }
@@ -226,11 +233,13 @@ mod tests {
 
     #[test]
     fn reads_a_report() {
-        let r = parse("a-1", "said\t2026-01-02T03:04:05Z\t1\tFine.\\n\\nPick \\\"A\\\" or **B**?\nstart\t2026-01-02T03:00:00Z\tC:\\x y\tblock:7\nneed\ttitle\t\t2026-01-02T03:04:00Z\tPick A or B\nlater\tcache\t2026-01-09\t2026-01-02T03:04:01Z\tDid it help?\nneed\tbroken\n");
+        let r = parse("a-1", "said\t2026-01-02T03:04:05Z\t1\tFine.\\n\\nPick \\\"A\\\" or **B**?\nstart\t2026-01-02T03:00:00Z\tC:\\x y\tblock:7\nneed\ttitle\t\t2026-01-02T03:04:00Z\tPick A or B\tA, as now | B|\nok\t2026-01-02T03:04:02Z\tThe build works\nlater\tcache\t2026-01-09\t2026-01-02T03:04:01Z\tDid it help?\nneed\tbroken\n");
         assert_eq!((r.block.as_str(), r.cwd.as_str(), r.busy), ("block:7", "C:\\x y", true));
         assert_eq!(r.tail, "Pick \"A\" or B?");
         assert_eq!(r.items.len(), 2);
         assert_eq!((r.items[0].later, r.items[0].by.as_deref()), (false, None));
+        assert_eq!((r.items[0].say.as_str(), &r.items[0].pick[..]), ("Pick A or B", &["A, as now".to_string(), "B".into()][..]));
+        assert_eq!((r.ok.as_str(), r.ok_at.as_str(), r.items[1].pick.len()), ("The build works", "2026-01-02T03:04:02Z", 0));
         assert_eq!((r.items[1].later, r.items[1].by.as_deref()), (true, Some("2026-01-09")));
     }
 

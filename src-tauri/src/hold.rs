@@ -30,7 +30,7 @@ fn bypass_file(id: &str) -> Option<std::path::PathBuf> {
     file_of("bypass", id)
 }
 
-/// What a new conversation starts with (work.rs).
+/// What a conversation starts with (work.rs): the work handed out, or an answer to one asleep.
 pub(crate) fn first_file(id: &str) -> Option<std::path::PathBuf> {
     file_of("first", id)
 }
@@ -190,8 +190,13 @@ pub fn main(id: &str, mode: &str) -> ! {
             if bypass_file(&id).is_some_and(|f| f.exists()) {
                 argv.push("--dangerously-skip-permissions");
             }
-            // Work handed out: Claude starts on it (until the conversation is saved with it).
-            let first = if fresh { first_file(&id).and_then(|f| std::fs::read_to_string(f).ok()) } else { None };
+            // Work handed out: Claude starts on it (until the conversation is saved with it). An
+            // answer goes in once, whatever comes of it.
+            let file = first_file(&id);
+            let first = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok());
+            if let (false, Some(f), Some(_)) = (fresh, &file, &first) {
+                let _ = std::fs::remove_file(f);
+            }
             if let Some(text) = &first {
                 argv.extend(["--", text]);
             }

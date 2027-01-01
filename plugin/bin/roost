@@ -1,11 +1,21 @@
 #!/bin/sh
 # The list of what waits for the user in this conversation, which Roost shows with all the others.
-usage() { echo 'usage: roost need <name> "<sentence>" [--by YYYY-MM-DD] | roost later <name> "<sentence>" --by YYYY-MM-DD | roost done <name> | roost list | roost todo "<text>" [--by YYYY-MM-DD]' >&2; exit 2; }
+usage() { echo 'usage: roost need <name> "<sentence>" [--pick "<answer>|<answer>"] [--by YYYY-MM-DD] | roost ok "<result>" | roost later <name> "<sentence>" --by YYYY-MM-DD | roost done <name> | roost list | roost todo "<text>" [--by YYYY-MM-DD]' >&2; exit 2; }
 id="$CLAUDE_CODE_SESSION_ID"
 case "$id" in ""|*[!A-Za-z0-9-]*) echo "roost: not in a Claude Code conversation" >&2; exit 2 ;; esac
 dir="${ROOST_TURNS:-$HOME/.claude/roost/turns}"; f="$dir/$id"; tab=$(printf '\t')
 mkdir -p "$dir" && touch "$f" || exit 1
 kind="$1"; name="$2"
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+flat() { printf '%s' "$1" | tr '\t\n\r' '   '; }
+# Write the file again: these lines, then what is in it but for the lines that match $1. `told` says
+# when it was last reported to, which the Stop hook looks for.
+write() { { printf '%s\n' "$2"; printf 'told\t%s\n' "$now"; grep -vE "^told$tab|$1" "$f"; } | grep . > "$f.$$"; mv "$f.$$" "$f"; }
+if [ "$kind" = ok ]; then
+  [ -n "$2" ] && [ $# = 2 ] || usage
+  write "^ok$tab" "ok$tab$now$tab$(flat "$2")" && echo ok
+  exit
+fi
 day() { case "$1" in ""|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "roost: --by takes a day as YYYY-MM-DD" >&2; exit 2 ;; esac; }
 if [ "$kind" = todo ]; then
   # Work for another conversation, some day: a file of its own (src-tauri/src/todo.rs has the format).
@@ -15,7 +25,7 @@ if [ "$kind" = todo ]; then
   cwd=$(sed -n "s/^start$tab[^$tab]*$tab\([^$tab]*\).*/\1/p" "$f" | head -1)
   all="$dir/../todo"; new="$(date +%s)-$$"
   mkdir -p "$all" || exit 1
-  printf '%s\t%s\t%s\t%s\t\t\n%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${cwd:-$(pwd -W 2>/dev/null || pwd)}" "$by" "$id" "$2" > "$all/$new.new" && mv "$all/$new.new" "$all/$new" && echo "ok, kept for later"
+  printf '%s\t%s\t%s\t%s\t\t\n%s\n' "$now" "${cwd:-$(pwd -W 2>/dev/null || pwd)}" "$by" "$id" "$2" > "$all/$new.new" && mv "$all/$new.new" "$all/$new" && echo "ok, kept for later"
   exit
 fi
 case "$kind" in
@@ -26,12 +36,16 @@ esac
 case "$name" in ""|-*|*[!A-Za-z0-9._-]*) echo "roost: a name is letters, digits, dots and dashes" >&2; exit 2 ;; esac
 line=""
 if [ "$kind" != done ]; then
-  say=$(printf '%s' "$3" | tr '\t\n\r' '   '); by=""
+  say=$(flat "$3"); by=""; pick=""
   [ -n "$say" ] || usage
-  if [ -n "$4" ]; then [ "$4" = --by ] && by="$5" || usage; fi
+  shift 3
+  while [ $# -gt 0 ]; do
+    [ $# -ge 2 ] || usage
+    case "$1" in --by) by="$2" ;; --pick) pick=$(flat "$2") ;; *) usage ;; esac
+    shift 2
+  done
   day "$by"
   [ "$kind$by" = later ] && usage
-  line="$kind$tab$name$tab$by$tab$(date -u +%Y-%m-%dT%H:%M:%SZ)$tab$say"
+  line="$kind$tab$name$tab$by$tab$now$tab$say$tab$pick"
 fi
-{ grep -vE "^(need|later)$tab$(printf '%s' "$name" | sed 's/\./\\./g')$tab" "$f"; [ -n "$line" ] && printf '%s\n' "$line"; } > "$f.$$"
-mv "$f.$$" "$f" && echo "ok, $(grep -cE "^(need|later)$tab" "$f") on the list"
+write "^(need|later)$tab$(printf '%s' "$name" | sed 's/\./\\./g')$tab" "$line" && echo "ok, $(grep -cE "^(need|later)$tab" "$f") on the list"

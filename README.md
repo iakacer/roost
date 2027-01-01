@@ -22,7 +22,7 @@ Roost lists every project and every conversation in one sidebar. A dot next to e
 what Claude is doing right now. Conversations you stop looking at go to sleep and free their
 memory, and they pick up where they left off when you click them.
 
-![Roost with a conversation in chat view and, on the right, Your turn: what waits for you on this computer and a Mac, each in one sentence, two with a deadline, under a box to hand out work](docs/screenshot.png)
+![Roost with a conversation in chat view and, on the right, Your turn: what waits for you on this computer and a Mac, the first with answers to press, above a box to hand out work](docs/screenshot.png)
 
 ## What you get
 
@@ -48,15 +48,21 @@ memory, and they pick up where they left off when you click them.
 
 ### Your turn
 
-- The first page of the panel on the right lists what waits for you, over every project and every
-  Rex host: the conversations where Claude spoke last and you haven't replied, each with one
-  sentence that says what it needs from you. The number on its icon stays in sight when the panel
-  is folded.
-- An entry leaves when you reply, when you tick it, or when you put it off to another day (it
-  comes back on that day). Looking at it changes nothing. A deadline in Claude's message shows on
-  the entry, in red once it has passed.
-- Below it: what Claude is working on, what is finished and worth a look, and what comes later.
-- **Hand out work** in the box at the top: write what to do, pick the project (on this computer or
+- The first page of the panel on the right holds what waits for you, over every project and every
+  Rex host, each in one sentence that says what Claude needs from you. One matter is on top, the
+  rest wait below it. The number on its icon stays in sight when the panel is folded.
+- **Answer right there**: press one of the answers Claude offers (with its plugin, below), or write
+  your own. It goes into the conversation by itself, and the next matter comes up. A conversation
+  that is asleep wakes on the answer, one that is at work gets it once it is free, and another Rex
+  host gets it when it is back. For three seconds you can take it back; an answer that couldn't be
+  delivered comes back to the top and says why. Claude's permission prompts are still answered in
+  the conversation.
+- A matter also leaves when you reply in the conversation, when you tick it, or when you put it off
+  to another day (it comes back on that day). Looking at it changes nothing. A deadline in Claude's
+  message shows on it, in red once it has passed.
+- Below it: what Claude is working on, what came of finished work (say it is good, or write what
+  isn't right and Claude goes on with it), and what comes later.
+- **Hand out work** in the box at the bottom: write what to do, pick the project (on this computer or
   another Rex host) and press Enter. Claude starts on it in a new conversation of that project,
   behind what you are looking at, and the work moves through the list like any other. If the
   other computer sleeps, it starts when that computer is back (Roost has to be running then).
@@ -78,12 +84,15 @@ memory, and they pick up where they left off when you click them.
   not committed or not pushed yet.
 - What didn't start stays at the top and says so, with the reason if there is one, to open, try
   again or take back.
-- **Claude reports itself.** Turn this on in the panel (or Settings > General, per computer) and
-  Roost adds a small plugin to Claude Code there, in `~/.claude/skills/roost`. From a
-  conversation's next start, Claude puts each matter that needs you on the list in its own words,
-  with a deadline if there is one, and strikes it once it is settled. One conversation can have
-  several. It costs about 400 tokens at a conversation's start and a short command per matter;
-  what it reports stays in small files on that computer (`~/.claude/roost/turns`).
+- **Claude reports itself.** Roost offers its plugin for Claude Code when you first open it: one
+  click adds it in `~/.claude/skills/roost` (Settings > General has the switch for each computer).
+  From a conversation's next start, Claude puts each matter that needs you on the list in its own
+  words, with answers to pick from and a deadline if there is one, and strikes it once it is
+  settled. One conversation can have several. For finished work it writes one sentence on what came
+  of it. If Claude is about to stop with a question or changed files and hasn't reported, the
+  plugin's hook holds it back once to do so. It costs about 700 tokens at a conversation's start and
+  one short step in a turn with something to report; a plain answer costs nothing extra. What it
+  reports stays in small files on that computer (`~/.claude/roost/turns`).
 - In conversations without the plugin, Claude Haiku reads Claude's last message, decides whether it
   waits for you and writes the sentence, through the Claude Code login you already have: about
   2,000 tokens for a conversation you left unanswered. It sorts well but not perfectly. Settings >

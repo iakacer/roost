@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The box on top of "Your turn": what to do, in which project; Claude starts on it by itself
+  // The box at the foot of "Your turn": what to do, in which project; Claude starts on it by itself
   // (work.svelte.ts), or it is kept for later (todos.svelte.ts). The shield and the check are for
   // this one piece of work: off again after it. With an `item` it is one of those kept: changed
   // here, handed out from here.
@@ -75,7 +75,7 @@
 <svelte:window onclick={(e) => item && (e.target as Node).isConnected && !card?.contains(e.target as Node) && onclose?.()} onbeforeunload={keep} />
 
 {#if place}
-  <div class="card hand" class:kept={item} bind:this={card}>
+  <div class="card hand" class:kept={item} class:used={item || text} bind:this={card}>
     <textarea bind:this={box} bind:value={() => text, (v) => (own ? (own.text = v) : (work.draft = v))} rows="1" placeholder={t("Hand out work")} aria-label={t("Hand out work")}
       title={t("Claude starts on it in a new conversation (Enter to send, Shift+Enter for a new line)")} onkeydown={onKey}></textarea>
     <div class="bar">
@@ -109,11 +109,9 @@
 {/if}
 
 <style>
-  .hand {
-    margin-bottom: 16px;
-  }
-  .hand.kept {
-    margin-bottom: 0;
+  /* One line until it is used. */
+  .hand:not(.used, :focus-within) .bar {
+    display: none;
   }
   :global(.it) + .hand.kept,
   .hand.kept + :global(.it) {

@@ -7,6 +7,8 @@
   import { prefs } from "./prefs.svelte";
   import ChatView from "./ChatView.svelte";
   import Icon from "./Icon.svelte";
+  import Offer from "./Offer.svelte";
+  import { panel } from "./files.svelte";
   import Menu, { menuAt, type MenuAt, type MenuItem } from "./Menu.svelte";
   import { t } from "./i18n.svelte";
 
@@ -149,6 +151,7 @@
       <div class="center">
         <img src="/logo.svg" alt="" />
         <span>{t("Pick a conversation on the left, or click + on a workspace to start a new one")}</span>
+        {#if !panel.open || panel.page !== "turn"}<Offer />{/if}
       </div>
     {/if}
   </div>

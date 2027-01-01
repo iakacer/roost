@@ -1382,6 +1382,33 @@ class Store {
     return !c.error;
   }
 
+  /** Wake a conversation that is asleep or hibernated on a message, behind what is on screen. */
+  async wakeWith(key: string, cwd: string, title: string, text: string) {
+    if (!this.useRex || this.viewOf(key) === "chat") {
+      this.views[key] = "chat";
+      const c = this.chat(key, cwd);
+      await c.load();
+      await c.send(text, () => this.shown(key), { model: prefs.p.chatModel, effort: prefs.p.chatEffort, bypass: Boolean(this.bypass[key]) });
+      if (c.error) throw c.error;
+      return;
+    }
+    // Its holder starts Claude on what is in the file (hold.rs); an earlier Roost's doesn't look.
+    await workText(key, text);
+    const tab = this.sleepingTab(key);
+    if (tab && !tab.old) return rexKeys(null, tab.session_id, tab.block_id, "\r");
+    if (tab) {
+      const [session, block] = await rexOnlyWaiting(key);
+      const on = Boolean(this.runs[key]);
+      delete this.runs[key];
+      await rexClose(null, session, block);
+      await this.refreshRex();
+      const r = await rexOpen(key, cwd, title, this.workspaceName(cwd), false, false);
+      if (on) this.adopt(key, cwd, title, r);
+      return;
+    }
+    await rexOpen(key, cwd, title, this.workspaceName(cwd), false, false);
+  }
+
   /** Switch a conversation between chat and terminal. Only one runs it at a time. */
   setView(key: string, view: View) {
     if (this.viewOf(key) === view || !this.open) return;

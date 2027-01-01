@@ -3,10 +3,12 @@
 // reports each matter that waits for them, and strikes it when it is settled. In a conversation
 // without it, Claude Haiku (turn.rs) says from the last message whether it waits for them, in one
 // sentence, with a date if there is one. An entry leaves when they answer, tick it, or put it off
-// to a day; looking at it changes nothing.
+// to a day; looking at it changes nothing. What they answer here goes into the conversation by
+// itself (answer.svelte.ts).
 import { turnRead, turnSort, turnReports, pluginState, pluginSet, type PluginState, type RemoteTerm, type TurnReport } from "./api";
 import { store, tabAsleep } from "./store.svelte";
 import { work } from "./work.svelte";
+import { answers, type Answer } from "./answer.svelte";
 import { todos, type Item } from "./todos.svelte";
 import { prefs } from "./prefs.svelte";
 import { LANGS, lang } from "./i18n.svelte";
@@ -42,6 +44,10 @@ export type Entry = {
   ticked: boolean;
   /** Not a conversation: something to be done some day. */
   todo?: Item;
+  /** Answers Claude offers, the one it recommends first. */
+  pick?: string[];
+  /** The conversation's own id, if known (on another host the key names its tab). */
+  conv?: string;
 };
 export type Busy = { key: string; project: string; title: string; cwd: string; host?: string; since: number | null };
 
@@ -64,6 +70,10 @@ type Kept = {
 };
 
 const DAY = 86_400_000;
+/** A question, and not the ? of an address. */
+const ASKS = /[?？](?![\w=&%/])/;
+/** What was settled here stays a green light this long. */
+const SITTING = 1_800_000;
 /** An answer within this time is just talking: not worth sorting. */
 const RIPE = 90_000;
 const BATCH = 8;
@@ -142,6 +152,13 @@ class Turn {
     return !said || Date.parse(r.said) > Date.parse(said) - 120_000 ? r : undefined;
   }
 
+  /** They spoke, Claude stopped without its hook (the plan's limit, an error) and that is its last
+   *  word: then it isn't in the report. */
+  private stalled(key: string, said: string | null | undefined) {
+    const r = this.reports.get(key);
+    return Boolean(said && r && r.asked > r.said && said > r.asked && this.now - Date.parse(said) > 30_000);
+  }
+
   /** What Claude reported: one entry for each open matter; without any, the finished work. */
   private told = $derived.by(() => {
     const out: Omit<Entry, "ticked">[] = [];
@@ -150,12 +167,19 @@ class Turn {
       for (const m of r.items) {
         // They have answered something and Claude is at it: it may be settled in a moment.
         if (working && r.asked > m.at) continue;
-        out.push({ ...all, id: `${e.key}#${m.name}`, stamp: m.at, at: Date.parse(m.at), group: m.later ? "D" : "N", say: m.say, tail: "", date: m.by });
+        out.push({ ...all, id: `${e.key}#${m.name}`, stamp: m.at, at: Date.parse(m.at), group: m.later ? "D" : "N", say: m.say, tail: "", date: m.by, pick: m.pick ?? [], conv: r.id });
       }
-      // Nothing reported: finished, unless its last words ask something after all. Work of its own
-      // in the background may bring it back in a moment (or it is a server that stays on).
-      if (r.items.length || working || !said || (r.busy && this.now - Date.parse(said) < 3_600_000)) return;
-      out.push({ ...all, id: e.key, stamp: said, at: Date.parse(said), group: /[?？][\s"'”’」』)）]*$/.test(r.tail) ? "N" : "O", say: r.tail, tail: "", date: null });
+      // Work of its own in the background may bring it back in a moment (or it is a server that
+      // stays on).
+      if (working || !said || (r.busy && this.now - Date.parse(said) < 3_600_000)) return;
+      // They have spoken since: what Claude said last is answered (stalled() has the exception).
+      if (r.asked > r.said) return;
+      // What it left in this turn is above. Else what it came to; without that its last words, which
+      // may ask something after all (also next to an older matter).
+      if (r.items.some((m) => m.at >= r.asked)) return;
+      const ok = r.ok && r.ok_at >= r.asked ? r.ok : "", asks = !ok && ASKS.test(r.tail);
+      if (!ok && !asks && r.items.some((m) => !m.later)) return;
+      out.push({ ...all, id: e.key, stamp: said, at: Date.parse(said), group: asks ? "N" : "O", say: ok || r.tail, tail: "", date: null, conv: r.id });
     };
     for (const w of store.workspaces)
       for (const s of w.sessions) {
@@ -180,7 +204,7 @@ class Turn {
       for (const s of w.sessions) {
         const st = store.statusOf(s.id);
         if (st === "working" || st === "starting" || (!s.said && st !== "blocked")) continue;
-        if (st !== "blocked" && this.report(s.id, s.said)) continue;
+        if (st !== "blocked" && this.report(s.id, s.said) && !this.stalled(s.id, s.said)) continue;
         const at = s.said ? Date.parse(s.said) : null;
         if (st !== "blocked" && at! < this.kept.since) continue;
         out.push({ key: s.id, project: w.name, title: s.title, cwd: w.path, stamp: s.said ?? "", at, blocked: st === "blocked", recap: Boolean(s.recap), gone: false });
@@ -234,12 +258,51 @@ class Turn {
     const due = (e: Entry) => (e.date && daysTo(e.date, this.now) <= 7 ? daysTo(e.date, this.now) : 1000);
     return this.entries.filter((e) => e.group === "N").sort((a, b) => due(a) - due(b) || Number(b.blocked) - Number(a.blocked) || (b.at ?? this.now) - (a.at ?? this.now));
   });
+  /** The one on top: it stays there until it is dealt with, whatever comes in. */
+  private top = $state("");
+  front = $derived(this.mine.find((e) => e.id === this.top && !e.ticked) ?? this.mine.find((e) => !e.ticked));
+  next = $derived(this.mine.filter((e) => e !== this.front));
+  bring(id: string) {
+    this.top = id;
+  }
+  /** When each thing was settled here in this sitting. */
+  private settled = $state<Record<string, number>>({});
+  cleared = $derived(Object.values(this.settled).filter((t) => this.now - t < SITTING).length);
+  /** What is being written to each, by entry. */
+  drafts = $state<Record<string, string>>({});
+
+  /** The person's words for Claude, into that conversation. */
+  answer(e: Entry, said: string) {
+    said = said.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "").trim(); // it may be typed into a terminal
+    if (!said) return;
+    // Others are open there too: Claude has to know which one this is about. And what Claude offered
+    // as an answer is never a command of Claude Code's (!, /).
+    const command = e.pick?.includes(said) && /^[!/]/.test(said);
+    const many = e.id !== e.key && this.entries.filter((x) => x.key === e.key && x.group !== "O" && !x.ticked).length > 1;
+    const { id, key, conv, cwd, title, project, host } = e;
+    answers.add({ id, key, conv: conv ?? (host ? undefined : key), cwd, title, project, host, said, text: many || command ? `> ${e.say}\n\n${said}` : said });
+    this.kept.marks[id] = { stamp: e.stamp, done: true, t: Date.now() };
+    this.now = Date.now();
+    if (e.group === "N") this.settled[id] = this.now;
+    delete this.drafts[id];
+    this.save();
+  }
+  /** Not sent, or it couldn't be: back on the list, with what was written. */
+  takeBack(a: Answer) {
+    answers.drop(a);
+    delete this.kept.marks[a.id];
+    delete this.settled[a.id];
+    this.drafts[a.id] = a.said;
+    this.top = a.id;
+    this.save();
+  }
+
   private done = $derived(this.entries.filter((e) => e.group === "O").sort((a, b) => (b.at ?? 0) - (a.at ?? 0)));
   /** Without what is being checked, or was found wrong: that has a card of its own. */
   finished = $derived(this.done.filter((e) => ![...work.checking, ...work.returned].some((g) => g.id === e.key)));
   later = $derived(this.entries.filter((e) => e.group === "D").sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9") || (b.at ?? 0) - (a.at ?? 0)));
   /** Without the ones ticked a moment ago; with handed out work that didn't start or isn't right. */
-  count = $derived(this.mine.filter((e) => !e.ticked).length + work.stopped.length + work.returned.length);
+  count = $derived(this.mine.filter((e) => !e.ticked).length + work.stopped.length + work.returned.length + answers.stopped.length);
 
   busy = $derived.by(() => {
     const out: Busy[] = [];
@@ -267,8 +330,10 @@ class Turn {
     if (e.ticked) {
       delete this.ticked[e.id];
       delete this.kept.marks[e.id];
+      delete this.settled[e.id];
       return this.save();
     }
+    if (e.group === "N") this.settled[e.id] = Date.now();
     if (!e.todo) this.kept.marks[e.id] = { stamp: e.stamp, done: true, t: Date.now() };
     const t = (this.ticked[e.id] = Date.now());
     setTimeout(() => {
@@ -295,6 +360,8 @@ class Turn {
     const old = Date.now() - 100 * DAY; // longer than Claude's reports are kept (90)
     for (const list of [this.kept.sorted, this.kept.marks]) for (const [k, v] of Object.entries(list)) if (v.t < old) delete list[k];
     this.checkPlugin("");
+    answers.asked = (key, conv) => (this.reports.get(key) ?? [...this.reports.values()].find((r) => conv && r.id === conv))?.asked ?? "";
+    answers.start();
     const look = async () => {
       this.now = Date.now();
       this.readFar();

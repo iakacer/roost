@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The first page of the right-hand panel, over every computer: what waits for the person, what
-  // Claude works on, what is finished, what comes back later (turn.svelte.ts). A click opens the
-  // conversation and leaves this list where it is.
+  // The first page of the right-hand panel, over every computer: what waits for the person, one
+  // matter at a time to be answered right here (Front.svelte), then what Claude works on, what is
+  // finished, what comes back later (turn.svelte.ts). Work is handed out at the bottom.
+  import type { Snippet } from "svelte";
   import { turn, daysTo, isoDay, type Entry, type Busy } from "./turn.svelte";
   import { work, type Given, type Job } from "./work.svelte";
   import { todos } from "./todos.svelte";
@@ -11,13 +12,16 @@
   import { ago } from "./api";
   import { t, lang } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
+  import { answers, type Answer } from "./answer.svelte";
   import HandOut from "./HandOut.svelte";
+  import Front from "./Front.svelte";
+  import Offer from "./Offer.svelte";
   import Menu, { menuAt, type MenuAt } from "./Menu.svelte";
 
   const SHOWN = 6;
   let all = $state<Record<string, boolean>>({});
-  /** Finished and later start folded: only their numbers. */
-  let unfolded = $state<Record<string, boolean>>(JSON.parse(localStorage.getItem("turnUnfolded") ?? "{}"));
+  /** Later starts folded: only its number. */
+  let unfolded = $state<Record<string, boolean>>({ finished: true, ...JSON.parse(localStorage.getItem("turnUnfolded") ?? "{}") });
   const fold = (k: string) => localStorage.setItem("turnUnfolded", JSON.stringify((unfolded = { ...unfolded, [k]: !unfolded[k] })));
 
   let menu = $state<MenuAt | null>(null);
@@ -76,15 +80,27 @@
     return text ? { g, text, more: more.filter(Boolean).join("\n\n"), ok: g.stage === "ok" } : null;
   }
 
-  let turningOn = $state(false);
-  async function turnOn() {
-    turningOn = true;
-    try {
-      for (const h of turn.offer) await turn.setPlugin(h, true);
-    } catch (e) {
-      store.error = String(e);
+  // The one on top stays there until it is dealt with, and the next one takes its place.
+  const front = $derived(turn.front);
+  $effect(() => {
+    if (front) turn.bring(front.id);
+  });
+
+  function showAnswer(a: Answer) {
+    if (!a.host) store.show(a.key, a.cwd, a.title);
+    else {
+      const r = store.remoteOf(a.key);
+      if (r) store.showRemote(r.host, r.session.session_id, r.term);
     }
-    turningOn = false;
+    if (panel.narrow) showPanel(false);
+  }
+
+  /** Finished, and not right: what the person writes about it goes back into its conversation. */
+  let replying = $state("");
+  function sendBack(e: Entry) {
+    if (!turn.drafts[e.id]?.trim()) return;
+    replying = "";
+    turn.answer(e, turn.drafts[e.id]);
   }
 
   /** The right end of a row: the day it is about, else how long it has waited. */
@@ -141,6 +157,77 @@
   </div>
 {/snippet}
 
+<!-- One that waits its turn: a click brings it up. -->
+{#snippet waits(e: Entry)}
+  {@const w = when(e)}
+  <div class="line" class:ticked={e.ticked}>
+    <button class="item" title={hint(e)} disabled={e.ticked} onclick={() => turn.bring(e.id)}>
+      <span class="dot {e.blocked ? "blocked" : "waits"}"></span><span class="name">{say(e)}</span>
+      {#if !e.ticked}<span class="meta {w.tone}">{w.tone ? w.text : e.project}</span>{/if}
+    </button>
+    {#if e.ticked}<button class="btn ghost" onclick={() => turn.tick(e)}>{t("Undo")}</button>{/if}
+  </div>
+{/snippet}
+
+<!-- What came of it, to take or to send back with a word. -->
+{#snippet result(e: Entry)}
+  {@const k = known(e)}
+  <div class="card it done" class:on={store.open?.key === e.key} class:ticked={e.ticked}>
+    <button class="go" title={[hint(e), k?.more].filter(Boolean).join("\n\n")} disabled={Boolean(e.host) && !store.remoteOf(e.key)} onclick={() => show(e)}>
+      <span class="say">{(k?.ok && k.g.say) || say(e)}</span>
+    </button>
+    {#if k}<div class="why" class:ok={k.ok}>{k.text}</div>{/if}
+    {#if replying === e.id}
+      <!-- svelte-ignore a11y_autofocus -->
+      <textarea class="field" rows="1" autofocus placeholder={t("What isn't right?")} aria-label={t("What isn't right?")} bind:value={() => turn.drafts[e.id] ?? "", (v) => (turn.drafts[e.id] = v)}
+        onkeydown={(ev) => {
+          if (ev.key === "Escape" && !ev.isComposing) return void (ev.stopPropagation(), (replying = ""));
+          if (ev.key !== "Enter" || ev.shiftKey || ev.isComposing) return;
+          ev.preventDefault();
+          sendBack(e);
+        }}></textarea>
+    {/if}
+    <div class="from">
+      {@render from(e)}
+      <span class="acts stay">
+        {#if k?.g.stage === "failed"}<button class="ib s" title={t("Try again")} aria-label={t("Try again")} onclick={() => work.checkAgain(k.g)}><Icon name="refresh" size={14} /></button>{/if}
+        {#if e.ticked}
+          <button class="btn ghost" onclick={() => turn.tick(e)}>{t("Undo")}</button>
+        {:else if replying === e.id}
+          <button class="btn ghost" onclick={() => (replying = "")}>{t("Cancel")}</button>
+          <button class="btn" disabled={!turn.drafts[e.id]?.trim()} onclick={() => sendBack(e)}>{t("Send")}</button>
+        {:else}
+          <button class="btn ghost" onclick={() => (replying = e.id)}>{t("Not right")}</button>
+          <button class="btn ghost" onclick={() => turn.tick(e)}>{t("Good")}</button>
+        {/if}
+      </span>
+    </div>
+  </div>
+{/snippet}
+
+<!-- An answer on its way: it can be taken back until it goes. -->
+{#snippet onway(a: Answer)}
+  <div class="line">
+    <button class="item" title={a.said} onclick={() => showAnswer(a)}><span class="dot starting"></span><span class="name">{a.title}</span>
+      {#if !answers.fresh(a) && answers.open(a)}<span class="meta">{a.host && !store.remotes[a.host]?.online ? t("Goes when it is back") : t("Goes when Claude is free")}</span>{/if}
+    </button>
+    {#if answers.open(a)}<button class="btn ghost" onclick={() => turn.takeBack(a)}>{t("Undo")}</button>{/if}
+  </div>
+{/snippet}
+{#snippet lost(a: Answer)}
+  <div class="card it">
+    <button class="go" title={a.title} onclick={() => showAnswer(a)}><span class="say">{a.said}</span></button>
+    <div class="why">{a.error}</div>
+    <div class="from">
+      {@render from(a)}
+      <span class="acts stay">
+        <button class="ib s" title={t("Try again")} aria-label={t("Try again")} onclick={() => answers.retry(a)}><Icon name="refresh" size={14} /></button>
+        <button class="ib s" title={t("Take it back")} aria-label={t("Take it back")} onclick={() => turn.takeBack(a)}><Icon name="close" size={14} /></button>
+      </span>
+    </div>
+  </div>
+{/snippet}
+
 <!-- Handed out, and not in the lists by itself yet: it waits for its computer, or starts, or something
      is in its way (`off`). -->
 {#snippet job(j: Job, off: boolean)}
@@ -179,63 +266,80 @@
 {/snippet}
 
 <!-- What asks for nothing: cards without a ground of their own. -->
-{#snippet folded(k: string, name: string, list: Entry[])}
+{#snippet folded(k: string, name: string, list: Entry[], one: Snippet<[Entry]>)}
   {#if list.length}
     <button class="sec" aria-expanded={Boolean(unfolded[k])} onclick={() => fold(k)}>
       <span>{name}</span><span class="n fill">{list.length}</span><span class="chev" class:open={unfolded[k]}><Icon name="chevron" size={14} /></span>
     </button>
     {#if unfolded[k] || list.some((e) => e.id === todos.editing)}
-      {#each list.filter((e, i) => all[k] || i < SHOWN || e.id === todos.editing) as e (e.id)}{@render row(e)}{/each}
+      {#each list.filter((e, i) => all[k] || i < SHOWN || e.id === todos.editing) as e (e.id)}{@render one(e)}{/each}
       {@render more(k, list.length)}
     {/if}
   {/if}
 {/snippet}
 
-<div class="phead"><h2>{t("Your turn")}{#if turn.count}<span class="n">{turn.count}</span>{/if}</h2></div>
+<!-- The one on top: where it is from, and since when. -->
+{#snippet head(e: Entry)}
+  {@const w = when(e)}
+  <div class="from top">
+    {@render from(e)}
+    {#if e.todo?.from}<span class="by" title={t("Claude noted it down in: {name}", { name: store.titleOf(e.todo.from) ?? "?" })}>Claude</span>{/if}
+    <span class="when {w.tone}">{w.text}</span>
+  </div>
+{/snippet}
+
+<div class="phead">
+  <h2>{t("Your turn")}{#if turn.count}<span class="n">{turn.count}</span>{/if}</h2>
+  <span class="fill"></span>
+  <!-- A light for each: settled here in this sitting, and still waiting. -->
+  {#if turn.cleared && turn.cleared + turn.count <= 12}
+    <span class="lights" aria-hidden="true">
+      {#each { length: turn.cleared } as _}<i class="dot settled"></i>{/each}{#each { length: turn.count } as _}<i class="dot waits"></i>{/each}
+    </span>
+  {/if}
+</div>
 <div class="turn scroll">
-  <HandOut />
+  {#if turn.offer.length}<div class="first"><Offer /></div>{/if}
+  {#each answers.stopped as a (a.id)}{@render lost(a)}{/each}
   {#each work.stopped as j (j.id)}{@render job(j, true)}{/each}
   {#each work.returned as g (g.id)}{@render wrong(g)}{/each}
-  {#each turn.mine.filter((e, i) => all.mine || i < SHOWN || e.id === todos.editing) as e (e.id)}
-    {@render row(e)}
-  {:else}
-    {#if store.ready && turn.ready && !work.stopped.length && !work.returned.length}<div class="none">{turn.sorting ? t("Reading what is new…") : t("Nothing waits for you")}</div>{/if}
-  {/each}
-  {@render more("mine", turn.mine.length)}
+  {#if front}
+    {#key front.id}
+      {#if front.todo && todos.editing === front.id}{@render row(front)}
+      {:else}<Front e={front} {head} hint={hint(front)} onopen={() => show(front)} onstart={() => start(front)} onputoff={(ev) => putOff(ev, front)} />{/if}
+    {/key}
+  {:else if store.ready && turn.ready && !turn.count}
+    <div class="none">{turn.sorting ? t("Reading what is new…") : t("Nothing waits for you")}</div>
+  {/if}
+  {#if turn.next.length}
+    <h2 class="sec"><span>{t("Up next")}</span><span class="n">{turn.next.length}</span></h2>
+    {#each turn.next.filter((_, i) => all.next || i < SHOWN) as e (e.id)}{@render waits(e)}{/each}
+    {@render more("next", turn.next.length)}
+  {/if}
   {#if turn.error}
     <div class="none" title={turn.error}>{t("Claude can't sort these now; they show their own last words")}</div>
   {/if}
 
-  {#if turn.offer.length}
-    {@const on = turn.offer.map((h) => h || t("This computer")).join(", ")}
-    <div class="offer">
-      <span class="fill">{t("Let Claude list here itself what waits for you")}</span>
-      <button class="btn" disabled={turningOn} title={t("Adds Roost's plugin to Claude Code on: {list}. Works from each conversation's next start.", { list: on })} onclick={turnOn}>{t("Turn on")}</button>
-      <button class="ib" title={t("Not now")} aria-label={t("Not now")} onclick={() => turn.decline()}><Icon name="close" /></button>
-    </div>
-  {/if}
-
-  {#if turn.busy.length || work.waiting.length || work.checking.length}
-    <h2 class="sec"><span>{t("Working")}</span><span class="n">{turn.busy.length + work.waiting.length + work.checking.length}</span></h2>
+  {#if turn.busy.length || work.waiting.length || work.checking.length || answers.waiting.length}
+    {@const busy = turn.busy.filter((b) => !answers.waiting.some((a) => a.key === b.key))}
+    <h2 class="sec"><span>{t("Working")}</span><span class="n">{busy.length + work.waiting.length + work.checking.length + answers.waiting.length}</span></h2>
+    {#each answers.waiting as a (a.id)}{@render onway(a)}{/each}
     {#each work.checking as g (g.id)}
-      <div class="card it" class:on={store.open?.key === g.id}>
-        <button class="go" onclick={() => showGiven(g)}><span class="say">{g.title}</span><span class="dot working"></span></button>
-        <div class="from">{@render from(g)}<span class="when">{t("Being checked")}</span></div>
-      </div>
+      <button class="item" class:on={store.open?.key === g.id} onclick={() => showGiven(g)}><span class="dot working"></span><span class="name">{g.title}</span><span class="meta">{t("Being checked")}</span></button>
     {/each}
     {#each work.waiting as j (j.id)}{@render job(j, false)}{/each}
-    {#each turn.busy as b (b.key)}
-      <div class="card it" class:on={store.open?.key === b.key}>
-        <button class="go" onclick={() => show(b)}><span class="say">{b.title}</span><span class="dot working"></span></button>
-        <div class="from">{@render from(b)}<span class="when">{b.since ? ago(b.since) : ""}</span></div>
-      </div>
+    {#each busy as b (b.key)}
+      <button class="item" class:on={store.open?.key === b.key} title={[b.project, b.host, b.since && ago(b.since)].filter(Boolean).join(" · ")} onclick={() => show(b)}>
+        <span class="dot working"></span><span class="name">{b.title}</span><span class="meta">{b.project}</span>
+      </button>
     {/each}
   {/if}
 
-  {@render folded("finished", t("Finished, take a look"), turn.finished)}
-  {@render folded("later", t("Later"), turn.later)}
+  {@render folded("finished", t("Finished, take a look"), turn.finished, result)}
+  {@render folded("later", t("Later"), turn.later, row)}
   <input class="picker" type="date" tabindex="-1" aria-hidden="true" bind:this={picker} onchange={() => picking && picker!.value > isoDay(Date.now()) && turn.putOff(picking, picker!.value)} />
 </div>
+<div class="give"><HandOut /></div>
 {#if menu}<Menu at={menu} onclose={() => (menu = null)} />{/if}
 
 <style>
@@ -245,9 +349,77 @@
   .phead .n {
     margin-left: 8px;
   }
+  .lights {
+    display: flex;
+    gap: 6px;
+  }
+  .dot.waits {
+    background: var(--blocked);
+  }
+  .dot.settled {
+    background: var(--working);
+  }
   .turn {
     flex: 1;
+    min-height: 0;
     padding: 12px 0 16px;
+  }
+  .first {
+    margin-bottom: 12px;
+  }
+  .give {
+    flex: none;
+    padding: 12px 8px 12px 0; /* as wide as the cards beside their scroll bar */
+    border-top: 1px solid var(--line);
+  }
+  /* A line with something to press at its end. */
+  .line {
+    display: flex;
+    align-items: center;
+  }
+  .turn .item {
+    padding: 0 12px;
+  }
+  .line .item {
+    flex: 1;
+    min-width: 0;
+  }
+  .line .btn,
+  .done .btn {
+    padding: 0 8px;
+    font-size: var(--small);
+  }
+  .item:disabled {
+    opacity: 1;
+  }
+  .line.ticked .name {
+    color: var(--fg-3);
+    text-decoration: line-through;
+  }
+  .meta.soon {
+    color: var(--blocked);
+  }
+  .meta.late {
+    color: var(--error);
+  }
+  .from.top {
+    margin-top: 0;
+  }
+  .done .acts {
+    margin-right: -8px;
+    gap: 0;
+  }
+  .done textarea {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 200px;
+    margin: 8px 0 4px;
+    padding: 5px 8px;
+    resize: none;
+    field-sizing: content;
   }
   .sec {
     margin-top: 24px;
@@ -388,15 +560,6 @@
   }
   .more:not(:hover) {
     color: var(--fg-3);
-  }
-  .offer {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    margin-top: 16px;
-    padding: 0 0 0 12px;
-    color: var(--fg-3);
-    font-size: var(--small);
   }
   .picker {
     position: fixed;

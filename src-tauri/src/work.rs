@@ -28,18 +28,19 @@ pub fn work_text(id: String, text: Option<String>) -> Result<(), String> {
 }
 
 /// What the tab on the other host runs (`$1`: the conversation, `$2`: an option for Claude or
-/// nothing): Claude on the text, once; the conversation again if Rex runs this a second time (after
+/// nothing, `$3`: `--session-id` for a new one, `--resume` for an answer): Claude on the text, once; the conversation again if Rex runs this a second time (after
 /// a restart). Then a shell, so the tab stays when Claude quits. The places Claude's own installers
 /// use come after the PATH of the shell there.
 const RUN: &str = concat!(
     r#"PATH="$PATH:$HOME/.local/bin:$HOME/.claude/local"; f="$HOME/.claude/roost/first/$1"; "#,
-    r#"if [ -f "$f" ]; then p="$(cat "$f")"; rm -f "$f"; claude --session-id "$1" $2 -- "$p"; "#,
+    r#"if [ -f "$f" ]; then p="$(cat "$f")"; rm -f "$f"; claude "$3" "$1" $2 -- "$p"; "#,
     r#"else claude --resume "$1" $2; fi; exec "${SHELL:-/bin/sh}" -l"#,
 );
 
 /// Start work on another Rex host: a tab of its own, behind the one shown there, in `session_id`.
+/// `resume`: the conversation is there already, and the text is an answer to it.
 #[tauri::command]
-pub async fn work_remote(endpoint: String, session_id: String, label: String, cwd: String, id: String, text: String, bypass: bool) -> Result<Opened, String> {
+pub async fn work_remote(endpoint: String, session_id: String, label: String, cwd: String, id: String, text: String, bypass: bool, resume: bool) -> Result<Opened, String> {
     tauri::async_runtime::spawn_blocking(move || {
         first_file(&id).ok_or("not a conversation id")?;
         let temp = Temp::new()?;
@@ -50,7 +51,7 @@ pub async fn work_remote(endpoint: String, session_id: String, label: String, cw
             return Err("no ~/.claude there".into());
         }
         let option = if bypass { "--dangerously-skip-permissions" } else { "" };
-        remote_window(&endpoint, &session_id, &label, &cwd, &["sh", "-c", RUN, "roost", &id, option])
+        remote_window(&endpoint, &session_id, &label, &cwd, &["sh", "-c", RUN, "roost", &id, option, if resume { "--resume" } else { "--session-id" }])
     })
     .await
     .map_err(|e| e.to_string())?

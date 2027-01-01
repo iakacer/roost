@@ -80,6 +80,8 @@
   }
 
   const base = (p: string) => String(p ?? "").split(/[\\/]/).pop();
+  /** Claude keeping its part of "Your turn" (Roost's plugin): the panel shows what it says. */
+  const listKeeping = (b: Extract<Block, { kind: "tool" }>) => b.name === "Bash" && !b.isError && /^\s*roost (need|later|done|ok|todo|list)\b/.test(b.input?.command ?? "");
   function summary(b: Extract<Block, { kind: "tool" }>) {
     const i = b.input ?? {};
     switch (b.name) {
@@ -252,7 +254,7 @@
               <div class="md" use:hl={b.text}>{@html md(b.text)}</div>
             {:else if b.kind === "thinking"}
               <details class="step"><summary><span class="what">{t("Thinking")}</span></summary><div class="pre words">{b.text}</div></details>
-            {:else if b.kind === "tool"}
+            {:else if b.kind === "tool" && !listKeeping(b)}
               <details class="step" class:err={b.isError}>
                 <summary>
                   <span class="what">{b.name}</span>

@@ -104,8 +104,8 @@ export const rexShell = (cwd: string, title: string, workspace: string, argv: st
 /** Keep what a conversation about to start in Rex starts with, or forget it (work.rs). */
 export const workText = (id: string, text: string | null) => invoke<void>("work_text", { id, text });
 /** A new tab on another Rex host where Claude starts on `text`, as conversation `id` (work.rs). */
-export const workRemote = (endpoint: string, sessionId: string, label: string, cwd: string, id: string, text: string, bypass: boolean) =>
-  invoke<RexOpened>("work_remote", { endpoint, sessionId, label, cwd, id, text, bypass });
+export const workRemote = (endpoint: string, sessionId: string, label: string, cwd: string, id: string, text: string, bypass: boolean, resume = false) =>
+  invoke<RexOpened>("work_remote", { endpoint, sessionId, label, cwd, id, text, bypass, resume });
 /** Where a project's repository stands: not committed; committed since `since` and not pushed. null: no repository. */
 export type WorkGit = { head: string; dirty: string[]; unpushed: string[] };
 export const workGit = (cwd: string, since?: string) => invoke<WorkGit | null>("work_git", { cwd, since });
@@ -172,7 +172,8 @@ export type TurnSorted = { tail: string; group: string | null; say: string; date
 /** One conversation's report by Claude itself (Roost's plugin, plugin.rs). Times: that computer's, ISO. */
 export type TurnReport = {
   id: string; cwd: string; block: string; started: string; asked: string; said: string; tail: string; busy: boolean;
-  items: { name: string; later: boolean; by: string | null; at: string; say: string }[];
+  ok: string; ok_at: string;
+  items: { name: string; later: boolean; by: string | null; at: string; say: string; pick: string[] }[];
 };
 /** `endpoint`: another Rex host; else this computer. */
 export const turnReports = (endpoint?: string) => invoke<{ turns: TurnReport[]; todos: Todo[] }>("turn_reports", { endpoint });
